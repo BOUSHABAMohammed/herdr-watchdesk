@@ -344,3 +344,15 @@ test('folder grouping is optional and a combined row has no one-click space clos
   assert.deepEqual(ids(), ['a', 'remote/c'])
   assert.deepEqual(calls, [])
 })
+
+test('New space starts a local shell at home while New tab stays in the active project', () => {
+  for (const space of pane.spaces) space.active = space.id === 'remote/c'
+  pane.spaces[2].tabs = [{ id: 'remote/tc', active: true }]
+  pane.panes.push({ terminal: 'remote/three', tab: 'remote/tc', pane: 'remote/pc', cwd: '/srv/project' })
+  click('new-space')
+  click('new-tab')
+  assert.deepEqual(calls, [
+    ['space.new', { machine: '', folder: '/home' }],
+    ['tab.new', { space: 'remote/c' }],
+  ])
+})

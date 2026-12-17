@@ -16,7 +16,7 @@ The screenshot shows three sidebar views side by side using fictional data. In d
 
 ## Keep spaces open
 
-Each new space has its own sidebar row, even when it inherits the current folder. Hover over the space name and click **×** to close that space after confirmation. In a narrow sidebar, use the right-click menu. To combine rows again, enable **Settings → Look → Group spaces by folder**.
+**+ Space** opens a fresh terminal in your local home folder. **+ Tab** opens a tab in the active space. Each space has its own sidebar row by default. Hover over the space name and click **×** to close that space after confirmation. In a narrow sidebar, use the right-click menu. To combine rows again, enable **Settings → Look → Group spaces by folder**.
 
 Watchdesk starts a new default shell in the same space before closing its last tab or pane. Closing that shell through Watchdesk repeats the process. A failed replacement leaves the original open. Other splits and tabs close normally. To remove a space, right-click its name in **Spaces**, choose **Close space…** and confirm in Herdr.
 

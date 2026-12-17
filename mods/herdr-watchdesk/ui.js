@@ -3,7 +3,7 @@ import { translate } from './strings.js'
 import { div, svg, image } from 'gpui-kit'
 import { h_flex, v_flex, Input, Popup } from 'gpui-base'
 import { selectedProject } from './supervision.js'
-import { run } from 'herdr'
+import { home, run } from 'herdr'
 import { splitDirection, splitFromRow } from './split.js'
 import { endedReply } from './history.js'
 import { closeKind } from './closing.js'
@@ -600,7 +600,9 @@ export function row(v, r, index) {
 export function footer(v) {
   const space = v.model.roots.find((s) => s.active)
   const bar = line().border_t(1).border_color(v.t.border).px(6).gap(4).h(40).text_size(12)
-  bar.child(button(v, 'new-space', translate(v, '+ Space'), () => run('space.new'), v.t.foreground, 'New space')
+  bar.child(button(v, 'new-space', translate(v, '+ Space'), () => run('space.new', {
+    machine: '', folder: home(),
+  }), v.t.foreground, 'New space in your local home folder')
     .bg(v.t.hover).font_medium())
   if (space) {
     const hint = 'New tab in ' + describe(space, v.model).project
