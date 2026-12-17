@@ -1,4 +1,5 @@
 import { hc, machines, notify, panes, run, spaces, terminals } from 'herdr'
+import { ensureTerminal, keepSpaces } from './keepSpace.js'
 import { roleKey } from './supervision.js'
 import { memberIds } from './colors.js'
 import { isPinned, visibleProjects } from './projects.js'
@@ -150,7 +151,7 @@ export function moveWarning(kind, sourceTabId, intoExisting) {
   const count = panes().filter((p) => p.tab === sourceTabId).length
   const notes = []
   const empties = kind === 'tab' || count <= 1
-  if (owner && empties && owner.tabs.length === 1) notes.push('Closes space ' + owner.name)
+  if (owner && empties && owner.tabs.length === 1) notes.push((keepSpaces() ? 'Leaves a terminal in ' : 'Closes space ') + owner.name)
   if ((kind === 'tab' && count > 1) || intoExisting) notes.push('Splits rearranged')
   return notes.join(' · ')
 }
@@ -231,7 +232,12 @@ function checkpoint(v, m) {
   if (v.storageError) throw Error('Cannot save recovery details.')
 }
 
-async function park(v, cx, m) {
+async function park(v, cx, m, check) {
+  if (keepSpaces() && panes().filter(p => p.tab === m.fromTab).length === 1) {
+    await ensureTerminal(m.fromSpace, m.fromTab, cx)
+    const why = check()
+    if (why || !sameLive(m) || paneOf(m.address)?.pane !== m.fromPane) throw Error(why || 'The source changed.')
+  }
   checkpoint(v, m)
   run('terminal.park', { terminal: m.address })
   m.parked = m.awaiting = true
@@ -255,7 +261,7 @@ async function moveOne(v, cx, m, dest, check) {
   const why = check()
   if (why) throw Error(why)
   if (!sameLive(m)) throw Error('Terminal identity changed.')
-  await park(v, cx, m)
+  await park(v, cx, m, check)
   const late = check(true)
   if (late) throw Error(late)
   const label = await hc(['label', m.address, 'herdr.space=' + dest.space, 'herdr.tab=' + dest.tab])

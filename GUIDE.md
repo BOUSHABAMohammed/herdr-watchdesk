@@ -7,12 +7,18 @@ Supervise coding-agent teams across projects inside Herdr. It covers the whole l
 **Why Watchdesk**
 
 - **Reusable teams.** Save a tab of agents as a template with roles and per-role instructions. Start the whole team in one new tab and follow it as one mission in the Teams view.
-- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers in place. Replies you haven't read stay bookmarked until you review them. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the × on the horizontal tab strip is Herdr's plain close.
+- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers in place. Replies you haven't read stay bookmarked until you review them. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the horizontal × asks before replacing the last tab.
 - **Local and private.** No network. Reading agent conversations is off until you turn it on, and archives stay on your disk.
 
 ![Teams, Agents and Inbox with simulated projects](preview.png)
 
 The screenshot shows three sidebar views side by side using fictional data. In daily use, one sidebar sits beside your terminals.
+
+## Keep spaces open
+
+Watchdesk starts a new default shell in the same space before closing its last tab or pane. Closing that shell through Watchdesk repeats the process. A failed replacement leaves the original open. Other splits and tabs close normally. To remove a space, right-click its name in **Spaces**, choose **Close space…** and confirm in Herdr.
+
+This setting is on by default under **Settings → Look → Keep spaces open**. It covers Watchdesk’s sidebar, agent dialogs, tab strip, pane headers and context menus. Use `--keys` during installation for **Cmd W** and **Cmd Shift W**. Direct Herdr commands, native palette actions and shell exits bypass Watchdesk and can still remove the space.
 
 ## Review idle agents
 
@@ -20,7 +26,7 @@ Hiding a space leaves its terminals running. To free memory, open **Watchdesk se
 
 1. Check the space, tab and terminal ID. The oldest eligible local Claude Code and Codex panes appear first. Hidden spaces are labeled.
 2. Click **Review…**, or use ↑ and ↓ followed by Enter. Check the consequences in the confirmation dialog. Press Esc to cancel. Cancel is selected by default.
-3. Choose **Close anyway** only if you are finished with that terminal. Unsaved input is lost and history is not saved automatically. Other split panes stay open. Closing the last pane removes its tab and can close its space.
+3. Choose **Close anyway** only if you are finished with that terminal. Unsaved input is lost and history is not saved automatically. Other split panes stay open. Closing the last pane removes its tab. By default a fresh terminal keeps the space open.
 
 After you confirm or cancel, the list refreshes. The dialog closes when no eligible agents remain. Press Esc from the list to leave early.
 
@@ -71,7 +77,7 @@ python3 install.py
 
 This copies two mods, the layout and its preview. It does not touch `keys.json`. Use `--home PATH` if your Herdr home differs from `~/.config/herdr-app`, or set `HERDR_APP_HOME`. The installer refuses existing destinations.
 
-Optional shortcuts: `python3 install.py --keys` also adds Cmd Shift I, J and E to `keys.json`, skipping any key you already use. Herdr then treats `keys.json` as yours and stops adding new default shortcuts to it on upgrades. The installer refuses a missing or symlinked `keys.json`. You can instead bind `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` by hand.
+Optional shortcuts: `python3 install.py --keys` also adds Cmd Shift I, J and E to `keys.json`, plus Watchdesk overrides for the default Cmd W and Cmd Shift W close commands. Custom bindings are preserved. Herdr then treats `keys.json` as yours and stops adding new default shortcuts to it on upgrades. The installer refuses a missing or symlinked `keys.json`. You can instead bind `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` by hand.
 
 For manual installation, copy both folders under `mods` and both files under `layouts` into the corresponding Herdr directories.
 
@@ -90,7 +96,7 @@ On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer
 
 ## Moving work
 
-Drag a space or tab to reorder it. Drag a local tab or pane to another space to create a tab there. Drop a pane onto a tab in another space to add a split. The last tab leaving a space closes it. Split arrangements can change. Use the space menu to set or clear a color.
+Drag a space or tab to reorder it. Drag a local tab or pane to another space to create a tab there. Drop a pane onto a tab in another space to add a split. Moving the last tab out leaves a terminal in its original space when Keep spaces open is enabled. Split arrangements can change. Use the space menu to set or clear a color.
 
 Watchdesk saves pending move IDs, names and original locations locally. If a move times out, leave Watchdesk open for recovery. It also checks unresolved moves when the layout reopens. If Herdr reports a terminal is still detached, check its ID with `hc get --json ID` and verify that keep is enabled.
 
@@ -113,6 +119,7 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 
 | Shortcut | Action |
 | --- | --- |
+| Cmd W / Cmd Shift W | Close tab / pane through Watchdesk |
 | Cmd Shift I / J / E | Open Inbox / next request / reveal active tab in Herdr Watchdesk |
 | [ and ] | Cycle views, including Hidden Spaces |
 | ↑ ↓ ← →, Space, Enter | Navigate, fold, expand, activate |
@@ -126,7 +133,7 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 | Alt ↑ / ↓ | Reorder spaces or sibling tabs within their pin group |
 | Z / Shift Z | Fold or expand the current project or all visible projects |
 
-The three Cmd bindings apply to Herdr Watchdesk only. Other platforms can bind the commands `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` in their layout section. Mod commands require a visible sidebar. The palette also exposes those commands.
+The Cmd bindings apply to Herdr Watchdesk only. Other platforms can bind the commands `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` in their layout section. Mod commands require a visible sidebar. The palette also exposes those commands.
 
 ## Profiles and privacy
 

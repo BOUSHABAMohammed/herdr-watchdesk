@@ -1,4 +1,5 @@
-import { agents, layoutOptions, machines, openOverlay, panes, settings, spaces, terminals } from 'herdr'
+import { agents, run, layoutOptions, machines, openOverlay, panes, settings, spaces, terminals } from 'herdr'
+import { keepSpaces } from './keepSpace.js'
 import { translate } from './strings.js'
 import { idleGuard } from './idleGuard.js'
 import { tabLinks } from './archivedTabs.js'
@@ -35,6 +36,11 @@ export function requestClose(view, item, agentGuard = undefined) {
   if (kind === 'pane') Object.assign(target, { pane: item.pane, terminal: item.id })
   if (view.mirrorRev !== undefined) target.mirrorRev = view.mirrorRev
   if (agentGuard) Object.assign(target, { idleGuard: agentGuard, fromAgents: true, mirrorRev: view.mirrorRev ?? -1 })
+  openClose(target)
+}
+
+/** @param {object} target */
+function openClose(target) {
   const size = globalThis.window?.viewport_size?.()
   const zoom = Number(settings().zoom) || 1
   const width = size ? Math.min(510, Math.max(1, size.width / zoom - 32)) : 510
@@ -88,7 +94,8 @@ function consequences(tab, pane) {
   if (pane && n > 1) return 'Only this terminal will stop. Other panes will stay open.'
   const text = pane ? 'This is the last pane. Closing it stops its terminal and closes the tab.'
     : 'All terminals in this tab will stop. ' + n + (n === 1 ? ' pane will close.' : ' panes will close.')
-  return text + (tab.lastTab ? ' This also closes the space.' : '')
+  if (!tab.lastTab) return text
+  return text + (keepSpaces() ? ' A fresh terminal will keep this space open.' : ' This also closes the space.')
 }
 
 function describeClose(model, tab, pane, unknown) {
@@ -102,10 +109,11 @@ function describeClose(model, tab, pane, unknown) {
   const state = list.map(i => [i.id, i.status, i.waitKind, i.newReply, i.raw?.turn, i.raw?.status_ms,
     i.ended, i.raw?.foreground?.pid, i.results.length, i.results[0]?.key]).sort((a, b) => a[0].localeCompare(b[0]))
   return {
+    replacement: keepSpaces() && tab.lastTab && (!pane || tab.members.length === 1) ? space.id : null,
     title, context, reference, reason: consequences(tab, pane),
     warnings: closeWarnings(list, options.review_rows !== false, unknown),
     review: reviewTarget(list.filter(i => visibleItem(i, options))), archive: list.length > 0 && options.warn !== false && options.conversations === true,
-    revision: JSON.stringify([title, context, state, unknown]),
+    revision: JSON.stringify([title, context, state, unknown, keepSpaces()]),
   }
 }
 
@@ -119,7 +127,7 @@ function unreadWarning(item) {
 }
 
 // Read a disposable snapshot. No writes, navigation, terminal output or review acknowledgements.
-export function inspectClose(target, load) {
+export function inspectClose(target, load, replacing = false) {
   const data = { spaces: spaces(), panes: panes(), terminals: terminals(), agents: agents(), ready: false }
   // Missing core timestamps must not turn each inspection into a new completion.
   const state = load()
@@ -127,8 +135,10 @@ export function inspectClose(target, load) {
   const tab = model.tabs.get(target.tab)
   if (!tab?.id || !tab.members.length || tab.incomplete || tabLinks(data).get(tab.id)?.hidden) return
   const hidden = state.hiddenSpaces?.includes(tab.space.id)
-  if (hidden && !target.idleGuard) return
+  if (hidden && !target.idleGuard && !target.fromChrome) return
   if (machines().some(m => m.name === tab.space.machine && m.layout !== 'ready')) return
+  // A verified replacement changes only the last-tab flag on the original target.
+  if (replacing) tab.lastTab = true
   if (identity(model, tab) !== target.guard) return
   const unknown = mirrorUnknown(state, target.mirrorRev)
   if (target.idleGuard && target.kind !== 'pane') return
@@ -148,4 +158,26 @@ export function inspectClose(target, load) {
     return info
   }
   return describeClose(model, tab, item, unknown)
+}
+
+// Keys resolve the active target once. Buttons and menus always pass an explicit ID.
+/** @param {string} command @param {Function} load */
+export function closeCommand(command, load) {
+  const match = /^close-(tab|pane)(?::(.+))?$/.exec(command)
+  if (!match) return
+  const [, kind, id] = match
+  const pane = kind === 'pane' && panes().find(p => id ? p.pane === id : p.focused)
+  if (kind === 'pane' && !pane) return
+  const tabId = pane ? pane.tab : id || spaces().find(s => s.active)?.tabs.find(t => t.active)?.id
+  const owner = spaces().find(s => s.tabs.some(t => t.id === tabId))
+  if (!owner) return
+  if (!keepSpaces() || owner.tabs.length > 1 || (pane && owner.tabs[0].panes > 1))
+    return pane ? run('pane.close', { pane: pane.pane }) : run('tab.close', { id: tabId })
+  const state = load()
+  const model = snapshot({ spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals(), ready: false }, state, 0)
+  const tab = model.tabs.get(tabId)
+  if (!tab?.lastTab || tab.incomplete || !tab.members.length) return
+  // A lone mod pane has no terminal. Closing its tab has the same effect.
+  openClose({ kind: pane?.terminal ? 'pane' : 'tab', tab: tabId, pane: pane?.pane, terminal: pane?.terminal,
+    guard: identity(model, tab), mirrorRev: state.rev ?? -1, fromChrome: true })
 }

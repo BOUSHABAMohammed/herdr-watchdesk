@@ -1,7 +1,17 @@
 {
   "id": "root",
   "type": "row",
+  "floating": [
+    { "id": "watchdesk-keys", "content": { "mod": "herdr-watchdesk", "props": { "closeKeys": true } }, "edge": "bottom", "align": "end" }
+  ],
+  "terminal_menu": "herdr-watchdesk-tabs",
   "options": {
+    "keep_spaces": {
+      "kind": "switch",
+      "label": "Keep spaces open",
+      "description": "Start a fresh terminal when the last tab or pane closes in Watchdesk.",
+      "default": true
+    },
     "density": {
       "kind": "choice",
       "label": "Watchdesk profile",
@@ -473,7 +483,7 @@
                       "lone": true,
                       "header": {
                         "content": {
-                          "mod": "sheet-pane"
+                          "mod": "herdr-watchdesk-tabs"
                         },
                         "program_background": true,
                         "height": 32

@@ -1,5 +1,7 @@
 {
   "layout:herdr-watchdesk": {
+    "cmd-w": "herdr-watchdesk.close-tab",
+    "cmd-shift-w": "herdr-watchdesk.close-pane",
     "cmd-shift-i": "herdr-watchdesk.inbox",
     "cmd-shift-j": "herdr-watchdesk.next",
     "cmd-shift-e": "herdr-watchdesk.reveal"

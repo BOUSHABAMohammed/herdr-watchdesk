@@ -41,7 +41,10 @@ def install(home, bind):
         keys = read(writable_keys(home))
         target = keys.setdefault('layout:herdr-watchdesk', {})
         desired = read(SOURCE / 'keys.json')['layout:herdr-watchdesk']
-        additions = {k: v for k, v in desired.items() if k not in target and k not in keys.get('global', {})}
+        defaults = {'cmd-w': 'tab.close', 'cmd-shift-w': 'pane.close'}
+        global_keys = keys.get('global', {})
+        additions = {k: v for k, v in desired.items() if k not in target and
+                     (k not in global_keys or (k in defaults and global_keys[k] == defaults[k]))}
     with tempfile.TemporaryDirectory(dir=home) as tmp:
         stage = Path(tmp)
         stage_files(stage)

@@ -18,7 +18,8 @@ class InstallTest(unittest.TestCase):
         install.atomic(self.keys, {'global': {'cmd-shift-i':'mine'}, 'layout:herdr-watchdesk':{'cmd-shift-e':'custom'}})
         install.install(self.home, True)
         keys = install.read(self.keys)
-        self.assertEqual(keys['layout:herdr-watchdesk'], {'cmd-shift-e':'custom','cmd-shift-j':'herdr-watchdesk.next'})
+        self.assertEqual(keys['layout:herdr-watchdesk'], {'cmd-shift-e':'custom','cmd-shift-j':'herdr-watchdesk.next',
+            'cmd-w':'herdr-watchdesk.close-tab','cmd-shift-w':'herdr-watchdesk.close-pane'})
         self.assertTrue((self.home / 'mods/herdr-watchdesk-tabs/main.js').is_file())
         with self.assertRaises(SystemExit):
             install.install(self.home, False)
@@ -26,6 +27,17 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.home / 'layouts/herdr-watchdesk.json').exists())
         self.assertEqual(install.read(self.keys)['layout:herdr-watchdesk'], {'cmd-shift-e':'custom'})
         self.assertTrue(next(self.home.glob('herdr-watchdesk-backup-*/mods/herdr-watchdesk/main.js')).is_file())
+
+    def test_space_shortcuts_only_override_native_defaults_in_watchdesk(self):
+        original = {'cmd-w': 'tab.close', 'cmd-shift-w': 'mine'}
+        install.atomic(self.keys, {'global': original})
+        install.install(self.home, True)
+        keys = install.read(self.keys)
+        self.assertEqual(keys['global'], original)
+        self.assertEqual(keys['layout:herdr-watchdesk']['cmd-w'], 'herdr-watchdesk.close-tab')
+        self.assertNotIn('cmd-shift-w', keys['layout:herdr-watchdesk'])
+        install.uninstall(self.home)
+        self.assertEqual(install.read(self.keys)['global'], original)
 
     def test_custom_keys_and_history_remain_unchanged(self):
         install.atomic(self.keys, {})

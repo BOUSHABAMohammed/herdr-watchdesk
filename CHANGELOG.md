@@ -2,6 +2,8 @@
 
 ## v1.1.0
 
+- Keep spaces open by default when closing or moving the final tab or pane in Watchdesk. Close a space explicitly from its menu.
+- Optional Watchdesk shortcuts route Cmd W and Cmd Shift W through the same checks.
 - Review idle local Claude Code and Codex panes in visible and hidden spaces from Watchdesk settings or the command palette.
 - Return to the list after each decision until it is empty. Hover over idle agents to close a pane directly, even when pinned or focused. The confirmation warns about unreviewed replies.
 - Confirm one terminal at a time. Watchdesk checks for session changes before closing and keeps busy, waiting, pinned and unreviewed agents off the list.

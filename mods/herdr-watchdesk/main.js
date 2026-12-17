@@ -1,7 +1,7 @@
 import { translate } from './strings.js'
 import { advanceTeam, teamPicker } from './teams.js'
 import { toolsPanel, inboxBar, rolePanel } from './tools.js'
-import { View } from 'gpui-kit'
+import { View, div } from 'gpui-kit'
 import { v_flex, ScrollHandle, InputState } from 'gpui-base'
 import {
   spaces,
@@ -23,6 +23,7 @@ import {
   window,
 } from 'herdr'
 import { tabLinks } from './archivedTabs.js'
+import { closeCommand } from './closing.js'
 import { idleGuard } from './idleGuard.js'
 import { idleReview, openIdleReview } from './idleReview.js'
 import { closeDialog, initClose } from './closeDialog.js'
@@ -79,6 +80,13 @@ function load(dialog = false) {
 export default class Focus extends View {
   init(_, cx) {
     const dialogLoad = () => load(true)
+    // One listener stays mounted even when the sidebar and tab strip are hidden.
+    if (props()?.closeKeys) return cx.spawn(async () => {
+      for (;;) {
+        const command = await nextCommand()
+        if (command.startsWith('close-')) closeCommand(command, dialogLoad)
+      }
+    })
     if (props()?.idleReview) this.scroll = ScrollHandle.new()
     if (props()?.closeTarget || props()?.idleReview) return initClose(this, cx, dialogLoad)
     if (props()?.history) return loadHistory(this, props().history, cx, dialogLoad)
@@ -357,6 +365,7 @@ export default class Focus extends View {
   }
 
   render(cx) {
+    if (props()?.closeKeys) return div()
     if (props()?.idleReview) return idleReview(this, props(), cx)
     if (props()?.closeTarget) return closeDialog(this, props())
     if (props()?.history) return historyDialog(this, props().overlay)

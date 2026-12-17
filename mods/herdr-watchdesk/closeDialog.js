@@ -1,6 +1,7 @@
 import { div } from 'gpui-kit'
 import { h_flex, v_flex } from 'gpui-base'
-import { closeOverlay, run, theme } from 'herdr'
+import { closeOverlay, notify, run, theme } from 'herdr'
+import { ensureTerminal, replacementReady } from './keepSpace.js'
 import { inspectClose } from './closing.js'
 import { openHistory } from './conversations.js'
 
@@ -26,6 +27,7 @@ function finish(v, overlay) {
 
 /** @param {Record<string, any>} v @param {{notify: Function}} cx */
 function returnToList(v, cx) {
+  v.starting = null
   v.targetPane = null
   v.invalidIdle = v.changed = false
   v.revision = null
@@ -33,10 +35,12 @@ function returnToList(v, cx) {
   cx.notify()
 }
 
-function decide(v, { closeTarget: target, overlay, idleReview = false }, shown, action, cx) {
+/** @param {{closeTarget: any, overlay: string, idleReview?: boolean}} props */
+function decide(v, props, shown, action, cx) {
+  const { closeTarget: target, overlay, idleReview } = props
   if (v.finished || (idleReview && v.targetPane !== target)) return
   if (action === 'cancel') return idleReview ? returnToList(v, cx) : finish(v, overlay)
-  if (v.invalidIdle) return
+  if (v.invalidIdle || v.starting) return
   const current = inspectClose(target, v.load)
   if (!current || current.revision !== shown?.revision || !choices(current).some(([id]) => id === action)) {
     v.choice = 'cancel'
@@ -44,6 +48,35 @@ function decide(v, { closeTarget: target, overlay, idleReview = false }, shown, 
     v.changed = true
     return cx.notify()
   }
+  if (action === 'close' && current.replacement) return replaceLast(v, props, current, cx)
+  dispatch(v, props, current, action, cx)
+}
+
+/** @param {any} v @param {any} props @param {any} shown @param {any} cx */
+function replaceLast(v, props, shown, cx) {
+  const target = props.closeTarget
+  v.starting = target
+  cx.spawn(async (/** @type {any} */ c) => {
+    try {
+      await ensureTerminal(shown.replacement, target.tab, c)
+      if (v.finished || v.starting !== target) return
+      const current = inspectClose(target, v.load, true)
+      if (!current || current.revision !== shown.revision || !replacementReady(shown.replacement, target.tab))
+        throw Error('The original session changed.')
+      dispatch(v, props, current, 'close', c)
+    } catch (error) {
+      if (!v.finished && v.starting === target) notify({title: 'Nothing closed', body: String(error), level: 'warning'})
+    } finally {
+      v.starting = null
+      c.notify()
+    }
+  })
+  cx.notify()
+}
+
+/** @param {any} v @param {any} props @param {any} current @param {string} action @param {any} cx */
+function dispatch(v, props, current, action, cx) {
+  const { closeTarget: target, overlay, idleReview } = props
   if (idleReview && action === 'close') {
     run('pane.close', { pane: target.pane })
     return returnToList(v, cx)
@@ -90,6 +123,7 @@ function control(v, item, act) {
 function details(v, info) {
   const t = v.t
   const body = v_flex().id('close-details').min_h(0).flex_1().gap(10).overflow_y_scrollbar()
+  if (v.starting) return body.child(div().child('Opening a replacement terminal…'))
   if (!info) return body.child(div().whitespace_normal().child(
     'The original target changed or is unavailable. Nothing was closed. Cancel and try again.'))
   const card = v_flex().flex_none().rounded(8).p(10).gap(3).bg(t.surface)
@@ -104,8 +138,8 @@ function details(v, info) {
 }
 
 export function closeDialog(v, props) {
-  const info = v.invalidIdle ? undefined : inspectClose(props.closeTarget, v.load)
-  if (props.closeTarget.idleGuard && !info) v.invalidIdle = true
+  const info = v.starting || v.invalidIdle ? undefined : inspectClose(props.closeTarget, v.load)
+  if (!v.starting && props.closeTarget.idleGuard && !info) v.invalidIdle = true
   const items = choices(info)
   if (v.revision !== info?.revision) v.choice = 'cancel'
   v.revision = info?.revision

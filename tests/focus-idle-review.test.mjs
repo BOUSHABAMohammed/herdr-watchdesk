@@ -275,3 +275,19 @@ test('Agents rejects stale row clicks and hides working and blocked actions', ()
   click(original, 'close-pane-p')
   assert.equal(calls.length, 0)
 })
+
+test('last hidden idle pane is revalidated after the replacement starts', async () => {
+  pane.options = {keep_spaces:true}
+  const dialog = open()
+  let pending
+  const context = {...cx, sleep:async () => {}, spawn(fn) { pending = fn(context) }}
+  find(dialog,'close').click({},context)
+  assert.deepEqual(calls.at(-1), ['tab.new',{space:'s',focus:false}])
+  pane.spaces[0].tabs.push({id:'next',name:'2',panes:1})
+  pane.panes.push({pane:'new',tab:'next',terminal:'shell'})
+  pane.terminals.push({address:'shell',state:'live'})
+  raw.status = 'working'
+  await pending
+  assert.equal(calls.at(-1)[0], 'notify')
+  assert.ok(!calls.some(([name]) => name === 'pane.close'))
+})

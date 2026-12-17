@@ -89,14 +89,15 @@ export function closeFromRow(view, row, index) {
 export function menuActions(view, i) {
   const id = i.targetId ?? i.id
   const details = ['Show details', () => showDetails(view, view.menuKey)]
-  if (i.hidden) return [visibilityAction(view, i), ['Color…', () => openColorPicker(view, i)], ['Rename', () => run('space.rename', { id: i.id })], details]
+  const closeSpace = ['Close space…', () => run('space.close', { id })]
+  if (i.hidden) return [visibilityAction(view, i), closeSpace, ['Color…', () => openColorPicker(view, i)], ['Rename', () => run('space.rename', { id: i.id })], details]
   const list = [[isPinned(i, view.state) ? 'Unpin' : 'Pin', () => view.pin(i)]]
   if (i.kind) list.push(['Rename', () => run(i.kind + '.rename', { id })])
   if (i.kind === 'space') {
     list.unshift(['New discussion…', () => chooseAgent(id)], ['New tab', () => newTab(i)])
     list.push(['Color…', () => openColorPicker(view, i)])
     if (view.state.page === 'Spaces') list.push([foldLabel(view, i), () => toggleTabFolds(view, [i])])
-    list.push(visibilityAction(view, i))
+    list.push(closeSpace, visibilityAction(view, i))
   }
   if (movableRow(view, i)) list.push(['Move to…', () => openMovePicker(view, i)])
   if (i.kind === 'tab' && view.temporaryTab !== i.id) {
