@@ -9,7 +9,7 @@
 - Review idle local Claude Code and Codex panes in visible and hidden spaces from Watchdesk settings or the command palette.
 - Return to the list after each decision until it is empty. Hover over idle agents to close a pane directly, even when pinned or focused. The confirmation warns about unreviewed replies.
 - Confirm one terminal at a time. Watchdesk checks for session changes before closing and keeps busy, waiting, pinned and unreviewed agents off the list.
-- Added French sidebar and review list labels, keyboard navigation and 55 regression tests.
+- Added French sidebar and review list labels, keyboard navigation and regression tests for idle review, space management and shortcuts.
 
 ## v1.0.1
 
