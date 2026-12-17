@@ -212,18 +212,66 @@ test('Agents hover closes a recent idle agent only after revalidation and confir
   assert.deepEqual(calls.slice(-2), [['close','agent'], ['pane.close',{pane:'p'}]])
 })
 
-test('Agents hover protects stale actions, pinned agents and pending replies', () => {
+function manualDialog() {
+  const sidebar = agentsSidebar()
+  pane.options.row_actions = 'always'
+  pane.options.review_rows = false
+  sidebar.state.records = structuredClone(state.records)
+  sidebar.state.pins = state.pins
+  pane.shared[MIRROR] = JSON.stringify(state)
+  click(sidebar.render(cx), 'close-pane-p')
+  pane.checking = false
+  pane.props = {...calls.at(-1)[1].props, overlay:'manual'}
+  view = new Watchdesk()
+  view.init({}, cx)
+  return view.render(cx)
+}
+
+for (const [name, change] of Object.entries({
+  focused: () => agent.focused = pane.panes[0].focused = true,
+  'Herdr pin': () => raw.labels['herdr.pinned'] = '1',
+  'Watchdesk pin': () => state.pins.t1 = true,
+  'pinned project': () => state.pins.s = true,
+  'saved reply': () => state.records.t1 = {results:[{key:'pending'}]},
+  'new reply': () => {
+    raw.status = raw.report.state = agent.status = pane.panes[0].status = 'done'
+    raw.labels['herdr.seen'] = '0'
+  },
+})) test('Agents allows manual confirmation only, strict review excludes ' + name, () => {
+  change()
+  assert.deepEqual(list(), [])
+  const dialog = manualDialog()
+  assert.ok(find(dialog, 'cancel').activeDescendant)
+  if (name.includes('reply')) assert.match(dialog.accessible, /unreviewed replies.*Check Inbox/)
+  assert.equal(calls.length, 1)
+  click(dialog, 'close')
+  assert.deepEqual(calls.slice(1), [['close','manual'], ['pane.close',{pane:'p'}]])
+})
+
+for (const [name, change] of Object.entries({
+  working: () => agent.status = 'working',
+  waiting: () => raw.report.state = 'blocked',
+  'changed process': () => raw.foreground.pid++,
+  'new reply after confirmation opened': () => {
+    state.records.t1 = {results:[{key:'new'}]}
+    pane.shared[MIRROR] = JSON.stringify(state)
+  },
+})) test('Agents refuses a stale confirmation for ' + name, () => {
+  const dialog = manualDialog()
+  change()
+  click(dialog, 'close')
+  assert.equal(calls.length, 1)
+  assert.equal(find(view.render(cx), 'close'), undefined)
+})
+
+test('Agents rejects stale row clicks and hides working and blocked actions', () => {
   const sidebar = agentsSidebar()
   pane.options.row_actions = 'always'
   const original = sidebar.render(cx)
-  sidebar.state.pins.t1 = true
-  assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
+  for (const status of ['working', 'blocked']) {
+    agent.status = status
+    assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
+  }
   click(original, 'close-pane-p')
   assert.equal(calls.length, 0)
-  sidebar.state.pins = {}
-  sidebar.state.records.t1.results.push({key:'pending'})
-  assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
-  sidebar.state.records.t1.results = []
-  agent.status = 'working'
-  assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
 })

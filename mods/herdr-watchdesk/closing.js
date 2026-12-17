@@ -109,6 +109,15 @@ function describeClose(model, tab, pane, unknown) {
   }
 }
 
+// Warn even when the sidebar hides reply counts or Herdr has already marked a turn seen.
+/** @param {Record<string, any>} item */
+function unreadWarning(item) {
+  const t = item.raw
+  const unseen = t.turn > 0 && t.labels?.['herdr.seen'] !== String(t.turn)
+  if (!item.newReply && !item.results.length && !unseen) return ''
+  return 'This agent has unreviewed replies. Check Inbox before closing. '
+}
+
 // Read a disposable snapshot. No writes, navigation, terminal output or review acknowledgements.
 export function inspectClose(target, load) {
   const data = { spaces: spaces(), panes: panes(), terminals: terminals(), agents: agents(), ready: false }
@@ -132,7 +141,9 @@ export function inspectClose(target, load) {
     if (unknown || idleGuard(data, state, tab, item, target.fromAgents) !== target.idleGuard) return
     const info = describeClose(model, tab, item, false)
     if (hidden) info.context = translate({ options: layoutOptions() }, 'Hidden space') + ' · ' + info.context
-    info.reason += ' Unsaved terminal input will be lost.'
+    const warning = target.fromAgents ? unreadWarning(item) : ''
+    info.reason = warning + info.reason + ' Unsaved terminal input will be lost.'
+    if (warning) info.revision += warning
     if (hidden) { info.review = undefined; info.archive = false }
     return info
   }

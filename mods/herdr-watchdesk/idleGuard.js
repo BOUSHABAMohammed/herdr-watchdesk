@@ -32,25 +32,37 @@ function reviewed(a, p, t) {
   return ['idle', 'done'].includes(t.status) && t.labels?.['herdr.seen'] === String(t.turn)
 }
 
-/** @param {Data} data @param {State} state @param {Tab} tab @param {Entry} item */
-function protectedPane(data, state, tab, item) {
+/** @param {Data} data @param {Tab} tab @param {Entry} item */
+function protectedPane(data, tab, item) {
   if (!tab || tab.space.machine || tab.incomplete || !item.pane || item.id.includes('/') ||
-      item.ended || item.parent || item.active || item.status !== 'idle' ||
-      item.newReply || item.results.length || item.raw?.state !== 'live') return true
-  if (!state.pins || [item.id, tab.id, tab.space.id].some(id => state.pins[id])) return true
+      item.ended || item.parent || item.status !== 'idle' || item.raw?.state !== 'live') return true
   return data.terminals.some(x => x.parent === item.id && x.state !== 'finished')
+}
+
+// Only the manual Agents action can confirm a focused, pinned or unread pane.
+/** @param {State} state @param {Tab} tab @param {Entry} item @param {import('herdr').AgentInfo} a @param {import('herdr').PaneInfo} p */
+function reviewEligible(state, tab, item, a, p) {
+  if (item.active || p.focused || a.focused || item.newReply || item.results.length) return false
+  if (a.pinned || item.raw.labels?.['herdr.pinned'] === '1') return false
+  if (!state.pins || [item.id, tab.id, tab.space.id].some(id => state.pins[id])) return false
+  return reviewed(a, p, item.raw)
+}
+
+/** @param {Entry} a @param {Entry} p @param {Entry} t */
+function manuallyClosable(a, p, t) {
+  return [a.status, p.status, t.status, t.report?.state].every(s => s === 'idle' || s === 'done')
 }
 
 // Compare the same snapshot fields at selection, confirmation and dispatch.
 /** @param {Data} data @param {State} state @param {Tab} tab @param {Entry} item */
 export function idleGuard(data, state, tab, item, fromAgents = false, now = Date.now()) {
-  if (protectedPane(data, state, tab, item)) return
+  if (protectedPane(data, tab, item)) return
   const t = item.raw
   const a = data.agents.find(x => x.address === item.id)
   const p = tab.members.find(x => x.terminal === item.id && x.pane === item.pane)
-  if (!p || p.focused || !a || a.focused || a.pane !== item.pane || a.tab !== tab.id ||
-      a.space !== tab.space.id || a.pinned || t.labels?.['herdr.pinned'] === '1') return
-  if (!sameAgent(a, p, item) || !reviewed(a, p, t)) return
+  if (!p || !a || a.pane !== item.pane || a.tab !== tab.id || a.space !== tab.space.id) return
+  if (!sameAgent(a, p, item)) return
+  if (fromAgents ? !manuallyClosable(a, p, t) : !reviewEligible(state, tab, item, a, p)) return
   if (!Number.isFinite(t.created_ms) || !Number.isFinite(a.since) ||
       (t.status_ms != null && !Number.isFinite(t.status_ms))) return
   const since = idleSince(a.since, t.status_ms)

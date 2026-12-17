@@ -24,11 +24,11 @@ Hiding a space leaves its terminals running. To free memory, open **Watchdesk se
 
 After you confirm or cancel, the list refreshes. The dialog closes when no eligible agents remain. Press Esc from the list to leave early.
 
-For a recently idle agent, hover over its row in **Agents** and click **×** to review the close warning. The same safety checks apply immediately, without the one-hour wait.
+To close an idle local Claude Code or Codex pane directly, hover over its row in **Agents** and click **×**. You can do this immediately, even for focused or pinned panes. If the agent has unreviewed replies, the confirmation warns you to check Inbox. Cancel is selected by default. Working and waiting agents cannot be closed from this view.
 
 The one-hour cutoff uses the last reported state change. Reading a completed reply can leave that timestamp unchanged. Keyboard activity and memory usage are not measured. Watchdesk never closes a terminal automatically.
 
-Focused, pinned, working, waiting and unreviewed sessions stay off the list. So do helpers, parents with live children, archived tabs, remote sessions, detached terminals and sessions whose identity or state cannot be verified. If the target changes, cancel and reopen the list.
+In **Review idle agents**, focused, pinned, working, waiting and unreviewed sessions stay off the list. So do helpers, parents with live children, archived tabs, remote sessions, detached terminals and sessions whose identity or state cannot be verified. If the target changes, cancel and reopen the list.
 
 ## Upgrade from v1.0.1
 
