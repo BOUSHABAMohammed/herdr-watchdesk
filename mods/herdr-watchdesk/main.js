@@ -23,6 +23,7 @@ import {
   window,
 } from 'herdr'
 import { tabLinks } from './archivedTabs.js'
+import { idleReview, openIdleReview } from './idleReview.js'
 import { closeDialog, initClose } from './closeDialog.js'
 import { loadHistory } from './conversations.js'
 import { historyDialog } from './library.js'
@@ -76,7 +77,8 @@ function load(dialog = false) {
 export default class Focus extends View {
   init(_, cx) {
     const dialogLoad = () => load(true)
-    if (props()?.closeTarget) return initClose(this, cx, dialogLoad)
+    if (props()?.idleReview) this.scroll = ScrollHandle.new()
+    if (props()?.closeTarget || props()?.idleReview) return initClose(this, cx, dialogLoad)
     if (props()?.history) return loadHistory(this, props().history, cx, dialogLoad)
     if (props()?.review) return loadReview(this, props().review, cx)
     if (props()?.discussionSpace) return loadAgents(this, props().discussionSpace, cx)
@@ -134,6 +136,7 @@ export default class Focus extends View {
 
   command(name) {
     if (name === 'focus') return this.handle.focus()
+    if (name === 'idle-review' && this.state) return openIdleReview(this)
     if (name === 'next') return this.nextRequest()
     if (name === 'inbox') return this.change('Inbox')
     if (name === 'reveal') {
@@ -341,6 +344,7 @@ export default class Focus extends View {
   }
 
   render(cx) {
+    if (props()?.idleReview) return idleReview(this, props())
     if (props()?.closeTarget) return closeDialog(this, props())
     if (props()?.history) return historyDialog(this, props().overlay)
     if (props()?.review) return reviewDialog(this, props())

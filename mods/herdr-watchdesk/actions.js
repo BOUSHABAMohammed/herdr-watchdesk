@@ -1,3 +1,4 @@
+import { openIdleReview } from './idleReview.js'
 import { keepHelper } from './keep.js'
 import { extraActions } from './tools.js'
 import { run, panes, spaces, terminalRows } from 'herdr'
@@ -129,6 +130,7 @@ export function settingsActions(view) {
     }]] : []),
     ['Reset Watchdesk width to 300 px', () => run('layout.resize', { id: 'sidebar', px: 300 })],
     ['Reset Watchdesk pins and folds', () => Object.assign(view.state, { pins: {}, folds: {}, last: null })],
+    ['Review idle agents…', () => openIdleReview(view)],
     ['Hidden Spaces', () => view.change('Hidden Spaces')],
     ['Conversation history', () => openHistory(undefined, view)],
     ['Reveal active tab', () => view.command('reveal')],

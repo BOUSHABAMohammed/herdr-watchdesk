@@ -27,9 +27,11 @@ function finish(v, overlay) {
 function decide(v, { closeTarget: target, overlay }, shown, action, cx) {
   if (v.finished) return
   if (action === 'cancel') return finish(v, overlay)
+  if (v.invalidIdle) return
   const current = inspectClose(target, v.load)
   if (!current || current.revision !== shown?.revision || !choices(current).some(([id]) => id === action)) {
     v.choice = 'cancel'
+    if (target.idleGuard) v.invalidIdle = true
     v.changed = true
     return cx.notify()
   }
@@ -89,7 +91,8 @@ function details(v, info) {
 }
 
 export function closeDialog(v, props) {
-  const info = inspectClose(props.closeTarget, v.load)
+  const info = v.invalidIdle ? undefined : inspectClose(props.closeTarget, v.load)
+  if (props.closeTarget.idleGuard && !info) v.invalidIdle = true
   const items = choices(info)
   if (v.revision !== info?.revision) v.choice = 'cancel'
   v.revision = info?.revision

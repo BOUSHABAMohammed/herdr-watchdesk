@@ -1,4 +1,6 @@
 import { agents, layoutOptions, machines, openOverlay, panes, settings, spaces, terminals } from 'herdr'
+import { translate } from './strings.js'
+import { idleGuard } from './idleGuard.js'
 import { tabLinks } from './archivedTabs.js'
 import { snapshot, tabLabel } from './model.js'
 import { visibleItem } from './rows.js'
@@ -13,7 +15,7 @@ export function closeKind(item) {
 
 // Bind to the native layout, including mod panes that have no row in Watchdesk.
 // A replacement terminal can reuse a pane ID, even in the same tab.
-function identity(model, tab) {
+export function identity(model, tab) {
   const members = tab.members.map(p => [
     p.pane, p.terminal, p.mod, model.items.get(p.terminal)?.raw?.created_ms,
   ]).sort((a, b) => a[0].localeCompare(b[0]))
@@ -113,13 +115,24 @@ export function inspectClose(target, load) {
   const model = snapshot(data, state, 0)
   const tab = model.tabs.get(target.tab)
   if (!tab?.id || !tab.members.length || tab.incomplete || tabLinks(data).get(tab.id)?.hidden) return
-  if (state.hiddenSpaces?.includes(tab.space.id)) return
+  const hidden = state.hiddenSpaces?.includes(tab.space.id)
+  if (hidden && !target.idleGuard) return
   if (machines().some(m => m.name === tab.space.machine && m.layout !== 'ready')) return
   if (identity(model, tab) !== target.guard) return
   const unknown = mirrorUnknown(state, target.mirrorRev)
+  if (target.idleGuard && target.kind !== 'pane') return
   if (target.kind === 'tab') return describeClose(model, tab, null, unknown)
   const item = model.items.get(target.terminal)
   if (target.kind !== 'pane' || !target.pane || item?.pane !== target.pane ||
       item.tab !== tab.id || item.ended) return
+  if (target.idleGuard) {
+    if (!machines().some(m => !m.name && m.layout === 'ready')) return
+    if (unknown || idleGuard(data, state, tab, item) !== target.idleGuard) return
+    const info = describeClose(model, tab, item, false)
+    if (hidden) info.context = translate({ options: layoutOptions() }, 'Hidden space') + ' · ' + info.context
+    info.reason += ' Unsaved terminal input will be lost.'
+    if (hidden) { info.review = undefined; info.archive = false }
+    return info
+  }
   return describeClose(model, tab, item, unknown)
 }

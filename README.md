@@ -2,13 +2,14 @@
 
 See which coding agents need you across all your projects. Reply from **Inbox** without switching tabs, then return to the work you were watching.
 
-[Download v1.0.1](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.0.1/Herdr-Watchdesk.zip) · [Download the full demo (MP4)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.0.1/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
+[Download v1.1.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.1.0/Herdr-Watchdesk.zip) · [Download the full demo (MP4)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.1.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
 
 ![Move a running tab to another project and reply from Inbox in Herdr Watchdesk](demo.gif)
 
 - **Spaces** lets you drag running local tabs and panes between projects, pin important work, and color or fold groups.
 - **Agents** shows who’s working, waiting or finished. Unreviewed replies stay bookmarked.
 - **Teams** lets you save a group of agents with roles and instructions, then launch it again.
+- **[Review idle agents](GUIDE.md#review-idle-agents)** lists eligible local Claude Code and Codex panes, including hidden spaces. You decide which terminals to close, one at a time.
 
 ## Install
 
@@ -16,7 +17,7 @@ See which coding agents need you across all your projects. Reply from **Inbox** 
 2. Extract the release ZIP. In the extracted folder, run `python3 install.py` with Python 3.9 or later.
 3. Reopen Herdr and select **Settings → Look → Herdr Watchdesk**.
 
-The installer preserves existing shortcuts. See the [installation guide](GUIDE.md#install) for optional shortcuts, manual setup and removal.
+[Upgrading from v1.0.1?](GUIDE.md#upgrade-from-v101) Back up the previous installation first. The installer preserves existing shortcuts. See the [installation guide](GUIDE.md#install) for optional shortcuts, manual setup and removal.
 
 ## Make it yours
 

@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
 
-[Download the 28-second demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.0.1/Herdr-Watchdesk.mp4) of moving a running tab, replying from Inbox and organizing spaces in Herdr with scripted agents.
+[Download the 28-second demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.1.0/Herdr-Watchdesk.mp4) of moving a running tab, replying from Inbox and organizing spaces in Herdr with scripted agents.
 
 **Why Watchdesk**
 
@@ -13,6 +13,29 @@ Supervise coding-agent teams across projects inside Herdr. It covers the whole l
 ![Teams, Agents and Inbox with simulated projects](preview.png)
 
 The screenshot shows three sidebar views side by side using fictional data. In daily use, one sidebar sits beside your terminals.
+
+## Review idle agents
+
+Hiding a space leaves its terminals running. To free memory, open **Watchdesk settings → Review idle agents…** or find **Watchdesk · Review idle agents** in the command palette.
+
+1. Check the space, tab and terminal ID. The oldest eligible local Claude Code and Codex panes appear first. Hidden spaces are labeled.
+2. Click **Review…**, or use ↑ and ↓ followed by Enter. Check the consequences in the confirmation dialog. Press Esc to cancel. Cancel is selected by default.
+3. Choose **Close anyway** only if you are finished with that terminal. Unsaved input is lost and history is not saved automatically. Other split panes stay open. Closing the last pane removes its tab and can close its space.
+
+The one-hour cutoff uses the last reported state change. Reading a completed reply can leave that timestamp unchanged. Keyboard activity and memory usage are not measured. Nothing closes automatically.
+
+Focused, pinned, working, waiting and unreviewed sessions stay off the list. So do helpers, parents with live children, archived tabs, remote sessions, detached terminals and sessions whose identity or state cannot be verified. If the target changes, cancel and reopen the list.
+
+## Upgrade from v1.0.1
+
+Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.1.0 folder, run these commands for an installer-managed copy.
+
+```sh
+python3 install.py --uninstall
+python3 install.py
+```
+
+The first command moves the previous files to a dated backup and keeps preferences and history. Use `python3 install.py --keys` for the second command if you want the optional shortcuts again. For a manual installation, move the two old mod folders and both Watchdesk layout files to a backup before copying the new files.
 
 ## What it accesses
 
@@ -30,7 +53,7 @@ Read this before installing. Herdr mods are trusted code.
 | | Terminal rows from Herdr (up to 3 hashed rows per bookmark; up to 3 shown lines with **Hover previews**) | Bookmarks always; previews only when enabled |
 | Files written | `data/herdr-watchdesk-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
 | | Herdr's localStorage for this mod (bookmarks, roles, pins, filters, templates, folds) | Always |
-| | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions and hidden-space IDs, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
+| | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions hidden-space IDs and pins, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
 
 ## Install
 
