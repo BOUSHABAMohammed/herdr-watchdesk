@@ -24,9 +24,18 @@ function finish(v, overlay) {
   closeOverlay(overlay)
 }
 
-function decide(v, { closeTarget: target, overlay }, shown, action, cx) {
-  if (v.finished) return
-  if (action === 'cancel') return finish(v, overlay)
+/** @param {Record<string, any>} v @param {{notify: Function}} cx */
+function returnToList(v, cx) {
+  v.targetPane = null
+  v.invalidIdle = v.changed = false
+  v.revision = null
+  v.choice = 'cancel'
+  cx.notify()
+}
+
+function decide(v, { closeTarget: target, overlay, idleReview = false }, shown, action, cx) {
+  if (v.finished || (idleReview && v.targetPane !== target)) return
+  if (action === 'cancel') return idleReview ? returnToList(v, cx) : finish(v, overlay)
   if (v.invalidIdle) return
   const current = inspectClose(target, v.load)
   if (!current || current.revision !== shown?.revision || !choices(current).some(([id]) => id === action)) {
@@ -34,6 +43,10 @@ function decide(v, { closeTarget: target, overlay }, shown, action, cx) {
     if (target.idleGuard) v.invalidIdle = true
     v.changed = true
     return cx.notify()
+  }
+  if (idleReview && action === 'close') {
+    run('pane.close', { pane: target.pane })
+    return returnToList(v, cx)
   }
   finish(v, overlay)
   if (action === 'review') return run('herdr-watchdesk.review:' + current.review.group + ':' + current.review.id)
@@ -78,7 +91,7 @@ function details(v, info) {
   const t = v.t
   const body = v_flex().id('close-details').min_h(0).flex_1().gap(10).overflow_y_scrollbar()
   if (!info) return body.child(div().whitespace_normal().child(
-    'The original target changed or is unavailable. Nothing was closed. Cancel and try again from Spaces.'))
+    'The original target changed or is unavailable. Nothing was closed. Cancel and try again.'))
   const card = v_flex().flex_none().rounded(8).p(10).gap(3).bg(t.surface)
     .child(div().font_semibold().text_size(15).truncate().child(info.title))
     .child(div().text_size(12).truncate().child(info.context))

@@ -23,6 +23,7 @@ import {
   window,
 } from 'herdr'
 import { tabLinks } from './archivedTabs.js'
+import { idleGuard } from './idleGuard.js'
 import { idleReview, openIdleReview } from './idleReview.js'
 import { closeDialog, initClose } from './closeDialog.js'
 import { loadHistory } from './conversations.js'
@@ -60,7 +61,8 @@ function replySignature(records) {
 function readData() {
   const connections = machines()
   const ready = connections.length > 0 && connections.every((m) => m.layout === 'ready')
-  return { spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals(), terminalRows, ready }
+  return { spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals(), terminalRows, ready,
+    localReady: connections.some(m => !m.name && m.layout === 'ready') }
 }
 
 // Dialogs (props) read the sidebar's published state. Their own localStorage is separate.
@@ -294,6 +296,7 @@ export default class Focus extends View {
     if (this.options.reveal || this.explicitReveal) followTab(this)
     this.explicitReveal = false
     this.refreshRows()
+    if (this.state.page === 'Agents' && data.localReady) this.markIdleRows(data)
     // An open close dialog must see a new reply at once: its agent can exit before a queued save.
     // Compare with the last save, so a render cut short before saving is caught up by the next one.
     if (this.modelCache.replies !== this.savedReplies && !checking()) this.flush()
@@ -311,6 +314,16 @@ export default class Focus extends View {
     const replies = replySignature(this.state.records)
     this.modelCache = { input, model, records: JSON.stringify(this.state.records), replies }
     return model
+  }
+
+  /** @param {ReturnType<typeof readData>} data */
+  markIdleRows(data) {
+    for (const row of this.list) {
+      if (row.kind !== 'node' || row.group !== 'idle') continue
+      const tab = this.model.tabs.get(row.i.tab)
+      if (!tab || this.model.archived?.has(tab.id) || this.temporaryTab === tab.id) continue
+      row.idleGuard = idleGuard(data, this.state, tab, row.i, true)
+    }
   }
 
   rebuildList() {
@@ -344,7 +357,7 @@ export default class Focus extends View {
   }
 
   render(cx) {
-    if (props()?.idleReview) return idleReview(this, props())
+    if (props()?.idleReview) return idleReview(this, props(), cx)
     if (props()?.closeTarget) return closeDialog(this, props())
     if (props()?.history) return historyDialog(this, props().overlay)
     if (props()?.review) return reviewDialog(this, props())

@@ -34,7 +34,7 @@ Use `spaces()`, `panes()`, `terminals()`, `agents()` and `machines()` to build t
 
 ## Idle review
 
-The settings menu and `herdr-watchdesk.idle-review` open the same modal. Use a disposable model of every attached pane, including hidden spaces. Use `AgentInfo.since` and any newer terminal timestamp for the one-hour cutoff. Herdr 0.1.21 can supply a null terminal timestamp. Require a seen turn and no outstanding bookmarks for completed work. Recheck the agent, foreground PID, layout, pins and reply state before dispatching a single native `pane.close`. Cancel is the default. Never schedule cleanup.
+The settings menu and `herdr-watchdesk.idle-review` open the same modal. Use a disposable model of every attached pane, including hidden spaces. Use `AgentInfo.since` and any newer terminal timestamp for the one-hour cutoff. Herdr 0.1.21 can supply a null terminal timestamp. Require a seen turn and no outstanding bookmarks for completed work. Recheck the agent, foreground PID, layout, pins and reply state before dispatching a single native `pane.close`. Cancel is the default. Return to the review list after each decision and dismiss it once empty. The Agents row close action uses the same checks without the one-hour cutoff. Never schedule cleanup.
 
 ## Watch out
 

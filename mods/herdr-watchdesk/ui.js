@@ -396,7 +396,8 @@ function node(v, b, r, index) {
   if (!i.kind && (!v.narrow || v.state.page === 'Spaces')) b.child(nodeIcon(i, t))
   if (v.state.page === 'Spaces' && !i.kind && !i.active && (!i.tone || i.tone === 'default')) text.text_color(t.muted)
   const space = i.kind === 'space'
-  const close = v.state.page === 'Spaces' && v.temporaryTab !== (i.tab || i.id) && closeKind(i)
+  const close = v.state.page === 'Agents' ? r.idleGuard && 'pane'
+    : v.state.page === 'Spaces' && v.temporaryTab !== (i.tab || i.id) && closeKind(i)
   // Keep the title card out of the hover area of the action buttons.
   if (space || close) rowTip(v, text.id(space ? 'space-title-' + i.id : 'row-title-' + index), menuKey(r), info, i)
   else rowTip(v, b, menuKey(r), info, i)

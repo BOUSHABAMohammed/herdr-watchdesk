@@ -22,7 +22,11 @@ Hiding a space leaves its terminals running. To free memory, open **Watchdesk se
 2. Click **Review…**, or use ↑ and ↓ followed by Enter. Check the consequences in the confirmation dialog. Press Esc to cancel. Cancel is selected by default.
 3. Choose **Close anyway** only if you are finished with that terminal. Unsaved input is lost and history is not saved automatically. Other split panes stay open. Closing the last pane removes its tab and can close its space.
 
-The one-hour cutoff uses the last reported state change. Reading a completed reply can leave that timestamp unchanged. Keyboard activity and memory usage are not measured. Nothing closes automatically.
+After you confirm or cancel, the list refreshes. The dialog closes when no eligible agents remain. Press Esc from the list to leave early.
+
+For a recently idle agent, hover over its row in **Agents** and click **×** to review the close warning. The same safety checks apply immediately, without the one-hour wait.
+
+The one-hour cutoff uses the last reported state change. Reading a completed reply can leave that timestamp unchanged. Keyboard activity and memory usage are not measured. Watchdesk never closes a terminal automatically.
 
 Focused, pinned, working, waiting and unreviewed sessions stay off the list. So do helpers, parents with live children, archived tabs, remote sessions, detached terminals and sessions whose identity or state cannot be verified. If the target changes, cancel and reopen the list.
 
@@ -53,7 +57,7 @@ Read this before installing. Herdr mods are trusted code.
 | | Terminal rows from Herdr (up to 3 hashed rows per bookmark; up to 3 shown lines with **Hover previews**) | Bookmarks always; previews only when enabled |
 | Files written | `data/herdr-watchdesk-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
 | | Herdr's localStorage for this mod (bookmarks, roles, pins, filters, templates, folds) | Always |
-| | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions hidden-space IDs and pins, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
+| | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions, hidden-space IDs and pins, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
 
 ## Install
 

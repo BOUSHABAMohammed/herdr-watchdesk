@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
-import { calls, pane, reset } from './focus-host.mjs'
+import { calls, pane, reset, timer, settle } from './focus-host.mjs'
 register('./focus-host.mjs', import.meta.url)
 const { default: Watchdesk } = await import('../mods/herdr-watchdesk/main.js')
 const { candidates } = await import('../mods/herdr-watchdesk/idleReview.js')
 const { settingsActions } = await import('../mods/herdr-watchdesk/actions.js')
 const { MIRROR } = await import('../mods/herdr-watchdesk/storage.js')
-const cx = { focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {} }
+const cx = { timer, focus_handle: () => ({ focus() {}, is_focused: () => false }), notify() {}, stop_propagation() {} }
 const elements = r => typeof r === 'string' ? [] : [r, ...r.childNodes.flatMap(elements)]
 const find = (tree,id) => elements(tree).find(n => n.elementId === id)
 const click = (tree,id) => find(tree,id).click({click_count:1},cx)
@@ -41,11 +41,16 @@ test('hidden pane opens existing confirmation and closes only after explicit app
   assert.equal(calls.length,1)
   click(tree,'close')
   click(tree,'close')
-  assert.deepEqual(calls.slice(1),[['close','review'],['pane.close',{pane:'p'}]])
+  assert.deepEqual(calls.slice(1), [['pane.close', {pane:'p'}]])
+  pane.spaces = pane.agents = pane.terminals = pane.panes = []
+  view.render(cx)
+  settle(cx)
+  assert.deepEqual(calls.at(-1), ['close','review'])
 })
 test('confirmation defaults to cancel',()=>{
   open().keydown({key:'enter'},cx)
-  assert.deepEqual(calls.slice(1),[['close','review']])
+  assert.ok(find(view.render(cx), 'idle-t1'))
+  assert.equal(calls.length, 1)
 })
 test('visible Claude and Codex panes, oldest first',()=>{
   state.hiddenSpaces=[]
@@ -133,5 +138,92 @@ test('palette navigation and escape work in French', () => {
   tree.keydown({key:'down'}, cx)
   view.render(cx).keydown({key:'enter'}, cx)
   find(view.render(cx), 'confirm-close').keydown({key:'escape'}, cx)
+  const list = view.render(cx)
+  assert.ok(find(list, 'idle-t1'))
+  list.keydown({key:'escape'}, cx)
   assert.deepEqual(calls.slice(1), [['close', 'review']])
+})
+
+test('review two split panes without reopening or reusing the previous confirmation', () => {
+  pane.spaces[0].tabs[0].panes = 2
+  pane.panes.push({...pane.panes[0], pane:'p2', terminal:'t2'})
+  pane.agents.push({...agent, pane:'p2', address:'t2'})
+  pane.terminals.push({...raw, address:'t2'})
+  const first = open()
+  click(first, 'close')
+  pane.spaces[0].tabs[0].panes = 1
+  for (const items of [pane.panes, pane.agents, pane.terminals]) items.shift()
+  const next = view.render(cx)
+  settle(cx)
+  assert.equal(find(next, 'idle-t1'), undefined)
+  click(next, 'idle-t2')
+  click(first, 'close')
+  assert.deepEqual(calls.slice(1), [['pane.close', {pane:'p'}]])
+  const second = view.render(cx)
+  assert.ok(find(second, 'cancel').activeDescendant)
+  assert.match(second.accessible, /also closes the space/)
+  click(second, 'close')
+  pane.spaces = pane.agents = pane.terminals = pane.panes = []
+  view.render(cx)
+  settle(cx)
+  assert.deepEqual(calls.slice(2), [['pane.close', {pane:'p2'}], ['close','review']])
+})
+
+test('a temporarily empty list cannot dismiss a repopulated or disconnected review', () => {
+  click(open(), 'close')
+  agent.focused = true
+  view.render(cx)
+  agent.focused = false
+  settle(cx)
+  assert.ok(find(view.render(cx), 'idle-t1'))
+  pane.machines = []
+  view.render(cx)
+  settle(cx)
+  assert.equal(calls.length, 2)
+})
+
+function agentsSidebar() {
+  pane.checking = true
+  pane.options = {row_actions:'hover', helpers:true}
+  const sidebar = new Watchdesk()
+  sidebar.init({}, cx)
+  sidebar.state.page = 'Agents'
+  sidebar.state.hiddenSpaces = state.hiddenSpaces
+  sidebar.mirrorRev = 5
+  return sidebar
+}
+
+test('Agents hover closes a recent idle agent only after revalidation and confirmation', () => {
+  raw.status_ms = agent.since = Date.now() - 500
+  assert.deepEqual(list(), [])
+  const sidebar = agentsSidebar()
+  const root = sidebar.render(cx)
+  assert.equal(find(root, 'close-pane-p'), undefined)
+  const index = sidebar.list.findIndex(r => r.id === 't1')
+  find(root, 'row' + index).hoverChange(true, cx)
+  click(sidebar.render(cx), 'close-pane-p')
+  pane.checking = false
+  pane.props = {...calls.at(-1)[1].props, overlay:'agent'}
+  view = new Watchdesk()
+  view.init({}, cx)
+  const dialog = view.render(cx)
+  assert.ok(find(dialog, 'cancel').activeDescendant)
+  click(dialog, 'close')
+  assert.deepEqual(calls.slice(-2), [['close','agent'], ['pane.close',{pane:'p'}]])
+})
+
+test('Agents hover protects stale actions, pinned agents and pending replies', () => {
+  const sidebar = agentsSidebar()
+  pane.options.row_actions = 'always'
+  const original = sidebar.render(cx)
+  sidebar.state.pins.t1 = true
+  assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
+  click(original, 'close-pane-p')
+  assert.equal(calls.length, 0)
+  sidebar.state.pins = {}
+  sidebar.state.records.t1.results.push({key:'pending'})
+  assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
+  sidebar.state.records.t1.results = []
+  agent.status = 'working'
+  assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
 })

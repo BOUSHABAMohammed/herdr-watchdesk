@@ -22,7 +22,8 @@ export function identity(model, tab) {
   return JSON.stringify([tab.space.machine, tab.space.id, tab.id, tab.lastTab, members])
 }
 
-export function requestClose(view, item) {
+/** @param {string} [agentGuard] */
+export function requestClose(view, item, agentGuard = undefined) {
   const kind = closeKind(item)
   const tab = kind === 'tab' ? item : view.model.tabs.get(item.tab)
   if (!kind || !tab?.id || view.temporaryTab === tab.id || view.model.archived?.has(tab.id)) return
@@ -33,6 +34,7 @@ export function requestClose(view, item) {
   const target = { kind, tab: tab.id, guard: identity(view.model, tab) }
   if (kind === 'pane') Object.assign(target, { pane: item.pane, terminal: item.id })
   if (view.mirrorRev !== undefined) target.mirrorRev = view.mirrorRev
+  if (agentGuard) Object.assign(target, { idleGuard: agentGuard, fromAgents: true, mirrorRev: view.mirrorRev ?? -1 })
   const size = globalThis.window?.viewport_size?.()
   const zoom = Number(settings().zoom) || 1
   const width = size ? Math.min(510, Math.max(1, size.width / zoom - 32)) : 510
@@ -127,7 +129,7 @@ export function inspectClose(target, load) {
       item.tab !== tab.id || item.ended) return
   if (target.idleGuard) {
     if (!machines().some(m => !m.name && m.layout === 'ready')) return
-    if (unknown || idleGuard(data, state, tab, item) !== target.idleGuard) return
+    if (unknown || idleGuard(data, state, tab, item, target.fromAgents) !== target.idleGuard) return
     const info = describeClose(model, tab, item, false)
     if (hidden) info.context = translate({ options: layoutOptions() }, 'Hidden space') + ' · ' + info.context
     info.reason += ' Unsaved terminal input will be lost.'

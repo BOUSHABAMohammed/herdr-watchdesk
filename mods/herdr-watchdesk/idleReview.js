@@ -49,12 +49,14 @@ export function candidates(state, mirrorRev) {
 /**
  * @typedef {ReturnType<typeof candidates>} Rows
  * @typedef {{targetPane?: object, choice?: string, load?: Function, handle: any, selectedIdle?: string,
+ *   reviewed?: boolean, finished?: boolean, dismissPending?: boolean,
  *   scroll?: ReturnType<typeof import("gpui-base").ScrollHandle.new>, options?: object, t?: Record<string, `#${string}`>}} Dialog
  */
 
 /** @param {Dialog} view @param {Rows[number]} row @param {{notify: Function}} cx */
 function choose(view, row, cx) {
   if (view.targetPane || !row) return
+  view.reviewed = true
   view.targetPane = row.target
   view.choice = 'cancel'
   cx.notify()
@@ -99,13 +101,32 @@ function navigate(view, rows, cancel, e, cx) {
   cx.notify()
 }
 
-/** @param {Dialog} view @param {{overlay: string, mirrorRev: number}} props */
-export function idleReview(view, props) {
+/** @typedef {{overlay: string, mirrorRev: number}} ReviewProps */
+
+// Pane closure is queued. Wait for a fresh, available list before dismissing.
+/** @param {Dialog} view @param {ReviewProps} props @param {any} cx */
+function dismissIfEmpty(view, props, cx) {
+  if (view.dismissPending || view.finished) return
+  view.dismissPending = true
+  cx.timer.after(50, () => {
+    view.dismissPending = false
+    if (view.finished || view.targetPane || candidates(view.load(), props.mirrorRev)?.length !== 0) return
+    view.finished = true
+    closeOverlay(props.overlay)
+  })
+}
+
+/** @param {Dialog} view @param {ReviewProps} props @param {any} cx */
+export function idleReview(view, props, cx) {
   if (view.targetPane) return closeDialog(view, { ...props, closeTarget: view.targetPane })
   const list = candidates(view.load(), props.mirrorRev)
+  if (view.reviewed && list?.length === 0) dismissIfEmpty(view, props, cx)
   const t = view.t = /** @type {Record<string, `#${string}`>} */ (theme())
   view.options = layoutOptions()
-  const cancel = () => closeOverlay(props.overlay)
+  const cancel = () => {
+    view.finished = true
+    closeOverlay(props.overlay)
+  }
   const label = translate(view, 'Cancel')
   const title = translate(view, 'Review idle agents')
   return v_flex().id('idle-review').role('dialog').accessibility_label(title)

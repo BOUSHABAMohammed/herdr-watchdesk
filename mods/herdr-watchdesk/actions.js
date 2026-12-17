@@ -80,9 +80,10 @@ export function newTabFromRow(view, row, index) {
 }
 
 export function closeFromRow(view, row, index) {
-  if (view.state.page !== 'Spaces' || view.list[index] !== row || row.kind !== 'node') return
+  if (view.list[index] !== row || row.kind !== 'node') return
+  if (view.state.page !== 'Spaces' && !(view.state.page === 'Agents' && row.idleGuard)) return
   view.at = index
-  requestClose(view, row.i)
+  requestClose(view, row.i, row.idleGuard)
 }
 
 export function menuActions(view, i) {
@@ -311,7 +312,7 @@ export function keydown(view, e, cx) {
   else if (k === 'f10' && e.modifiers.shift && row.kind === 'node') showMenu(view, row, view.at, true)
   else if (k === 'v' && info && !e.modifiers?.shift && view.state.page === 'Spaces' && i.kind === 'tab') {
     if (!e.is_held) splitFromRow(view, row, view.at)
-  } else if (k === 'x' && info && !e.modifiers?.shift && view.state.page === 'Spaces' && closeKind(i)) {
+  } else if (k === 'x' && info && !e.modifiers?.shift && (view.state.page === 'Spaces' || row.idleGuard) && closeKind(i)) {
     if (!e.is_held) closeFromRow(view, row, view.at)
   } else if (k === 't' && info && !e.modifiers?.shift && i.kind === 'space' && !i.hidden) {
     if (!e.is_held) newTabFromRow(view, row, view.at)

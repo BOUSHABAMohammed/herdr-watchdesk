@@ -43,7 +43,7 @@ function protectedPane(data, state, tab, item) {
 
 // Compare the same snapshot fields at selection, confirmation and dispatch.
 /** @param {Data} data @param {State} state @param {Tab} tab @param {Entry} item */
-export function idleGuard(data, state, tab, item, now = Date.now()) {
+export function idleGuard(data, state, tab, item, fromAgents = false, now = Date.now()) {
   if (protectedPane(data, state, tab, item)) return
   const t = item.raw
   const a = data.agents.find(x => x.address === item.id)
@@ -54,7 +54,7 @@ export function idleGuard(data, state, tab, item, now = Date.now()) {
   if (!Number.isFinite(t.created_ms) || !Number.isFinite(a.since) ||
       (t.status_ms != null && !Number.isFinite(t.status_ms))) return
   const since = idleSince(a.since, t.status_ms)
-  if (a.since < t.created_ms || t.created_ms <= 0 || now - since < 3600000) return
+  if (a.since < t.created_ms || t.created_ms <= 0 || now - since < (fromAgents ? 0 : 3600000)) return
   return JSON.stringify([item.id, a.app, t.created_ms, t.foreground.pid, t.foreground.name,
     a.seq, a.since, t.status_ms, t.status, t.turn, state.hiddenSpaces?.includes(tab.space.id)])
 }
