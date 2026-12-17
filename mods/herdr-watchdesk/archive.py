@@ -15,7 +15,7 @@ from transcripts import transcript
 
 
 def private_folder(app):
-    folder = app / "data/herdr-supervisor-history"
+    folder = app / "data/herdr-watchdesk-history"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if folder.is_symlink() or folder.stat().st_mode & 0o077:
         raise PermissionError("History folder must be private")

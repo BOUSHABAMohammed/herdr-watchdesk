@@ -14,7 +14,7 @@ import { openColorPicker, openMovePicker, pickerKey } from './picker.js'
 import { neighbourProject, neighbourTab, reorderProjects, reorderTab, canReorderProjects, canReorderTabs } from './transfer.js'
 
 function jump(item, result) {
-  // Output and wheel movement can change these numbers without a Supervisor render.
+  // Output and wheel movement can change these numbers without a Watchdesk render.
   const pane = panes().find((p) => p.pane === item.pane && p.terminal === item.id)
   if (!pane?.focused) return
   const lines = scrollLines(item.id, result, pane.scroll, terminalRows)
@@ -122,13 +122,13 @@ export function menuActions(view, i) {
 
 export function settingsActions(view) {
   return [
-    ['Supervisor options in Look…', () => run('app.settings', { section: 'look' })],
+    ['Watchdesk options in Look…', () => run('app.settings', { section: 'look' })],
     ...(view.state.hiddenSpaces.length ? [['Show all hidden spaces', () => {
       view.state.hiddenSpaces = []
       view.change('Spaces')
     }]] : []),
-    ['Reset Supervisor width to 300 px', () => run('layout.resize', { id: 'sidebar', px: 300 })],
-    ['Reset Supervisor pins and folds', () => Object.assign(view.state, { pins: {}, folds: {}, last: null })],
+    ['Reset Watchdesk width to 300 px', () => run('layout.resize', { id: 'sidebar', px: 300 })],
+    ['Reset Watchdesk pins and folds', () => Object.assign(view.state, { pins: {}, folds: {}, last: null })],
     ['Hidden Spaces', () => view.change('Hidden Spaces')],
     ['Conversation history', () => openHistory(undefined, view)],
     ['Reveal active tab', () => view.command('reveal')],

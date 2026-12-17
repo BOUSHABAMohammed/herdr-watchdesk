@@ -1,5 +1,5 @@
 // Modified from the sheet-tabs mod shipped with Herdr app 0.1.21 (Apache-2.0, see LICENSE).
-// Changes: renamed for Herdr Supervisor, 300 px hide-only sidebar, tab clicks reveal the tab in the Supervisor tree.
+// Changes: renamed for Herdr Watchdesk, 300 px hide-only sidebar, tab clicks reveal the tab in the Watchdesk tree.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
@@ -270,7 +270,7 @@ export default class Tabs extends View {
     const sheetColor = (onSheet.find(p => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
     const sheetInk = sheetColor && inkOn(sheetColor);
     const closeInk = sheetColor && mix(sheetColor, sheetInk, 0.78);
-    const foot = side => svg(`mods/herdr-supervisor-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
+    const foot = side => svg(`mods/herdr-watchdesk-tabs/foot-${side}.svg`).size(9).absolute().bottom(0).text_color(sheetColor ?? t.background);
     const item = (c, i) => {
       const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
       const program = lead?.program;
@@ -327,7 +327,7 @@ export default class Tabs extends View {
       .child(h_flex().id(`more-${side}`).h(22).px(7).items_center().rounded(11).text_size(11.5).font_medium()
         .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
         .accessibility_label(`${hidden.length} more tabs`).tooltip(`${hidden.length} more`)
-        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "herdr-supervisor-tabs", kind: "popup", width: 220,
+        .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "herdr-watchdesk-tabs", kind: "popup", width: 220,
           height: Math.min(310, hidden.length * 31 + 10), props: { hidden } }))
         .child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`));
     const rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();

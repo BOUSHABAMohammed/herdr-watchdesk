@@ -3,7 +3,7 @@ import { register } from 'node:module'
 import test from 'node:test'
 import { calls, reset } from './focus-host.mjs'
 register('./focus-host.mjs', import.meta.url)
-const { keepHelper } = await import('../mods/herdr-supervisor/keep.js')
+const { keepHelper } = await import('../mods/herdr-watchdesk/keep.js')
 const item = { id: 'child', parent: 'middle', tab: 'origin' }
 function setup() {
   reset({

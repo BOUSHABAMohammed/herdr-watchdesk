@@ -4,7 +4,7 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
 const cx = { focus_handle: () => ({ focus() {}, is_focused: () => false }), notify() {} }
 let view, terminal, agent
 

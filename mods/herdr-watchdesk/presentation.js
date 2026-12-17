@@ -154,7 +154,7 @@ export function rowText(v, r, age) {
 }
 
 function baseText(v, r, data, age) {
-  if (v.state.page === 'Spaces' && v.options.density === 'supervisor' && !v.query) {
+  if (v.state.page === 'Spaces' && v.options.density === 'watchdesk' && !v.query) {
     if (r.i.kind === 'tab') {
       const preview = r.branch && !r.closed ? '' : join(data.app, data.preview)
       return { title: data.title, details: preview ? [preview] : [], info: data, elapsed: undefined }

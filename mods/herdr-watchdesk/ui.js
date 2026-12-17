@@ -58,7 +58,7 @@ function button(v, id, text, action, tint = v.t.muted, hint = text) {
 
 function pageTabs(v) {
   const n = v.inboxCount
-  const tabs = line().role('tab_list').accessibility_label('Supervisor views')
+  const tabs = line().role('tab_list').accessibility_label('Watchdesk views')
     .flex_wrap().gap(v.wide ? 3 : 1).text_size(v.narrow ? 11 : v.wide ? 13 : 12)
   for (const page of pages) {
     if (page === 'Hidden Spaces' && v.state.page !== page) continue
@@ -74,13 +74,13 @@ function pageTabs(v) {
 }
 
 function headerTools(v) {
-  const title = v.stackHeader ? '⚙ Herdr Supervisor' : '⚙'
+  const title = v.stackHeader ? '⚙ Herdr Watchdesk' : '⚙'
   const settings = button(v, 'settings', title, () => {
     v.handle.focus()
     v.picker = null
     v.choice = null
     v.menu = v.menu === 'settings' ? null : 'settings'
-  }, v.t.foreground, 'Supervisor settings, Look options and layouts')
+  }, v.t.foreground, 'Watchdesk settings, Look options and layouts')
   const hide = button(v, 'hide', '‹', () => run('layout.hide', { id: 'sidebar' }), v.t.dim, 'Hide sidebar · ⌘B')
   return line().when(v.narrow, (b) => b.w_full().justify_between()).child(settings).child(hide)
 }
@@ -170,7 +170,7 @@ function menuHeading(v, i) {
   const target = i && describe(i, v.model)
   const box = v_flex().px(5).pb(4).border_b(1).border_color(v.t.border)
   box.child(line().font_medium()
-    .child(label(target?.title || translate(v, 'Supervisor settings')))
+    .child(label(target?.title || translate(v, 'Watchdesk settings')))
     .child(button(v, 'dismiss', '×', () => { v.menu = null }, v.t.muted, 'Close menu · Esc')))
   if (target) {
     box.accessibility_label(target.hint)
@@ -284,7 +284,7 @@ function spaceTabButton(v, r, index, info) {
 function foldAllButton(v, i, index) {
   const open = spaceExpanded(v, i)
   const hint = foldLabel(v, i) + ' · Z'
-  const icon = svg('mods/herdr-supervisor/' + (open ? 'fold-all' : 'unfold-all') + '.svg')
+  const icon = svg('mods/herdr-watchdesk/' + (open ? 'fold-all' : 'unfold-all') + '.svg')
     .size(15).flex_none().text_color(v.t.muted)
   return button(v, 'fold-all-' + i.id, icon, (e) => {
     if (e.click_count > 1) return
@@ -301,7 +301,7 @@ function visibilityButton(v, i, index, info) {
   const project = [info.title, i.machine, info.path].filter(Boolean).join(' · ')
   const [label, act] = visibilityAction(v, i)
   const hint = i.spaceIds ? 'Hide ' + i.spaceIds.length + ' spaces in this project' : label
-  const icon = svg('mods/herdr-supervisor/' + (i.hidden ? 'eye' : 'eye-off') + '.svg')
+  const icon = svg('mods/herdr-watchdesk/' + (i.hidden ? 'eye' : 'eye-off') + '.svg')
     .size(16).flex_none().text_color(v.t.muted)
   const id = (i.hidden ? 'restore-space-' : 'hide-space-') + i.id
   return button(v, id, icon, (e) => {
@@ -400,7 +400,7 @@ function node(v, b, r, index) {
   // Keep the title card out of the hover area of the action buttons.
   if (space || close) rowTip(v, text.id(space ? 'space-title-' + i.id : 'row-title-' + index), menuKey(r), info, i)
   else rowTip(v, b, menuKey(r), info, i)
-  const stacked = v.narrow || !v.wide && (notice || !!r.counts || v.options.density === 'supervisor' && i.results?.length)
+  const stacked = v.narrow || !v.wide && (notice || !!r.counts || v.options.density === 'watchdesk' && i.results?.length)
   if (stacked) badge(v, text, r, index, true)
   if (space) spaceDot(v, b, i)
   b.child(text)

@@ -3,7 +3,7 @@ import { h_flex, v_flex } from 'gpui-base'
 import { closeOverlay, knownAgents, openOverlay, run, spaces, theme } from 'herdr'
 
 export function chooseAgent(space) {
-  openOverlay({ mod: 'herdr-supervisor', kind: 'popup', width: 230, height: 260, props: { discussionSpace: space } })
+  openOverlay({ mod: 'herdr-watchdesk', kind: 'popup', width: 230, height: 260, props: { discussionSpace: space } })
 }
 
 export function loadAgents(view, id, cx) {

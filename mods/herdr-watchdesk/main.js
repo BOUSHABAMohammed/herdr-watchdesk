@@ -263,7 +263,7 @@ export default class Focus extends View {
 
   desktopAlert(body) {
     if (window()?.platform !== 'macos' || !this.options.desktop) return
-    const script = 'on run argv\ndisplay notification (item 1 of argv) with title "Herdr Supervisor"\nend run'
+    const script = 'on run argv\ndisplay notification (item 1 of argv) with title "Herdr Watchdesk"\nend run'
     exec('/usr/bin/osascript', ['-e', script, '--', body]).then(result => {
       if (result.code !== 0) throw Error()
     }).catch(() => notify({ title: 'Desktop alert unavailable' }))
@@ -275,7 +275,7 @@ export default class Focus extends View {
       ? changed.map(alertText).join('\n').slice(0, 300) : 'An agent needs your attention.'
     this.desktopAlert(body)
     if (this.options.sound) playSound('blocked')
-    if (this.options.alerts) notify({ title: 'Supervisor · Attention required', body, level: 'warning' })
+    if (this.options.alerts) notify({ title: 'Watchdesk · Attention required', body, level: 'warning' })
   }
 
   update(cx) {

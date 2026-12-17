@@ -8,7 +8,7 @@ import { snapshot, tabLabel } from './model.js'
 // The sidebar passes itself so the dialog reads its current state.
 export function openHistory(tab = undefined, sidebar = undefined) {
   sidebar?.flush?.()
-  openOverlay({ mod: 'herdr-supervisor', kind: 'dialog', width: 0.81, height: 0.82, props: { history: { tab } } })
+  openOverlay({ mod: 'herdr-watchdesk', kind: 'dialog', width: 0.81, height: 0.82, props: { history: { tab } } })
 }
 
 // Never pass raw command lines, environment, resume tokens or tool output to the reader.
@@ -95,7 +95,7 @@ function currentTabs(v, request) {
 }
 
 async function invoke(token = undefined) {
-  const args = ['-I', '-B', appHome() + '/mods/herdr-supervisor/archive.py', appHome()]
+  const args = ['-I', '-B', appHome() + '/mods/herdr-watchdesk/archive.py', appHome()]
   if (token) args.push(token)
   const result = await python(args, 30000)
   if (result.code !== 0) throw Error()
@@ -106,7 +106,7 @@ async function fetchHistory(request) {
   const { token, error } = await invoke()
   if (error) return { error }
   if (!/^[a-f0-9-]{36}$/.test(token)) throw Error()
-  const path = appHome() + '/data/herdr-supervisor-history/' + token + '.request'
+  const path = appHome() + '/data/herdr-watchdesk-history/' + token + '.request'
   await writeTextFile(path, JSON.stringify(request), null)
   try {
     return await invoke(token)

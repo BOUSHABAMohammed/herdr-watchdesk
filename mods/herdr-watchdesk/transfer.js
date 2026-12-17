@@ -320,7 +320,7 @@ async function resolveFailure(v, cx, m, dest, done) {
 
 function reportFailure(m, pending, count, reason) {
   const progress = count ? count + ' moved.' : 'Nothing moved.'
-  const body = pending ? 'Recovery pending for ' + m.address + '. Supervisor will retry.'
+  const body = pending ? 'Recovery pending for ' + m.address + '. Watchdesk will retry.'
     : progress + (reason.includes(' ') ? ' ' + reason : '')
   notify({ title: 'Move stopped', body, level: 'error' })
 }

@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
 import { calls, reset } from './focus-host.mjs'
-import { emptyState, snapshot, totals } from '../mods/herdr-supervisor/model.js'
-import { reveal, rows } from '../mods/herdr-supervisor/rows.js'
-import { isPinned } from '../mods/herdr-supervisor/projects.js'
+import { emptyState, snapshot, totals } from '../mods/herdr-watchdesk/model.js'
+import { reveal, rows } from '../mods/herdr-watchdesk/rows.js'
+import { isPinned } from '../mods/herdr-watchdesk/projects.js'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
-const { menuActions, settingsActions, openItem } = await import('../mods/herdr-supervisor/actions.js')
-const { row } = await import('../mods/herdr-supervisor/ui.js')
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
+const { menuActions, settingsActions, openItem } = await import('../mods/herdr-watchdesk/actions.js')
+const { row } = await import('../mods/herdr-watchdesk/ui.js')
 let view, data
 
 beforeEach(() => {

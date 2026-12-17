@@ -8,10 +8,10 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
-const { menuActions } = await import('../mods/herdr-supervisor/actions.js')
-const { historyTabs } = await import('../mods/herdr-supervisor/conversations.js')
-const { changeVisibility, linkedTab, tabLinks } = await import('../mods/herdr-supervisor/archivedTabs.js')
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
+const { menuActions } = await import('../mods/herdr-watchdesk/actions.js')
+const { historyTabs } = await import('../mods/herdr-watchdesk/conversations.js')
+const { changeVisibility, linkedTab, tabLinks } = await import('../mods/herdr-watchdesk/archivedTabs.js')
 let pending
 const cx = {
   focus_handle: () => ({ focus() {}, is_focused: () => true }),
@@ -108,14 +108,14 @@ function fixture(t, history) {
   writeFileSync(join(logs, sid + '.jsonl'), ['user','assistant'].map(role =>
     JSON.stringify({type:role, sessionId:sid, cwd:'/work/store', message:{role,content:role === 'user'
       ? 'Find the pin' : 'Pin found in [file](https://example.invalid)'}})).join('\n'))
-  const mod = join(home, 'mods/herdr-supervisor')
+  const mod = join(home, 'mods/herdr-watchdesk')
   mkdirSync(mod, {recursive:true})
   for (const name of ['transcripts.py','archive.py','codex_answer.py'])
-    cpSync(new URL('../mods/herdr-supervisor/' + name, import.meta.url), join(mod, name))
+    cpSync(new URL('../mods/herdr-watchdesk/' + name, import.meta.url), join(mod, name))
   Object.assign(pane, {checking:false, home, props:{history,overlay:'dialog'},
     write(path, content, expected) {
       assert.equal(expected,null)
-      assert.ok(path.startsWith(home + '/data/herdr-supervisor-history/'))
+      assert.ok(path.startsWith(home + '/data/herdr-watchdesk-history/'))
       writeFileSync(path, content, {flag:'wx'})
     },
     exec(bin,args) {
@@ -134,7 +134,7 @@ test('real isolated helper from preview to saved tab, reopen, search, read, back
   assert.match(text(view.render(cx)), /1 of 2 agents with text Save partial snapshot/)
   await click(view, 'save')
   assert.match(text(view.render(cx)), /Partial snapshot saved/)
-  assert.deepEqual(readdirSync(join(pane.home, 'data/herdr-supervisor-history')).map(p=>p.split('.').at(-1)), ['json'])
+  assert.deepEqual(readdirSync(join(pane.home, 'data/herdr-watchdesk-history')).map(p=>p.split('.').at(-1)), ['json'])
   pane.props.history = {}
   view = start()
   await pending
@@ -236,7 +236,7 @@ test('save hides only the target in Spaces and persists across views, unarchive 
   await click(view,'save')
   assert.match(text(view.render(cx)), /Unarchive tab/)
   assert.equal(text(view.render(cx)).match(/Unarchive tab/g).length,1)
-  const file = join(pane.home,'data/herdr-supervisor-history', view.saved + '.json')
+  const file = join(pane.home,'data/herdr-watchdesk-history', view.saved + '.json')
   const snapshot = readFileSync(file,'utf8')
   pane.shared = JSON.parse(JSON.stringify(pane.shared))
   assert.doesNotMatch(JSON.stringify(pane.shared), /secret|the pin|Checkout/)
@@ -260,7 +260,7 @@ test('save hides only the target in Spaces and persists across views, unarchive 
 })
 
 function legacySnapshots(count = 2) {
-  const folder = join(pane.home,'data/herdr-supervisor-history')
+  const folder = join(pane.home,'data/herdr-watchdesk-history')
   mkdirSync(folder,{recursive:true, mode:0o700})
   for (let i=0; i<count; i++) {
     const archive = 'previous-' + i
@@ -313,7 +313,7 @@ test('failed save or changed messages leave the live tab visible and retry is sa
   await click(view,'save')
   assert.match(text(view.render(cx)), /changed/)
   assert.equal(pane.shared, undefined)
-  assert.deepEqual(readdirSync(join(pane.home,'data/herdr-supervisor-history')),[])
+  assert.deepEqual(readdirSync(join(pane.home,'data/herdr-watchdesk-history')),[])
   await click(view,'refresh')
   pane.sharedError = true
   await click(view,'save')
@@ -326,7 +326,7 @@ test('failed save or changed messages leave the live tab visible and retry is sa
   await click(view,'visibility-a')
   assert.ok(!ids(sidebar()).includes('a'))
   pane.sharedError = false
-  assert.equal(readdirSync(join(pane.home,'data/herdr-supervisor-history')).length,1)
+  assert.equal(readdirSync(join(pane.home,'data/herdr-watchdesk-history')).length,1)
   noCommands()
 })
 
@@ -424,7 +424,7 @@ test('archived-only mode never reads current tabs and deletion requires a second
   let view = start()
   await pending
   await click(view,'save')
-  const folder=join(pane.home,'data/herdr-supervisor-history')
+  const folder=join(pane.home,'data/herdr-watchdesk-history')
   const before=readdirSync(folder)
   pane.options={conversations:false}
   pane.props.history={}

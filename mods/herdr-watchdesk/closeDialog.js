@@ -34,7 +34,7 @@ function decide(v, { closeTarget: target, overlay }, shown, action, cx) {
     return cx.notify()
   }
   finish(v, overlay)
-  if (action === 'review') return run('herdr-supervisor.review:' + current.review.group + ':' + current.review.id)
+  if (action === 'review') return run('herdr-watchdesk.review:' + current.review.group + ':' + current.review.id)
   if (action === 'archive-first') return openHistory(target.tab)
   if (action !== 'close') return
   if (target.kind === 'pane') run('pane.close', { pane: target.pane })

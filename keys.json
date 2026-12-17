@@ -1,7 +1,7 @@
 {
-  "layout:herdr-supervisor": {
-    "cmd-shift-i": "herdr-supervisor.inbox",
-    "cmd-shift-j": "herdr-supervisor.next",
-    "cmd-shift-e": "herdr-supervisor.reveal"
+  "layout:herdr-watchdesk": {
+    "cmd-shift-i": "herdr-watchdesk.inbox",
+    "cmd-shift-j": "herdr-watchdesk.next",
+    "cmd-shift-e": "herdr-watchdesk.reveal"
   }
 }

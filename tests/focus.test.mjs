@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
 import { calls, pane, reset, terminalRows } from './focus-host.mjs'
-import { snapshot, emptyState, totals } from '../mods/herdr-supervisor/model.js'
-import { rows } from '../mods/herdr-supervisor/rows.js'
+import { snapshot, emptyState, totals } from '../mods/herdr-watchdesk/model.js'
+import { rows } from '../mods/herdr-watchdesk/rows.js'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
-const { row } = await import('../mods/herdr-supervisor/ui.js')
-const { closeWarnings } = await import('../mods/herdr-supervisor/closing.js')
-const { keydown, menuActions, openItem, review } = await import('../mods/herdr-supervisor/actions.js')
-const { reviewDialog } = await import('../mods/herdr-supervisor/reader.js')
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
+const { row } = await import('../mods/herdr-watchdesk/ui.js')
+const { closeWarnings } = await import('../mods/herdr-watchdesk/closing.js')
+const { keydown, menuActions, openItem, review } = await import('../mods/herdr-watchdesk/actions.js')
+const { reviewDialog } = await import('../mods/herdr-watchdesk/reader.js')
 
 function reviewButton(element) {
   if (typeof element === 'string') return
@@ -63,7 +63,7 @@ test('click on a legacy Codex result opens its saved time, never the latest turn
   assert.deepEqual(calls.map(([name]) => name), ['pane.focus', 'overlay'])
   const dialog = calls[1][1]
   assert.deepEqual(dialog.props.review, { cwd: '/repo', title, at })
-  assert.equal(dialog.mod, 'herdr-supervisor')
+  assert.equal(dialog.mod, 'herdr-watchdesk')
   pane.props = { ...dialog.props, overlay: 'dialog' }
   const reader = new Focus()
   let loading
@@ -71,7 +71,7 @@ test('click on a legacy Codex result opens its saved time, never the latest turn
   await loading
   const body = reader.render(cx)
   assert.deepEqual(calls[2].slice(0, 3), ['exec', '/usr/bin/python3',
-    ['-I', '-B', '/fixture/mods/herdr-supervisor/codex_answer.py', '/repo', title, String(at)]])
+    ['-I', '-B', '/fixture/mods/herdr-watchdesk/codex_answer.py', '/repo', title, String(at)]])
   assert.deepEqual(calls[3], ['markdown', 'Final only'])
   body.keydown({ key: 'escape' }, cx)
   assert.deepEqual(calls[4], ['close', 'dialog'])

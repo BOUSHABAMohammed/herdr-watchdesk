@@ -64,9 +64,9 @@ function preview(v, entries) {
   const box = v_flex().flex_none().gap(6)
   if (v.saved) return box
     .child(div().font_semibold().child((partial ? 'Partial snapshot saved' : 'Snapshot saved') + ' · ' + status))
-    .child(note(v, 'This copy does not update. Hiding or showing the tab in Supervisor leaves its terminals untouched.'))
+    .child(note(v, 'This copy does not update. Hiding or showing the tab in Watchdesk leaves its terminals untouched.'))
     .child(line().child(button(v, 'archives', 'View archives', cx => browse(v, cx, 'Archived'))))
-  box.child(note(v, 'Saving hides this tab from Supervisor Spaces. Terminals stay open. Local, unencrypted text only. No session restore.'))
+  box.child(note(v, 'Saving hides this tab from Watchdesk Spaces. Terminals stay open. Local, unencrypted text only. No session restore.'))
   const bar = line().child(note(v, status).flex_1())
   if (available) bar.child(button(v, 'save', partial ? 'Save partial snapshot & hide tab' : 'Archive & hide tab',
     cx => refresh(v, cx, 0, true), true))

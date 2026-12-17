@@ -1,9 +1,9 @@
 import { checking, notify, setShared, shared } from 'herdr'
 
-export const STORE = 'herdr-supervisor.v1'
+export const STORE = 'herdr-watchdesk.v1'
 // Dialogs run with props, so Herdr gives them a separate localStorage.
 // The sidebar publishes what they need here.
-export const MIRROR = 'herdr-supervisor.dialogState'
+export const MIRROR = 'herdr-watchdesk.dialogState'
 // Herdr 0.1.21 rejects a stored value above 1 MiB. Stay well below it.
 export const BUDGET = 768 * 1024
 export function utf8Bytes(text) {
@@ -40,7 +40,7 @@ export function compact(data, budget = BUDGET) {
 function warn(view, message) {
   if (view.storageError === message) return
   view.storageError = message
-  if (message) notify({ title: 'Supervisor · Preferences not saved', body: message, level: 'warning' })
+  if (message) notify({ title: 'Watchdesk · Preferences not saved', body: message, level: 'warning' })
 }
 
 // Apply an eviction to memory only after the smaller state was written.
@@ -94,7 +94,7 @@ export function persist(view, data, budget = BUDGET) {
       if (result.evicted) applyEviction(view, result.copy)
       warn(view, null)
     } catch (error) {
-      warn(view, 'Herdr refused to save Supervisor state: ' + String(error?.message || error).slice(0, 160))
+      warn(view, 'Herdr refused to save Watchdesk state: ' + String(error?.message || error).slice(0, 160))
     }
   }
   publish(view, data)

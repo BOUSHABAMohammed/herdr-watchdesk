@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mods" / "herdr-supervisor"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mods" / "herdr-watchdesk"))
 from codex_answer import lookup
 
 AT = 1700000000123

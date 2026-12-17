@@ -5,9 +5,9 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset, settle, timer } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
-const { historyTabs } = await import('../mods/herdr-supervisor/conversations.js')
-const { options } = JSON.parse(readFileSync(new URL('../layouts/herdr-supervisor.json', import.meta.url)))
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
+const { historyTabs } = await import('../mods/herdr-watchdesk/conversations.js')
+const { options } = JSON.parse(readFileSync(new URL('../layouts/herdr-watchdesk.json', import.meta.url)))
 let view, pending
 const cx = {
   focus_handle: () => ({ focus() {}, is_focused: () => true }),
@@ -100,7 +100,7 @@ test('native option and saved state survive remount without overwriting review p
   const saved = JSON.stringify(view.state)
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: key => { assert.equal(key, 'herdr-supervisor.v1'); return saved },
+    getItem: key => { assert.equal(key, 'herdr-watchdesk.v1'); return saved },
     setItem: (_, value) => assert.deepEqual(JSON.parse(value), JSON.parse(saved)),
   } })
   t.after(() => before ? Object.defineProperty(globalThis, 'localStorage', before) : delete globalThis.localStorage)

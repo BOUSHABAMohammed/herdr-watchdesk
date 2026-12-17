@@ -1,10 +1,10 @@
-# Herdr Supervisor
+# Herdr Watchdesk
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
 
-[Watch the 28-second demo](demo.mp4) of moving a running tab, replying from Inbox and organizing spaces in Herdr with scripted agents.
+[Download the 28-second demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.0.1/Herdr-Watchdesk.mp4) of moving a running tab, replying from Inbox and organizing spaces in Herdr with scripted agents.
 
-**Why Supervisor**
+**Why Watchdesk**
 
 - **Reusable teams.** Save a tab of agents as a template with roles and per-role instructions. Start the whole team in one new tab and follow it as one mission in the Teams view.
 - **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers in place. Replies you haven't read stay bookmarked until you review them. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the × on the horizontal tab strip is Herdr's plain close.
@@ -22,13 +22,13 @@ Read this before installing. Herdr mods are trusted code.
 | --- | --- | --- |
 | Network | None. No `fetch`, no external service. | Never |
 | Programs run | Herdr core commands `hc label`, `hc keep` and `hc get --json` | To place helpers, move local terminals and recover interrupted moves |
-| | `/usr/bin/python3`, then `python3` (Windows: `python3`, `python`, `py -3`) running the bundled `archive.py` | When you open History, to list, read, save or delete your own snapshots in `data/herdr-supervisor-history/`. With **Local conversations** off it touches nothing else |
+| | `/usr/bin/python3`, then `python3` (Windows: `python3`, `python`, `py -3`) running the bundled `archive.py` | When you open History, to list, read, save or delete your own snapshots in `data/herdr-watchdesk-history/`. With **Local conversations** off it touches nothing else |
 | | The same Python running `transcripts.py` and `codex_answer.py` to read agent histories | Only with **Local conversations** on |
 | | `/usr/bin/osascript` with the alert text as an argument | Only with **Desktop notifications** on (macOS) |
 | | Herdr's `knownAgents` check of installed agents, then the agents you start | When you open Start team or New discussion |
 | Files read | `~/.codex/state_5.sqlite` (read-only), `~/.codex/sessions/**`, `~/.claude/sessions/<pid>.json`, `~/.claude/projects/*/<session>.jsonl`, `~/.copilot/session-state/<session>/events.jsonl` | Only with **Local conversations** on, for the agents involved |
 | | Terminal rows from Herdr (up to 3 hashed rows per bookmark; up to 3 shown lines with **Hover previews**) | Bookmarks always; previews only when enabled |
-| Files written | `data/herdr-supervisor-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
+| Files written | `data/herdr-watchdesk-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
 | | Herdr's localStorage for this mod (bookmarks, roles, pins, filters, templates, folds) | Always |
 | | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions and hidden-space IDs, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
 
@@ -36,7 +36,7 @@ Read this before installing. Herdr mods are trusted code.
 
 Built against Herdr app 0.1.21. Open Herdr once so its bundled mods are present, then close the app before copying files.
 
-From the extracted Herdr-Supervisor folder, run the following with Python 3.9 or later.
+From the extracted Herdr-Watchdesk folder, run the following with Python 3.9 or later.
 
 ```sh
 python3 install.py
@@ -44,16 +44,16 @@ python3 install.py
 
 This copies two mods, the layout and its preview. It does not touch `keys.json`. Use `--home PATH` if your Herdr home differs from `~/.config/herdr-app`, or set `HERDR_APP_HOME`. The installer refuses existing destinations.
 
-Optional shortcuts: `python3 install.py --keys` also adds Cmd Shift I, J and E to `keys.json`, skipping any key you already use. Herdr then treats `keys.json` as yours and stops adding new default shortcuts to it on upgrades. The installer refuses a missing or symlinked `keys.json`. You can instead bind `herdr-supervisor.inbox`, `herdr-supervisor.next` and `herdr-supervisor.reveal` by hand.
+Optional shortcuts: `python3 install.py --keys` also adds Cmd Shift I, J and E to `keys.json`, skipping any key you already use. Herdr then treats `keys.json` as yours and stops adding new default shortcuts to it on upgrades. The installer refuses a missing or symlinked `keys.json`. You can instead bind `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` by hand.
 
 For manual installation, copy both folders under `mods` and both files under `layouts` into the corresponding Herdr directories.
 
-Restart Herdr and choose **Herdr Supervisor** in Settings → Look. To verify from the Herdr home, run
+Restart Herdr and choose **Herdr Watchdesk** in Settings → Look. To verify from the Herdr home, run
 
 ```sh
-herdr-app check mods/herdr-supervisor
-herdr-app check mods/herdr-supervisor-tabs
-herdr-app do layout.switch --name herdr-supervisor
+herdr-app check mods/herdr-watchdesk
+herdr-app check mods/herdr-watchdesk-tabs
+herdr-app do layout.switch --name herdr-watchdesk
 herdr-app status
 ```
 
@@ -65,15 +65,15 @@ On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer
 
 Drag a space or tab to reorder it. Drag a local tab or pane to another space to create a tab there. Drop a pane onto a tab in another space to add a split. The last tab leaving a space closes it. Split arrangements can change. Use the space menu to set or clear a color.
 
-Supervisor saves pending move IDs, names and original locations locally. If a move times out, leave Supervisor open for recovery. It also checks unresolved moves when the layout reopens. If Herdr reports a terminal is still detached, check its ID with `hc get --json ID` and verify that keep is enabled.
+Watchdesk saves pending move IDs, names and original locations locally. If a move times out, leave Watchdesk open for recovery. It also checks unresolved moves when the layout reopens. If Herdr reports a terminal is still detached, check its ID with `hc get --json ID` and verify that keep is enabled.
 
 ## A first review
 
 1. Open a project and split a tab into agent panes. Right-click each agent in Spaces, choose **Role or alias…**, give it a role and select a color. Press P on a selected row to pin it.
 2. Right-click a tab and choose **Save team template**. Use **Start team…** on a project and inspect the program list before clicking Start. Choose **Edit instructions** to save prompts for individual roles. Add an optional task for this launch. Start opens fresh programs together in one new tab. The tab is called “<team> · starting …” until each pane is checked against the command it was started with, then it takes the team name. If anything else appears in the tab, the launch stops and the toast names the tab left open. Each prompted agent gets its role, instructions and shared task. Agents work independently. A partial launch leaves started panes open.
-3. Collapse the project and click its horizontal tab, including the currently active one. Herdr Supervisor expands the path and scrolls to the focused pane. Click the triangle to fold without selecting. Use **Reveal active tab** to locate a live archived tab temporarily. A hidden project remains hidden and is located in Hidden Spaces.
+3. Collapse the project and click its horizontal tab, including the currently active one. Herdr Watchdesk expands the path and scrolls to the focused pane. Click the triangle to fold without selecting. Use **Reveal active tab** to locate a live archived tab temporarily. A hidden project remains hidden and is located in Hidden Spaces.
 4. Open **Agents** to see each live agent once by current state. Open **Inbox** to handle questions, permissions, failures and pending replies. Click the item to enter its pane or peek at a helper. Choose **Quick reply** (↩ on narrow screens) to type into the live terminal over the current tab. Close the overlay when finished. N cycles through unsnoozed requests.
-5. Use **Activity** for the latest change per agent grouped by team since you last opened Activity and up to 100 recent changes observed while Herdr Supervisor was running. **History** opens snapshots and optional local transcript search. The status log and the conversation archive are separate.
+5. Use **Activity** for the latest change per agent grouped by team since you last opened Activity and up to 100 recent changes observed while Herdr Watchdesk was running. **History** opens snapshots and optional local transcript search. The status log and the conversation archive are separate.
 6. Use the filter menu to save up to eight queries. Try `is:waiting`, `is:working`, `is:pinned`, `is:quiet`, `role:reviewer` or combine them with a project name. Saved searches reopen across projects in Agents. The quiet indicator measures time since a change in reported activity, title, turn or status. It cannot establish that work has stalled.
 
 ## Teams
@@ -86,7 +86,7 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 
 | Shortcut | Action |
 | --- | --- |
-| Cmd Shift I / J / E | Open Inbox / next request / reveal active tab in Herdr Supervisor |
+| Cmd Shift I / J / E | Open Inbox / next request / reveal active tab in Herdr Watchdesk |
 | [ and ] | Cycle views, including Hidden Spaces |
 | ↑ ↓ ← →, Space, Enter | Navigate, fold, expand, activate |
 | / and Esc | Search, then clear or leave |
@@ -99,18 +99,18 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 | Alt ↑ / ↓ | Reorder spaces or sibling tabs within their pin group |
 | Z / Shift Z | Fold or expand the current project or all visible projects |
 
-The three Cmd bindings apply to Herdr Supervisor only. Other platforms can bind the commands `herdr-supervisor.inbox`, `herdr-supervisor.next` and `herdr-supervisor.reveal` in their layout section. Mod commands require a visible sidebar. The palette also exposes those commands.
+The three Cmd bindings apply to Herdr Watchdesk only. Other platforms can bind the commands `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` in their layout section. Mod commands require a visible sidebar. The palette also exposes those commands.
 
 ## Profiles and privacy
 
-Settings → Look offers Minimal, Supervisor and Detailed. Supervisor is the default on fresh installs. Choose French for sidebar navigation, status labels and common actions. Some dialogs, hints and settings remain in English.
+Settings → Look offers Minimal, Watchdesk and Detailed. Watchdesk is the default on fresh installs. Choose French for sidebar navigation, status labels and common actions. Some dialogs, hints and settings remain in English.
 
-- Herdr Supervisor observes Herdr’s live metadata, including names, paths, activity reports and turn status. It stores local reply bookmarks, titles, pins, folds, roles, filters, team program keys and manually entered role instructions, notification preferences and a bounded event log. Hiding review rows preserves existing bookmarks. The archive is a separate opt-in action.
-- Saved state stays under Herdr's 1 MiB storage limit. When it grows, Supervisor drops only data it can rebuild: the event log and ended sessions without replies. Unreviewed replies and their scroll positions, templates, instructions, roles, pins, filters and hidden spaces are never dropped. If the state still does not fit, a notice appears and changes stay in memory.
+- Herdr Watchdesk observes Herdr’s live metadata, including names, paths, activity reports and turn status. It stores local reply bookmarks, titles, pins, folds, roles, filters, team program keys and manually entered role instructions, notification preferences and a bounded event log. Hiding review rows preserves existing bookmarks. The archive is a separate opt-in action.
+- Saved state stays under Herdr's 1 MiB storage limit. When it grows, Watchdesk drops only data it can rebuild: the event log and ended sessions without replies. Unreviewed replies and their scroll positions, templates, instructions, roles, pins, filters and hidden spaces are never dropped. If the state still does not fit, a notice appears and changes stay in memory.
 - Hover previews are off by default. Enabling them shows up to three nonempty lines from the last eight local rows and may reveal secrets. This excerpt is not written to the status log. Position bookmarks may hash a few rows to verify scrollback.
 - Local conversations are off by default. When enabled and requested, Python helpers can read local Codex, Claude and Copilot history under the home directory. History search can cover multiple projects. Optional archive excerpts can include up to 128 terminal rows. Remote provider files are not read. The single-reply Codex reader passes the directory, title and timestamp to a local Python process.
-- Archives are unencrypted JSON under `data/herdr-supervisor-history`. Review the snapshot before saving. Delete an entire snapshot from its message reader with a second confirmation. The original provider files remain. Archived tabs can keep running. Hiding a project does not mute it.
-- In-app alerts, sound and macOS notifications are opt-in. Private notifications omit project names by default. Turning privacy off can expose names on screen and in local process arguments. Desktop notifications use `osascript`. No external service or API key is required by Herdr Supervisor. Agents you start use their own settings.
+- Archives are unencrypted JSON under `data/herdr-watchdesk-history`. Review the snapshot before saving. Delete an entire snapshot from its message reader with a second confirmation. The original provider files remain. Archived tabs can keep running. Hiding a project does not mute it.
+- In-app alerts, sound and macOS notifications are opt-in. Private notifications omit project names by default. Turning privacy off can expose names on screen and in local process arguments. Desktop notifications use `osascript`. No external service or API key is required by Herdr Watchdesk. Agents you start use their own settings.
 - Live tracking requires Herdr reports. An agent can omit the question, model or activity. In that case inspect its terminal. No question is inferred from punctuation.
 
 ## Verification and distribution
@@ -131,6 +131,6 @@ Herdr stops any mod render that takes longer than 50 ms of wall-clock time. With
 
 ## License and origin
 
-Apache License 2.0, see `LICENSE`. The layout started as a copy of Herdr's `main` layout and `mods/herdr-supervisor-tabs` as a copy of Herdr's `sheet-tabs` mod, both from Herdr app 0.1.21 (Apache-2.0). Both were modified; the tab mod's files say so in their header. Herdr ships no NOTICE file.
+Apache License 2.0, see `LICENSE`. The layout started as a copy of Herdr's `main` layout and `mods/herdr-watchdesk-tabs` as a copy of Herdr's `sheet-tabs` mod, both from Herdr app 0.1.21 (Apache-2.0). Both were modified; the tab mod's files say so in their header. Herdr ships no NOTICE file.
 
 Keep the distribution separate from the live Herdr home. Never include a live data directory, private settings or a screenshot of real terminal content.

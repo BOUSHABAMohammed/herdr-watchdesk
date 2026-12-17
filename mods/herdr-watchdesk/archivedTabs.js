@@ -4,7 +4,7 @@ import { tabLabel } from './model.js'
 // The dialog and sidebar are separate views. Store only an explicit visibility
 // decision in Herdr's persistent shared state, never derive one from a snapshot.
 function tabKey({ machine, space, id }) {
-  return 'herdr-supervisor.archivedTab.v1.' + JSON.stringify([machine, space, id])
+  return 'herdr-watchdesk.archivedTab.v1.' + JSON.stringify([machine, space, id])
 }
 
 function matches(anchor, current) {

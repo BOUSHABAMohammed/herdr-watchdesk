@@ -1,5 +1,5 @@
 // Modified from the sheet-tabs mod shipped with Herdr app 0.1.21 (Apache-2.0, see LICENSE).
-// Changes: renamed for Herdr Supervisor, 300 px hide-only sidebar, tab clicks reveal the tab in the Supervisor tree.
+// Changes: renamed for Herdr Watchdesk, 300 px hide-only sidebar, tab clicks reveal the tab in the Watchdesk tree.
 import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
 
 export const SIDEBAR = { id: "sidebar" };
@@ -58,5 +58,5 @@ export function selectTab(id) {
   run("tab.select", { id });
   if (!layoutOptions().reveal) return;
   if (findNode(layout(), SIDEBAR.id)?.hidden) showSidebar();
-  setShared("herdr-supervisor.selectTab", { id, at: Date.now(), nonce: Math.random().toString(36) });
+  setShared("herdr-watchdesk.selectTab", { id, at: Date.now(), nonce: Math.random().toString(36) });
 }

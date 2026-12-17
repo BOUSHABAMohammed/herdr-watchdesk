@@ -1,0 +1,18 @@
+{
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Watchdesk · Next request",
+      "command": "herdr-watchdesk.next"
+    },
+    {
+      "title": "Watchdesk · Inbox",
+      "command": "herdr-watchdesk.inbox"
+    },
+    {
+      "title": "Watchdesk · Reveal active tab",
+      "command": "herdr-watchdesk.reveal"
+    }
+  ]
+}

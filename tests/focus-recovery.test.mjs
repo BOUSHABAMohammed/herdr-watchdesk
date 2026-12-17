@@ -4,10 +4,10 @@ import test, { beforeEach } from 'node:test'
 import { calls, reset } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { transfer, reconcileUnresolved } = await import('../mods/herdr-supervisor/transfer.js')
-const { default: Supervisor } = await import('../mods/herdr-supervisor/main.js')
-const { readStore } = await import('../mods/herdr-supervisor/storage.js')
-const { snapshot } = await import('../mods/herdr-supervisor/model.js')
+const { transfer, reconcileUnresolved } = await import('../mods/herdr-watchdesk/transfer.js')
+const { default: Watchdesk } = await import('../mods/herdr-watchdesk/main.js')
+const { readStore } = await import('../mods/herdr-watchdesk/storage.js')
+const { snapshot } = await import('../mods/herdr-watchdesk/model.js')
 
 let host, view, cx, now, saved, jobs
 const source = () => host.spaces[0]
@@ -17,7 +17,7 @@ const core = () => calls.filter(([key]) => key === 'hc').map(([, args]) => args)
 const move = () => transfer(view, cx, { addresses: ['t1'], destSpace: 'B', destTab: 'b' })
 
 function sidebar(state) {
-  return Object.assign(new Supervisor(), { state, model: { roots: [] }, options: { remember: true } })
+  return Object.assign(new Watchdesk(), { state, model: { roots: [] }, options: { remember: true } })
 }
 
 function detach(id) {

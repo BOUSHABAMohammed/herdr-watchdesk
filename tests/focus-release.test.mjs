@@ -4,9 +4,9 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { loadReview } = await import('../mods/herdr-supervisor/reader.js')
-const { menuActions } = await import('../mods/herdr-supervisor/actions.js')
-const storage = await import('../mods/herdr-supervisor/storage.js')
+const { loadReview } = await import('../mods/herdr-watchdesk/reader.js')
+const { menuActions } = await import('../mods/herdr-watchdesk/actions.js')
+const storage = await import('../mods/herdr-watchdesk/storage.js')
 
 let stored
 beforeEach(() => {

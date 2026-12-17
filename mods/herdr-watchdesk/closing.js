@@ -11,7 +11,7 @@ export function closeKind(item) {
   if (!item.kind && item.pane && !item.ended) return 'pane'
 }
 
-// Bind to the native layout, including mod panes that have no row in Supervisor.
+// Bind to the native layout, including mod panes that have no row in Watchdesk.
 // A replacement terminal can reuse a pane ID, even in the same tab.
 function identity(model, tab) {
   const members = tab.members.map(p => [
@@ -35,7 +35,7 @@ export function requestClose(view, item) {
   const zoom = Number(settings().zoom) || 1
   const width = size ? Math.min(510, Math.max(1, size.width / zoom - 32)) : 510
   const height = size ? Math.min(width < 460 ? 396 : 332, Math.max(1, size.height / zoom - 32)) : 332
-  openOverlay({ mod: 'herdr-supervisor', kind: 'dialog', modal: true, width, height, props: { closeTarget: target } })
+  openOverlay({ mod: 'herdr-watchdesk', kind: 'dialog', modal: true, width, height, props: { closeTarget: target } })
 }
 
 function relatedAgents(model, tab, pane) {

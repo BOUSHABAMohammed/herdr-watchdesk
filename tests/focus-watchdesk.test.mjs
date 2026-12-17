@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 import { calls, pane, reset } from './focus-host.mjs'
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
-const { selectTab } = await import('../mods/herdr-supervisor-tabs/sidebar.js')
-const { supervise, requests, toggleSnooze, roleKey, projectKey } = await import('../mods/herdr-supervisor/supervision.js')
-const { menuActions } = await import('../mods/herdr-supervisor/actions.js')
-const { preview } = await import('../mods/herdr-supervisor/tips.js')
-const { python } = await import('../mods/herdr-supervisor/python.js')
-const options = JSON.parse(readFileSync(new URL('../layouts/herdr-supervisor.json', import.meta.url))).options
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
+const { selectTab } = await import('../mods/herdr-watchdesk-tabs/sidebar.js')
+const { supervise, requests, toggleSnooze, roleKey, projectKey } = await import('../mods/herdr-watchdesk/supervision.js')
+const { menuActions } = await import('../mods/herdr-watchdesk/actions.js')
+const { preview } = await import('../mods/herdr-watchdesk/tips.js')
+const { python } = await import('../mods/herdr-watchdesk/python.js')
+const options = JSON.parse(readFileSync(new URL('../layouts/herdr-watchdesk.json', import.meta.url))).options
 const defaults = Object.fromEntries(Object.entries(options).map(([key,o]) => [key,o.default]))
 let v, pending, scrolled
 const cx = { focus_handle: () => ({focus(){},is_focused:()=>true}), stop_propagation(){},notify(){},
@@ -94,7 +94,7 @@ test('tree click reopens folded active branch, disabled sync respects folds',()=
 })
 
 test('explicit reveal of an archived tab is temporary and retains its visibility mark',()=>{
-  const key='herdr-supervisor.archivedTab.v1.["Local","s","t"]'
+  const key='herdr-watchdesk.archivedTab.v1.["Local","s","t"]'
   pane.shared={[key]:{archive:'saved',anchors:[{id:'a',created:null}]}}
   render()
   assert.ok(!ids().includes('a'))
@@ -336,9 +336,9 @@ test('macOS treats notification content as an argument, outside the osascript pr
 })
 
 test('a stale horizontal click cannot reveal an archived tab during a later switch',()=>{
-  const key='herdr-supervisor.archivedTab.v1.["Local","s","t"]'
+  const key='herdr-watchdesk.archivedTab.v1.["Local","s","t"]'
   pane.shared={[key]:{archive:'saved',anchors:[{id:'a',created:null}]},
-    'herdr-supervisor.selectTab':{id:'t',nonce:'stale',at:Date.now()-9000}}
+    'herdr-watchdesk.selectTab':{id:'t',nonce:'stale',at:Date.now()-9000}}
   render()
   assert.ok(!ids().includes('a'))
 })
@@ -413,7 +413,7 @@ test('a pane whose program does not match waits, then the launch stops and names
   assert.ok(toast.body.includes(tempName()))
 })
 
-const {default: Tabs} = await import('../mods/herdr-supervisor-tabs/main.js')
+const {default: Tabs} = await import('../mods/herdr-watchdesk-tabs/main.js')
 for (const platform of ['macos','linux','windows']) {
   test(platform+' tab strip mouse handlers reveal a folded active project and preserve drag',()=>{
     pane.platform=platform
@@ -430,11 +430,11 @@ for (const platform of ['macos','linux','windows']) {
     render()
     assert.equal(selected(),'a')
     assert.equal(v.state.folds.t,false)
-    const signal=pane.shared['herdr-supervisor.selectTab']
+    const signal=pane.shared['herdr-watchdesk.selectTab']
     tab.leftDown({click_count:1},cx)
     get(strip,'tab-u').leftUp({},cx)
     assert.equal(calls.at(-1)[0],'tab.move')
-    assert.equal(pane.shared['herdr-supervisor.selectTab'],signal)
+    assert.equal(pane.shared['herdr-watchdesk.selectTab'],signal)
   })
 }
 

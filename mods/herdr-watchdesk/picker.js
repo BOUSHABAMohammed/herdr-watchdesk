@@ -47,7 +47,7 @@ export function pickerKey(v, key, cx, held = false) {
 
 export function pickerPanel(v) {
   const p = v.picker
-  const box = v_flex().id('supervisor-picker').flex_none().mx(8).mb(6).p(6).rounded(8).gap(1)
+  const box = v_flex().id('watchdesk-picker').flex_none().mx(8).mb(6).p(6).rounded(8).gap(1)
     .bg(v.t.surface).border_1().border_color(v.t.border).text_size(12).max_h(300).overflow_y_scrollbar().track_scroll(p.scroll)
     .child(line().pb(4).font_medium().child(div().flex_1().truncate().child(p.title))
       .child(div().text_size(11).text_color(v.t.muted).child('↑↓ · Enter · Esc')))

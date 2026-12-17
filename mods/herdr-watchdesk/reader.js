@@ -18,7 +18,7 @@ export function offerReview(item, result) {
   const cwd = result.codexCwd === undefined ? item.codexCwd : result.codexCwd
   if (cwd && !item.id.includes('/') && Number.isSafeInteger(result.at) && result.title) {
     openOverlay({
-      mod: 'herdr-supervisor', kind: 'dialog', width: 0.68, height: 0.72,
+      mod: 'herdr-watchdesk', kind: 'dialog', width: 0.68, height: 0.72,
       props: { review: { cwd, title: result.title, at: result.at, ...(item.ended ? { ended: true } : {}) } },
     })
     return
@@ -31,7 +31,7 @@ export function offerReview(item, result) {
 
 async function readAnswer({ cwd, title, at }) {
   if (layoutOptions().conversations !== true) return { error: 'disabled' }
-  const script = appHome() + '/mods/herdr-supervisor/codex_answer.py'
+  const script = appHome() + '/mods/herdr-watchdesk/codex_answer.py'
   try {
     const args = ['-I', '-B', script, cwd, title, String(at)]
     const result = await python(args, 5000)
@@ -57,7 +57,7 @@ function content(answer, ended) {
     disabled: 'Enable Local conversations in Settings → Look to read Codex history.',
     ambiguous: 'More than one turn matches this reply.',
     missing: 'No final reply matches the folder, title, and time.',
-    unavailable: 'Supervisor couldn’t read the local Codex history.',
+    unavailable: 'Watchdesk couldn’t read the local Codex history.',
   }
   const help = ended ? ' This session has ended. Check Conversation history for saved snapshots.'
     : ' Scroll through the conversation in Codex to find the reply.'

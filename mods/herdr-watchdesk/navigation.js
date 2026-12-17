@@ -15,7 +15,7 @@ export function navigationTree(v, model, links) {
 }
 
 function readClick(v) {
-  const signal = /** @type {{nonce:string,at:number,id:string}} */ (shared('herdr-supervisor.selectTab'))
+  const signal = /** @type {{nonce:string,at:number,id:string}} */ (shared('herdr-watchdesk.selectTab'))
   if (signal?.nonce && signal.nonce !== v.lastClick) {
     v.lastClick = signal.nonce
     if (Date.now() - signal.at < 3000) { v.requestedTab = signal.id; v.requestedAt = signal.at }

@@ -1,4 +1,4 @@
-"""Install Herdr Supervisor without replacing existing layouts or keyboard shortcuts."""
+"""Install Herdr Watchdesk without replacing existing layouts or keyboard shortcuts."""
 import argparse
 import json
 import os
@@ -8,8 +8,8 @@ import tempfile
 from datetime import datetime
 
 SOURCE = Path(__file__).resolve().parent
-PARTS = ('mods/herdr-supervisor', 'mods/herdr-supervisor-tabs', 'layouts/herdr-supervisor.svg', 'layouts/herdr-supervisor.json')
-RECEIPT = '.herdr-supervisor-install.json'
+PARTS = ('mods/herdr-watchdesk', 'mods/herdr-watchdesk-tabs', 'layouts/herdr-watchdesk.svg', 'layouts/herdr-watchdesk.json')
+RECEIPT = '.herdr-watchdesk-install.json'
 
 
 def read(path):
@@ -39,14 +39,14 @@ def install(home, bind):
     keys, additions = {}, {}
     if bind:
         keys = read(writable_keys(home))
-        target = keys.setdefault('layout:herdr-supervisor', {})
-        desired = read(SOURCE / 'keys.json')['layout:herdr-supervisor']
+        target = keys.setdefault('layout:herdr-watchdesk', {})
+        desired = read(SOURCE / 'keys.json')['layout:herdr-watchdesk']
         additions = {k: v for k, v in desired.items() if k not in target and k not in keys.get('global', {})}
     with tempfile.TemporaryDirectory(dir=home) as tmp:
         stage = Path(tmp)
         stage_files(stage)
         activate(home, stage, additions, keys)
-    print('Installed Herdr Supervisor. Select Herdr Supervisor in Herdr. Added keys', ', '.join(additions) or 'none')
+    print('Installed Herdr Watchdesk. Select Herdr Watchdesk in Herdr. Added keys', ', '.join(additions) or 'none')
 
 
 def stage_files(stage):
@@ -67,7 +67,7 @@ def activate(home, stage, additions, keys):
             (stage / name).rename(home / name)
             moved.append(name)
         if additions:
-            keys['layout:herdr-supervisor'].update(additions)
+            keys['layout:herdr-watchdesk'].update(additions)
             atomic(home / 'keys.json', keys)
     except Exception:
         for name in reversed(moved):
@@ -78,20 +78,20 @@ def activate(home, stage, additions, keys):
 def uninstall(home):
     receipt = home / RECEIPT
     if not receipt.is_file():
-        raise SystemExit('No Herdr Supervisor installer receipt. No files changed.')
+        raise SystemExit('No Herdr Watchdesk installer receipt. No files changed.')
     added = read(receipt)
     prefs = home / 'keys.json'
     if added and (prefs.is_symlink() or not prefs.is_file()):
         print('keys.json is missing or a symbolic link. Shortcuts left as they are:', ', '.join(added))
         added = {}
     keys = read(prefs) if added else {}
-    current = keys.get('layout:herdr-supervisor', {})
+    current = keys.get('layout:herdr-watchdesk', {})
     changed = False
     for key, command in added.items():
         if current.get(key) == command:
             del current[key]
             changed = True
-    backup = home / ('herdr-supervisor-backup-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
+    backup = home / ('herdr-watchdesk-backup-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
     backup.mkdir(mode=0o700)
     if changed:
         atomic(home / 'keys.json', keys)
@@ -99,7 +99,7 @@ def uninstall(home):
         if (home / name).exists():
             (backup / name).parent.mkdir(parents=True, exist_ok=True)
             (home / name).rename(backup / name)
-    print('Moved Herdr Supervisor files to', backup, 'and kept local history and preferences.')
+    print('Moved Herdr Watchdesk files to', backup, 'and kept local history and preferences.')
 
 
 def main():

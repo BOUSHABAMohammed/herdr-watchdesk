@@ -4,8 +4,8 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
-const { tabLinks } = await import('../mods/herdr-supervisor/archivedTabs.js')
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
+const { tabLinks } = await import('../mods/herdr-watchdesk/archivedTabs.js')
 let sidebar, modal, focused, stopped
 const cx = {
   focus_handle() {
@@ -65,7 +65,7 @@ function mount() {
   const [name, spec] = calls[0]
   assert.equal(name, 'overlay')
   assert.equal(spec.kind, 'dialog')
-  assert.equal(spec.mod, 'herdr-supervisor')
+  assert.equal(spec.mod, 'herdr-watchdesk')
   assert.equal(spec.modal, true)
   assert.equal(spec.at, undefined)
   pane.props = { ...structuredClone(spec.props), overlay: 'confirm' }
@@ -140,9 +140,9 @@ test('review routes to the affected agent in Focus without selecting or closing 
   const root = open('tab-second')
   assert.match(text(root), /1 working · 1 waiting · 0 failed.*1 new reply/)
   click(root, 'review')
-  assert.deepEqual(calls.slice(1), [['close', 'confirm'], ['herdr-supervisor.review:blocked:helper']])
+  assert.deepEqual(calls.slice(1), [['close', 'confirm'], ['herdr-watchdesk.review:blocked:helper']])
   pane.props = undefined
-  sidebar.command(calls.at(-1)[0].slice('herdr-supervisor.'.length))
+  sidebar.command(calls.at(-1)[0].slice('herdr-watchdesk.'.length))
   draw()
   assert.equal(sidebar.state.page, 'Agents')
   assert.equal(sidebar.list[sidebar.at].id, 'helper')
@@ -339,7 +339,7 @@ test('a stale mirror is never trusted when publishing the update and the marker 
   sidebar.state.records.b = { results: [{ at: 1, key: '1-1', title: 'New' }] }
   sidebar.save()
   assert.equal(sidebar.mirrorRev, -1)
-  assert.ok(pane.shared['herdr-supervisor.dialogState'].includes('"rev":' + good))
+  assert.ok(pane.shared['herdr-watchdesk.dialogState'].includes('"rev":' + good))
   pane.sharedError = false
   pane.checking = true
   click(draw(), 'close-pane-p2')
@@ -401,5 +401,5 @@ test('hidden helpers still warn, Review targets a visible agent, and pane tools 
   const confirm = mount()
   assert.match(text(confirm), /1 working/)
   click(confirm, 'review')
-  assert.deepEqual(calls.at(-1), ['herdr-supervisor.review:idle:y'])
+  assert.deepEqual(calls.at(-1), ['herdr-watchdesk.review:idle:y'])
 })

@@ -5,8 +5,8 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset, settle, timer } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Supervisor } = await import('../mods/herdr-supervisor/main.js')
-const { options } = JSON.parse(readFileSync(new URL('../layouts/herdr-supervisor.json', import.meta.url)))
+const { default: Watchdesk } = await import('../mods/herdr-watchdesk/main.js')
+const { options } = JSON.parse(readFileSync(new URL('../layouts/herdr-watchdesk.json', import.meta.url)))
 const path = '/long/work/project/client/features/checkout'
 const title = 'Validate order ' + 'details '.repeat(28) + 'invoice'
 let view
@@ -32,7 +32,7 @@ beforeEach(() => {
       { address: 'z', program: { name: 'zsh', shell: true } },
     ],
   })
-  view = new Supervisor()
+  view = new Watchdesk()
   view.init({}, cx)
 })
 
@@ -225,8 +225,8 @@ test('Look explains switches, resets are scoped, and New tab targets the active 
   assert.match(tab.accessible, /New tab in Store.*checkout/)
   tab.click({}, cx)
   find(render(), 'settings').click({}, cx)
-  assert.match(text(render()), /Reset Supervisor width to 300 px.*Reset Supervisor pins and folds/)
-  find(render(), 'action-Supervisor options in Look…').click({}, cx)
+  assert.match(text(render()), /Reset Watchdesk width to 300 px.*Reset Watchdesk pins and folds/)
+  find(render(), 'action-Watchdesk options in Look…').click({}, cx)
   assert.deepEqual(calls, [['tab.new', { space: 's' }], ['app.settings', { section: 'look' }]])
 })
 
@@ -273,7 +273,7 @@ test('an arriving reply cannot redirect a keyboard action to Mark all as reviewe
   assert.deepEqual(calls, [['pane.rename', { pane: 'p' }]])
 })
 
-test('reloading Supervisor restores review state, pins, folds, hidden spaces and page without reopening menus', (t) => {
+test('reloading Watchdesk restores review state, pins, folds, hidden spaces and page without reopening menus', (t) => {
   complete()
   pane.options = { ...pane.options, remember: true, resume: true, review_rows: false }
   view.state.pins.a = true
@@ -285,9 +285,9 @@ test('reloading Supervisor restores review state, pins, folds, hidden spaces and
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   let writes = 0
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem(name) { assert.equal(name, 'herdr-supervisor.v1'); return saved },
+    getItem(name) { assert.equal(name, 'herdr-watchdesk.v1'); return saved },
     setItem(name, value) {
-      assert.equal(name, 'herdr-supervisor.v1')
+      assert.equal(name, 'herdr-watchdesk.v1')
       assert.deepEqual(JSON.parse(value), JSON.parse(saved))
       writes++
     },
@@ -297,7 +297,7 @@ test('reloading Supervisor restores review state, pins, folds, hidden spaces and
     else delete globalThis.localStorage
   })
   pane.checking = false
-  view = new Supervisor()
+  view = new Watchdesk()
   view.init({}, { ...cx, timer: { every() {} }, spawn() {} })
   assert.doesNotMatch(text(render()), /to review|Reply ·/)
   assert.equal(writes, 0)
@@ -312,7 +312,7 @@ test('reloading Supervisor restores review state, pins, folds, hidden spaces and
   assert.ok(calls.every(([order]) => Array.isArray(order)))
 })
 
-const { tipLayout, wrapField } = await import('../mods/herdr-supervisor/tips.js')
+const { tipLayout, wrapField } = await import('../mods/herdr-watchdesk/tips.js')
 
 function tipTarget(id) {
   const node = line(id)

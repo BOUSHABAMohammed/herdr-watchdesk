@@ -4,7 +4,7 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset, settle, timer } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
 const cx = {
   focus_handle: () => ({ focus() {}, is_focused: () => true }),
   stop_propagation() {}, notify() {}, timer, spawn() {},
@@ -144,7 +144,7 @@ test('narrow tab strip and visibility buttons have explicit labels, selected sta
   const hide = get('hide-space-a')
   assert.equal(hide.semanticRole, 'button')
   assert.match(hide.accessible, /Hide from Spaces.*Design.*work/)
-  assert.equal(hide.childNodes[0].asset, 'mods/herdr-supervisor/eye-off.svg')
+  assert.equal(hide.childNodes[0].asset, 'mods/herdr-watchdesk/eye-off.svg')
   key('f10', { shift: true })
   key('up')
   key('up')
@@ -155,7 +155,7 @@ test('narrow tab strip and visibility buttons have explicit labels, selected sta
   const restore = get('restore-space-a')
   assert.equal(restore.semanticRole, 'button')
   assert.match(restore.accessible, /Restore to Spaces.*Design.*work/)
-  assert.equal(restore.childNodes[0].asset, 'mods/herdr-supervisor/eye.svg')
+  assert.equal(restore.childNodes[0].asset, 'mods/herdr-watchdesk/eye.svg')
   key('enter')
   assert.equal(view.choice, 'Restore to Spaces')
   key('enter')
@@ -172,8 +172,8 @@ test('per-space restoration survives reload and offline IDs are retained without
   let saved
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem(name) { assert.equal(name, 'herdr-supervisor.v1'); return saved },
-    setItem(name, json) { assert.equal(name, 'herdr-supervisor.v1'); saved = json },
+    getItem(name) { assert.equal(name, 'herdr-watchdesk.v1'); return saved },
+    setItem(name, json) { assert.equal(name, 'herdr-watchdesk.v1'); saved = json },
   } })
   t.after(() => {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous)

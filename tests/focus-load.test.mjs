@@ -4,8 +4,8 @@ import { register } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { reset } from './focus-host.mjs'
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
-const options = JSON.parse(readFileSync(new URL('../layouts/herdr-supervisor.json',import.meta.url))).options
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
+const options = JSON.parse(readFileSync(new URL('../layouts/herdr-watchdesk.json',import.meta.url))).options
 function fixture(n) {
   const spaces=[],panes=[],terminals=[]
   for(let k=0;k<n;k++) {

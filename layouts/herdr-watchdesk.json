@@ -4,17 +4,17 @@
   "options": {
     "density": {
       "kind": "choice",
-      "label": "Supervisor profile",
-      "description": "Minimal keeps the tree simple. Supervisor adds live activity and summaries. Detailed shows full status, paths and tab previews.",
-      "default": "supervisor",
+      "label": "Watchdesk profile",
+      "description": "Minimal keeps the tree simple. Watchdesk adds live activity and summaries. Detailed shows full status, paths and tab previews.",
+      "default": "watchdesk",
       "choices": [
         {
           "value": "compact",
           "label": "Minimal"
         },
         {
-          "value": "supervisor",
-          "label": "Supervisor"
+          "value": "watchdesk",
+          "label": "Watchdesk"
         },
         {
           "value": "detailed",
@@ -25,7 +25,7 @@
     "horizontal": {
       "kind": "switch",
       "label": "Horizontal tabs",
-      "description": "Show the tab bar above the workspace as well as the Supervisor tree.",
+      "description": "Show the tab bar above the workspace as well as the Watchdesk tree.",
       "default": true,
       "set": {
         "on": {
@@ -155,7 +155,7 @@
     "resume": {
       "kind": "switch",
       "label": "Remember sidebar tab",
-      "description": "Reopen Supervisor on the last tab used (Spaces, Teams, Agents, Inbox or Hidden Spaces).",
+      "description": "Reopen Watchdesk on the last tab used (Spaces, Teams, Agents, Inbox or Hidden Spaces).",
       "default": true
     },
     "banner": {
@@ -166,7 +166,7 @@
     },
     "warn": {
       "kind": "switch",
-      "label": "Warn before closing tabs from Supervisor",
+      "label": "Warn before closing tabs from Watchdesk",
       "description": "Offer to archive before closing a tab with agents or unreviewed replies.",
       "default": true
     },
@@ -196,13 +196,13 @@
     },
     "alerts": {
       "kind": "switch",
-      "label": "Supervisor attention toasts",
+      "label": "Watchdesk attention toasts",
       "description": "Show an in-app notification when an agent becomes blocked or fails.",
       "default": false
     },
     "sound": {
       "kind": "switch",
-      "label": "Supervisor attention sound",
+      "label": "Watchdesk attention sound",
       "description": "Play a sound when an agent becomes blocked or fails.",
       "default": false
     },
@@ -404,7 +404,7 @@
         "px": 300
       },
       "content": {
-        "mod": "herdr-supervisor"
+        "mod": "herdr-watchdesk"
       }
     },
     {
@@ -420,7 +420,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "herdr-supervisor-tabs"
+            "mod": "herdr-watchdesk-tabs"
           }
         },
         {
@@ -561,6 +561,6 @@
     "hover": "accent",
     "active": "accent"
   },
-  "title": "Herdr Supervisor",
-  "preview": "layouts/herdr-supervisor.svg"
+  "title": "Herdr Watchdesk",
+  "preview": "layouts/herdr-watchdesk.svg"
 }

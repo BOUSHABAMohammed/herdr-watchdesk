@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
 import { calls, pane, reset } from './focus-host.mjs'
-import { emptyState } from '../mods/herdr-supervisor/model.js'
+import { emptyState } from '../mods/herdr-watchdesk/model.js'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
+const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
 const target = 'remote/s2'
 let view, cx, scrolled, loading
 
@@ -101,7 +101,7 @@ test('hiding is persisted only in Focus and reversible without closing anything'
   let saved
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    setItem(key, value) { assert.equal(key, 'herdr-supervisor.v1'); saved = JSON.parse(value) },
+    setItem(key, value) { assert.equal(key, 'herdr-watchdesk.v1'); saved = JSON.parse(value) },
   } })
   t.after(() => {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous)

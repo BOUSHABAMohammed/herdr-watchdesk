@@ -4,13 +4,13 @@ import test, { beforeEach } from 'node:test'
 import { calls, pane, reset, settle, timer } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
-const { default: Supervisor } = await import('../mods/herdr-supervisor/main.js')
-const { snapshot } = await import('../mods/herdr-supervisor/model.js')
-const { describe, short } = await import('../mods/herdr-supervisor/presentation.js')
-const { review } = await import('../mods/herdr-supervisor/actions.js')
-const { requestClose } = await import('../mods/herdr-supervisor/closing.js')
-const { openHistory } = await import('../mods/herdr-supervisor/conversations.js')
-const { MIRROR, STORE } = await import('../mods/herdr-supervisor/storage.js')
+const { default: Watchdesk } = await import('../mods/herdr-watchdesk/main.js')
+const { snapshot } = await import('../mods/herdr-watchdesk/model.js')
+const { describe, short } = await import('../mods/herdr-watchdesk/presentation.js')
+const { review } = await import('../mods/herdr-watchdesk/actions.js')
+const { requestClose } = await import('../mods/herdr-watchdesk/closing.js')
+const { openHistory } = await import('../mods/herdr-watchdesk/conversations.js')
+const { MIRROR, STORE } = await import('../mods/herdr-watchdesk/storage.js')
 
 const cx = {
   focus_handle: () => ({ focus() {}, is_focused: () => false }),
@@ -42,7 +42,7 @@ beforeEach(() => {
     getItem: (key) => stored.get(key) ?? null,
     setItem: (key, value) => { writes++; stored.set(key, value) },
   }
-  view = new Supervisor()
+  view = new Watchdesk()
   view.init({}, cx)
 })
 
@@ -192,7 +192,7 @@ test('rendering never writes storage. One queued save per burst writes and publi
 function closeDialog(spec) {
   const sidebar = view
   pane.props = { ...structuredClone(spec.props), overlay: 'confirm' }
-  const dialog = new Supervisor()
+  const dialog = new Watchdesk()
   dialog.init(pane.props, cx)
   const shown = text(dialog.render(cx))
   pane.props = undefined
@@ -259,7 +259,7 @@ test('closing the sidebar saves a pending change. Dialog views never save', asyn
   render()
   await view.close()
   assert.equal(writes, 1)
-  const dialog = new Supervisor()
+  const dialog = new Watchdesk()
   pane.props = { closeTarget: { kind: 'tab', tab: 't' } }
   dialog.init(pane.props, cx)
   await dialog.close()

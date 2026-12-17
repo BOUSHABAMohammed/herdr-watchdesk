@@ -54,7 +54,7 @@ export function visibleItem(i, options) {
 }
 
 // Pin the tab preview's native pane at render time, including on folded tabs.
-// Supervisor uses the focused pane within this tab, or its first pane when none is focused.
+// Watchdesk uses the focused pane within this tab, or its first pane when none is focused.
 function splitSource(tab, model) {
   const p = tab.preview
   if (!p || p.tab !== tab.id) return
@@ -121,7 +121,7 @@ export function rows(model, state, options, query) {
       out.length = before
       row.counts = totals(i.children)
     }
-    if (row.branch && !row.closed && i.kind && options.density === 'supervisor') row.counts = totals(i.children)
+    if (row.branch && !row.closed && i.kind && options.density === 'watchdesk') row.counts = totals(i.children)
     if (!own && !row.branch) out.length = start
     if (i.kind === 'space' && !options.empty && !i.children.some((t) => t.children.length)) out.length = start
   }
