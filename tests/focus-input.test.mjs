@@ -73,7 +73,7 @@ test('a completed async simulation and ordinary final questions never request in
     assert.doesNotMatch(text(seen), /Needs input/)
     assert.equal(view.counts.blocked, 0)
   }
-  assert.equal(view.counts.done, 4)
+  assert.equal(view.counts.done, 0)
   assert.deepEqual(calls, [])
 })
 
@@ -139,7 +139,7 @@ test('a current question takes precedence over stale done without creating a rev
   report('working')
   report('done')
   report('idle')
-  assert.equal(view.counts.done, 1)
+  assert.equal(view.counts.done, 0)
   assert.equal(view.counts.blocked, 0)
 })
 
@@ -172,7 +172,7 @@ test('a finished or detached agent never appears as waiting based on an old repo
   pane.terminals = []
   assert.doesNotMatch(text(rendered('focus-list')), /Needs input/)
   assert.equal(view.counts.blocked, 0)
-  assert.equal(view.counts.done, 1)
+  assert.equal(view.counts.done, 0)
   assert.deepEqual(calls, [])
 })
 
@@ -273,7 +273,7 @@ test('folded space keeps one accessible spinner until the last working agent sto
   report('done')
   checkWorking(0, 'row0')
   pane.options.review_rows = true
-  assert.ok(elements(rendered('row0')).some(e => e.accessible === 'Completed replies · 1'))
+  assert.ok(elements(rendered('row0')).some(e => e.accessible === '1 agent with a new reply'))
   assert.deepEqual(calls, [])
 })
 

@@ -120,7 +120,7 @@ test('stable selection follows the same terminal after priority, sorting and sta
   assert.equal(selected(),'a')
 })
 
-test('Agents lists one current state. Inbox hides old reviews when disabled and drops resolved requests',()=>{
+test('Agents lists one current state. Inbox ignores saved bookmarks and drops resolved requests',()=>{
   pane.terminals[0].status='done'
   render()
   pane.terminals[0]=agent('a','working')
@@ -130,8 +130,8 @@ test('Agents lists one current state. Inbox hides old reviews when disabled and 
   assert.ok(!v.list.some(r=>r.status==='done'))
   v.change('Inbox')
   render()
-  assert.equal(ids().length,3)
-  pane.options.review_rows=false
+  assert.equal(ids().length,2)
+  pane.options.review_rows=true
   pane.terminals[1].status='working'
   render()
   assert.deepEqual(ids(),['c'])

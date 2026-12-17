@@ -108,7 +108,7 @@ function control(v, item, act) {
   const [id, label] = item
   const t = v.t, selected = id === v.choice, danger = id === 'close'
   const hint = id === 'archive-first' ? 'Archive tab first · Preview the whole tab. Terminals stay open.'
-    : id === 'review' ? 'Review · Go to Agents without closing or marking replies as reviewed.'
+    : id === 'review' ? 'Review · Show the affected agent without closing its terminal.'
     : id === 'cancel' ? 'Cancel · Esc' : 'Close anyway'
   return div().id(id).role('button').accessibility_label(hint).tooltip(hint).flex_none().cursor_pointer()
     .px(11).py(7).rounded(7).font_semibold().border_1().border_color(selected ? t.accent : t.border)

@@ -36,7 +36,7 @@ import { snapshot, totals, emptyState } from './model.js'
 import { followTab, restoreSelection, navigationTree } from "./navigation.js"
 import { rows } from './rows.js'
 import { isPinned } from './projects.js'
-import { menuKey, showMenu, keydown, review, openItem } from './actions.js'
+import { menuKey, showMenu, keydown, openItem } from './actions.js'
 import { hideTip } from './tips.js'
 import { header, banner, panel, search, row, footer, emptyList, storageNotice, dragBar } from './ui.js'
 import { pickerPanel } from './picker.js'
@@ -48,13 +48,13 @@ import { persist, readStore } from './storage.js'
 
 const SAVE_DELAY = 250
 
-// What the close and history dialogs count: each agent's replies and whether they were dismissed.
+// What the close and history dialogs count: bookmarks and native read receipts.
 function replySignature(records) {
   let signature = ''
   for (const id in records) {
     const r = records[id]
-    if (!r.results.length && !r.dismissedReply) continue
-    signature += id + ':' + r.results.length + ':' + (r.results[0]?.key ?? '') + ':' + !!r.dismissedReply + '|'
+    if (!r.results.length) continue
+    signature += id + ':' + r.results.length + ':' + (r.results[0]?.key ?? '') + ':' + !!r.results[0]?.seen + '|'
   }
   return signature
 }
@@ -156,7 +156,7 @@ export default class Focus extends View {
     const review = /^review:(blocked|failed|done|working|idle|unknown):(.+)$/.exec(name)
     if (!review) return
     const item = this.model?.items.get(review[2])
-    const group = review[1] === 'done' && !item?.newReply && this.options?.review_rows === false ? item?.status : review[1]
+    const group = review[1] === 'done' && !item?.newReply ? item?.status : review[1]
     this.change(group === 'done' ? 'Inbox' : 'Agents', group)
     this.reviewTarget = review[2]
   }
@@ -240,11 +240,6 @@ export default class Focus extends View {
   toggle(r) {
     this.state.folds[r.foldKey || r.id] = !r.closed
   }
-  toggleReviews(i) {
-    if (this.options.review_rows === false) return
-    const id = 'reviews:' + i.id
-    this.state.folds[id] = !(this.state.folds[id] ?? true)
-  }
 
   activate(r, cx) {
     hideTip(this)
@@ -252,8 +247,6 @@ export default class Focus extends View {
     this.menu = null
     if (r.i?.hidden) return showMenu(this, r, this.at, true)
     if (r.kind === 'head') return this.toggle(r)
-    if (r.kind === 'all') return review(this, r.i)
-    if (r.kind === 'saved') return this.toggleReviews(r.i)
     if (r.i?.kind === 'tab' && this.options.reveal) {
       this.requestedAt = Date.now()
       this.requestedTab = r.id

@@ -1,3 +1,5 @@
+import { hasUnseenBookmark } from './history.js'
+
 /** @typedef {Record<string, any>} Entry
  * @typedef {{agents: import('herdr').AgentInfo[], terminals: Entry[]}} Data
  * @typedef {{pins: Record<string, boolean>, hiddenSpaces: string[]}} State
@@ -42,7 +44,7 @@ function protectedPane(data, tab, item) {
 // Only the manual Agents action can confirm a focused, pinned or unread pane.
 /** @param {State} state @param {Tab} tab @param {Entry} item @param {import('herdr').AgentInfo} a @param {import('herdr').PaneInfo} p */
 function reviewEligible(state, tab, item, a, p) {
-  if (item.active || p.focused || a.focused || item.newReply || item.results.length) return false
+  if (item.active || p.focused || a.focused || item.newReply || hasUnseenBookmark(item)) return false
   if (a.pinned || item.raw.labels?.['herdr.pinned'] === '1') return false
   if (!state.pins || [item.id, tab.id, tab.space.id].some(id => state.pins[id])) return false
   return reviewed(a, p, item.raw)

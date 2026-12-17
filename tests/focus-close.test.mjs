@@ -113,7 +113,7 @@ test('unread pane keeps warnings and data even when review rows or counters are 
   assert.match(text(root), /0 working · 0 waiting · 0 failed.*1 new reply.*Unreviewed replies/)
   assert.doesNotMatch(text(root), /1 unreviewed/)
   pane.options.review_rows = true
-  assert.match(text(dialog()), /1 unreviewed/)
+  assert.match(text(dialog()), /Unreviewed replies/)
   click(dialog(), 'cancel')
   assert.deepEqual(calls.slice(1), [['close', 'confirm']])
   assert.equal(sidebar.state.records.z.results.length, 1)
@@ -308,7 +308,7 @@ test('review history is read from a copy and survives cancel without a write', t
   pane.options.review_rows = true
   pane.terminals[2].status = 'idle'
   const root = mount()
-  assert.match(text(root), /1 unreviewed/)
+  assert.match(text(root), /Unreviewed replies/)
   assert.ok(find(root, 'review'))
   assert.doesNotMatch(text(root), /new reply/)
   click(root, 'cancel')

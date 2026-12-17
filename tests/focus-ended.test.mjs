@@ -193,7 +193,7 @@ test('folded totals and Inbox follow native unread state across several tabs, pr
   view.state.folds.s = true
   assert.match(text(row('s')), /2 new/)
   assert.doesNotMatch(text(row('other')), /new/)
-  assert.equal(view.counts.done, 6)
+  assert.equal(view.counts.done, 2)
   pane.agents[0].status = 'idle'
   assert.match(text(row('s')), /1 new/)
   view.state.page = 'Inbox'
@@ -205,28 +205,20 @@ test('folded totals and Inbox follow native unread state across several tabs, pr
   pane.options.show_ended = true
   view.state.page = 'Agents'
   assert.match(text(row('old')), /Ended/)
-  assert.equal(view.counts.done, 6)
+  assert.equal(view.counts.done, 1)
   assert.deepEqual(calls, [])
 })
 
-test('Show unreviewed replies retains a keyboard-accessible review list without a gray session row', () => {
+test('legacy review settings cannot expose hidden ended sessions or duplicate Inbox entries', () => {
   pane.options.review_rows = true
   draw().resize({ width: 212 }, cx)
-  const badge = row('old')
-  assert.equal(view.list[locate('old')].kind, 'saved')
-  assert.match(text(badge), /2 to review/)
-  assert.doesNotMatch(text(badge), /Ended/)
-  assert.equal(badge.semanticRole, 'button')
-  assert.match(badge.accessible, /Store.*Tab 2.*Old checkout/)
-  view.at = locate('old')
-  press('enter')
-  assert.match(text(list()), /Reply · Reply 105.*Reply · Reply 42/)
+  assert.doesNotMatch(text(list()), /to review|Reply ·/)
+  assert.equal(locate('old'), -1)
   assert.equal(view.state.records.old.results.length, 2)
-  view.state.folds.a = true
-  assert.ok(elements(row('a')).some(e => e.hint === 'Completed replies · 2'))
   view.state.page = 'Inbox'
-  assert.match(text(row('old')), /2 to review/)
-  assert.equal(view.list[locate('group:done')].count, 5)
+  assert.match(text(row('group:done')), /1 new/)
+  assert.equal(view.list[locate('group:done')].count, 1)
+  assert.equal(locate('old'), -1)
   assert.deepEqual(calls, [])
 })
 
@@ -253,9 +245,7 @@ test('read-only activation uses only the chosen marker, never a pane, a peek or 
   pane.options.review_rows = true
   view.state.folds['reviews:old'] = false
   draw()
-  view.at = view.list.findIndex(r => r.result?.at === 42)
-  press('enter')
-  assert.equal(calls.at(-1)[1].props.review.cwd, '/prior/store')
+  assert.ok(!view.list.some(r => r.result))
   assert.deepEqual(view.state.records, records)
 })
 
@@ -313,9 +303,10 @@ test('an ended parent cannot obscure live work behind a saved reply summary', ()
   draw()
   view.state.folds.parent = true
   pane.terminals[4].state = 'finished'
-  assert.match(text(row('parent')), /1 to review/)
+  draw()
+  assert.equal(locate('parent'), -1)
   assert.match(text(row('child')), /Working/)
-  assert.equal(view.list[locate('child')].depth, view.list[locate('parent')].depth)
+  assert.equal(view.list[locate('child')].depth, view.list[locate('one')].depth + 1)
   assert.equal(view.counts.working, 2)
 })
 

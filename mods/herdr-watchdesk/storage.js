@@ -86,7 +86,7 @@ export function persist(view, data, budget = BUDGET) {
   if (checking()) return
   const result = compact(data, budget)
   if (!result) {
-    warn(view, 'Saved state is above the storage limit. Review replies to free space. Changes stay in memory until then.')
+    warn(view, 'Saved state is above the storage limit. Changes stay in memory until space is available.')
   } else if (view.saved !== result.text) {
     try {
       localStorage.setItem(STORE, result.text)

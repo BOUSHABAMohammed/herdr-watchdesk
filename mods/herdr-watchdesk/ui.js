@@ -5,14 +5,13 @@ import { h_flex, v_flex, Input, Popup } from 'gpui-base'
 import { selectedProject } from './supervision.js'
 import { home, run } from 'herdr'
 import { splitDirection, splitFromRow } from './split.js'
-import { endedReply } from './history.js'
 import { closeKind } from './closing.js'
 import { statusLabel, tabLabel } from './model.js'
 import { isPinned } from './projects.js'
 import { describe, rowText, short } from './presentation.js'
 import { rowTip } from './tips.js'
 import {
-  pages, visibilityAction, menuKey, menuActions, settingsActions, review, showMenu, selectAction,
+  pages, visibilityAction, menuKey, menuActions, settingsActions, showMenu, selectAction,
   newTab, newTabFromRow, closeFromRow, closeSpaceFromRow, actionKey, foldLabel, spaceExpanded, toggleTabFolds,
 } from './actions.js'
 import { projectColor } from './colors.js'
@@ -139,9 +138,8 @@ function filterLabels(v) {
   if (v.state.page === 'Teams') return { scope: translate(v, 'Teams'), hint: 'Search visible projects, teams or roles' }
   const agents = ['Agents', 'Inbox'].includes(v.state.page)
   const scope = agents ? 'Agents across all spaces' : 'Spaces · Tabs · Panes · Agents'
-  const replies = v.options.review_rows === false ? '' : ' and reply titles'
   const source = agents ? 'Agents, including hidden spaces' : 'Visible space tree'
-  const hint = source + ' · Filter names, programs, titles, paths' + replies + '. No message or output search.'
+  const hint = source + ' · Filter names, programs, titles, paths. No message or output search.'
   return { scope, hint }
 }
 
@@ -222,30 +220,18 @@ function workingLoader(t) {
 }
 
 function branchCounts(v, container, { i, counts }, stacked) {
-  const keys = ['blocked', 'failed', 'working', 'done'].filter(
-    (k) => counts[k] && (k !== 'done' || v.options.review_rows !== false),
-  )
+  const keys = ['blocked', 'failed', 'working'].filter(k => counts[k])
   if (!keys.length) return
   const bar = stacked ? line().w_full().flex_wrap().gap(5) : container
   for (const k of keys) {
     const description = translate(v, statusLabel(k, counts.waitKind)) + ' · ' + counts[k]
     const showLoader = k === 'working' && (i.kind === 'tab' || i.kind === 'space')
-    const symbol = { failed: '!', blocked: counts.waitKind === 'question' ? '?' : '◆', working: '●', done: '✓' }[k]
+    const symbol = { failed: '!', blocked: counts.waitKind === 'question' ? '?' : '◆', working: '●' }[k]
     const counter = showLoader ? line().gap(3).child(workingLoader(v.t)) : div()
     bar.child(counter.flex_none().tooltip(description).accessibility_label(description)
       .text_color(color(v.t, k, counts.waitKind)).text_size(11).child(symbol + counts[k]))
   }
   if (stacked) container.child(bar)
-}
-
-function badge(v, b, r, index, stacked) {
-  if (r.counts && v.options.counts) branchCounts(v, b, r, stacked)
-  const count = r.i.results?.length
-  if (v.options.review_rows === false || !count) return
-  const hint = 'Show or hide unreviewed replies'
-  b.child(button(v, 'reviews' + index, '● ' + count + ' to review',
-    () => v.toggleReviews(r.i), v.t.done, hint)
-    .accessibility_label(count + ' to review · ' + hint))
 }
 
 function nodeIcon(i, t) {
@@ -410,15 +396,15 @@ function node(v, b, r, index) {
   // Keep the title card out of the hover area of the action buttons.
   if (space || close) rowTip(v, text.id(space ? 'space-title-' + i.id : 'row-title-' + index), menuKey(r), info, i)
   else rowTip(v, b, menuKey(r), info, i)
-  const stacked = v.narrow || !v.wide && (notice || !!r.counts || v.options.density === 'watchdesk' && i.results?.length)
-  if (stacked) badge(v, text, r, index, true)
+  const stacked = v.narrow || !v.wide && (notice || !!r.counts)
+  if (stacked && r.counts && v.options.counts) branchCounts(v, text, r, true)
   if (space) spaceDot(v, b, i)
   b.child(text)
   if (r.branch && !i.kind) b.child(foldButton(v, r, index))
   if (r.compact && !notice) compactStatus(v, b, i)
   if (!r.compact && elapsed && !v.narrow && !notice)
     b.child(div().flex_none().text_size(11).text_color(t.dim).child(elapsed))
-  if (!stacked) badge(v, b, r, index, false)
+  if (!stacked && r.counts && v.options.counts) branchCounts(v, b, r, false)
   rowActions(v, b, r, index, info, space, close)
   describeActions(v, b, r, index, info, space, close, notice)
   if (i.active && !r.alias) i.kind ? b.text_color(t.accent) : b.bg(t.selected)
@@ -464,18 +450,6 @@ function describeActions(v, b, r, index, info, space, close, notice) {
   b.role('button').accessibility_label(hint + key)
     .when((canAdd || close || i.ended) && v.at === index && !v.menu && !v.searching, el => el.aria_active_descendant())
     .on_mouse_down('right', (_, cx) => openRowMenu(v, r, index, cx))
-}
-
-function savedReplies(v, b, r, index) {
-  const i = r.i
-  const labelText = i.results.length + ' to review'
-  const name = i.name + (i.suffix || '')
-  const hint = 'Show or hide saved replies · ' + labelText + ' · ' + i.crumb + ' · ' + name
-  b.role('button').accessibility_label(hint).tooltip('Show or hide saved replies')
-    .child(v.state.folds['reviews:' + i.id] !== false && !v.query ? '▸' : '▾')
-    .when(v.at === index && !v.menu && !v.searching, el => el.aria_active_descendant())
-    .text_size(11).text_color(v.t.done)
-    .child(label(name)).child(div().flex_none().child(labelText))
 }
 
 function foldButton(v, r, index) {
@@ -574,8 +548,6 @@ export function row(v, r, index) {
   else if (!r.branch && !r.group && !v.narrow && !i?.hidden && (!r.depth || i?.kind))
     b.child(div().w(17))
   if (r.kind === 'node') node(v, b, r, index)
-  if (r.kind === 'saved') savedReplies(v, b, r, index)
-  if (r.kind === 'all') b.text_size(11).text_color(t.done).child('Mark all as reviewed')
   if (r.kind === 'past')
     b.text_size(12)
       .text_color(t.dim)
@@ -583,16 +555,6 @@ export function row(v, r, index) {
       .tooltip('Session ended · No linked output')
       .child(label(i.name + ' · No linked output'))
       .child(age(i.since))
-  if (r.result) {
-    const action = !i.ended ? 'Open reply' : endedReply(i, r.result) ? 'Check saved reply' : 'No linked output'
-    b.role('button').tooltip(action + ' · ' + short(r.result.title, 32))
-      .when(v.at === index && !v.menu && !v.searching, el => el.aria_active_descendant())
-      .accessibility_label(action + ' · ' + r.result.title)
-      .text_size(11)
-      .child(label('Reply · ' + r.result.title))
-      .child(age(r.result.at))
-      .child(button(v, 'ack' + index, '✓', () => review(v, i, r.result), t.done, 'Mark as reviewed'))
-  }
   if (r.kind === 'node' && v.menu === i.id && v.at === index) return anchoredMenu(v, i, b)
   return b
 }

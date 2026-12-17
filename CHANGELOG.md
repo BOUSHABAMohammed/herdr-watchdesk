@@ -2,6 +2,7 @@
 
 ## v1.1.0
 
+- Use the **New reply** badge and Inbox for unread replies. Remove the separate reply list, review counters, setting and manual acknowledgements. Preserve saved bookmarks and close warnings.
 - Start **+ Space** in the local home folder, even when viewing a remote project.
 - Show same-folder spaces separately by default and add a space close button with native confirmation. Folder grouping is optional under Settings → Look.
 - Keep spaces open by default when closing or moving the final tab or pane in Watchdesk. Close a space explicitly from its menu.

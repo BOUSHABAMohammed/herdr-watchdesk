@@ -88,12 +88,6 @@
       "description": "Show status totals on collapsed branches.",
       "default": true
     },
-    "review_rows": {
-      "kind": "switch",
-      "label": "Show unreviewed replies",
-      "description": "Show reply titles, review counts and review actions. Hiding them keeps every reply and its review state.",
-      "default": true
-    },
     "shells": {
       "kind": "switch",
       "label": "Regular terminals",

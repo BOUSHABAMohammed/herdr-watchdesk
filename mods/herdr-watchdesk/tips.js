@@ -124,13 +124,11 @@ export function preview(v, item, info) {
 // Shortcuts for this kind of row, in the Spaces tree.
 function keyHint(v, item) {
   if (!item) return ''
-  const review = v.options.review_rows !== false && item.results?.length ? '⇧R review all' : ''
   if (v.state.page === 'Hidden Spaces') return item.kind === 'space' ? 'R rename' : ''
-  if (v.state.page !== 'Spaces') return review
-  const keys = item.kind === 'space' ? 'R rename · Z fold/unfold all · ⌥↑↓ reorder'
+  if (v.state.page !== 'Spaces') return ''
+  return item.kind === 'space' ? 'R rename · Z fold/unfold all · ⌥↑↓ reorder'
     : item.kind === 'tab' ? 'R rename · M move · ⌥↑↓ reorder'
     : item.pane && !item.ended ? 'R rename · M move' : ''
-  return [keys, review].filter(Boolean).join(' · ')
 }
 
 export function rowTip(v, row, id, info, item = undefined) {

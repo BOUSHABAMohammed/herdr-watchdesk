@@ -38,14 +38,6 @@ export function openItem(i, result, cx) {
   return cx.timer.after(40, () => jump(i, result))
 }
 
-export function review(view, i, result) {
-  if (view.options.review_rows === false) return
-  const record = view.state.records[i.id]
-  if (!record) return
-  if (i.newReply && (!result || result.key === record.results[0]?.key)) record.dismissedReply = true
-  record.results = result ? record.results.filter((r) => r.key !== result.key) : []
-}
-
 export const pages = ['Spaces', 'Agents', 'Inbox', 'Teams', 'Hidden Spaces']
 
 export function visibilityAction(view, item) {
@@ -111,8 +103,6 @@ export function menuActions(view, i) {
     if (view.options?.conversations === true) list.push(['Archive tab…', () => openHistory(i.id, view)])
     list.push(['Close tab', () => requestClose(view, i)])
   }
-  if (view.options.review_rows !== false && i.results?.length)
-    list.push(['Mark all as reviewed', () => review(view, i)])
   if (i.ended && i.status === 'failed')
     list.push([
       'Dismiss failure',
@@ -153,7 +143,7 @@ const actionKeys = {
   Rename: 'R', 'Rename pane': 'R', 'Move to…': 'M', 'Fold space': 'Z', 'Unfold space and tabs': 'Z',
   'New tab': 'T', 'Close tab': 'X', 'Close pane': 'X',
 }
-const everywhere = { Pin: 'P', Unpin: 'P', 'Show details': 'I', 'Mark all as reviewed': '⇧R' }
+const everywhere = { Pin: 'P', Unpin: 'P', 'Show details': 'I' }
 
 // The key that does this action from the current page, as keydown handles it.
 export function actionKey(view, title) {
@@ -334,15 +324,8 @@ export function keydown(view, e, cx) {
     if (project) toggleTabFolds(view, [project])
   } else if (k === 'm' && info && !e.modifiers?.shift && movableRow(view, i)) {
     if (!e.is_held) openMovePicker(view, i)
-  } else if (k === 'r' && (e.is_held || !plainKey(e))) {
-    // One review or rename per press.
-  } else if (k === 'r' && e.modifiers?.shift && view.options.review_rows !== false && i?.results?.length) {
-    review(view, i)
-  } else if (k === 'r' && !e.modifiers?.shift && !row.result && ['Spaces', 'Hidden Spaces'].includes(view.state.page) && renameRow(view, row)) {
-    // Herdr asks for the new name.
-  } else if (k === 'r' && view.options.review_rows !== false && i?.results?.length) {
-    if (e.modifiers.shift || row.result || i.results.length === 1) review(view, i, row.result)
-    else view.state.folds['reviews:' + i.id] = false
+  } else if (k === 'r' && plainKey(e) && !e.modifiers?.shift && ['Spaces', 'Hidden Spaces'].includes(view.state.page)) {
+    if (!e.is_held) renameRow(view, row)
   } else if (['space', 'left', 'right'].includes(k)) branchKey(view, row, k)
   else return
   cx.stop_propagation()
@@ -359,5 +342,4 @@ function branchKey(view, row, k) {
       if (view.list[n].depth < row.depth) return view.move(n)
     }
   }
-  if (row.i?.results?.length) view.toggleReviews(row.i)
 }

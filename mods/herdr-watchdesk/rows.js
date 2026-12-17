@@ -1,5 +1,5 @@
 import { missions, teamRows, compactMember } from './missions.js'
-import { priority, pending, snoozed, matchesFilter, projectKey } from './supervision.js'
+import { priority, snoozed, matchesFilter, projectKey } from './supervision.js'
 import { commonWaitKind, groups, statusLabel, totals } from './model.js'
 import { describe } from './presentation.js'
 import { isPinned, visibleProjects } from './projects.js'
@@ -48,8 +48,8 @@ function hiddenSession(i, options) {
 }
 
 export function visibleItem(i, options) {
-  if (hiddenSession(i, options)) return options.review_rows !== false && i.results.length > 0
-  return i.kind || i.newReply || i.results.length || i.status === 'blocked' || i.status === 'failed' ||
+  if (hiddenSession(i, options)) return false
+  return i.kind || i.newReply || (i.ended && i.results.length) || i.status === 'blocked' || i.status === 'failed' ||
     (i.agent ? i.pane || options.helpers : options.shells)
 }
 
@@ -73,32 +73,17 @@ export function rows(model, state, options, query) {
     const { title, path, project } = describe(i, model)
     const fields = [i.name, i.title, i.terminalTitle, title, i.app, i.crumb, path, project, ...(i.aliases || [])]
     if (i.preview?.mod) fields.push(i.preview.mod, i.preview.name, i.preview.title)
-    if (options.review_rows !== false && i.results) fields.push(...i.results.map((r) => r.title))
     return matchesFilter(i, needle, [...fields, i.activity, i.modelName], state)
   }
   const teams = missions(model)
   if (state.page === 'Teams') return teamRows(model, state, options, teams, match, query)
   const visible = i => visibleItem(i, options)
-  const kind = i => hiddenSession(i, options) ? 'saved' : 'node'
   const folded = (id, initial = false) => !query && (state.folds[id] ?? initial)
-  function results(i, depth) {
-    if (options.review_rows === false || !i.results?.length || folded('reviews:' + i.id, true)) return
-    for (const result of i.results) out.push({ kind: 'result', i, result, depth })
-    out.push({ kind: 'all', i, depth })
-  }
   function history(items, parent, depth) {
     if (!options.show_ended || !options.history || !items.length) return
     const id = 'history:' + parent.id
     out.push({ kind: 'head', id, name: 'History', count: items.length, depth, closed: folded(id, true) })
     if (!folded(id, true)) for (const i of items) out.push({ kind: 'past', i, depth: depth + 1 })
-  }
-  function saved(row, own, showAll) {
-    if (own) {
-      out.push(row)
-      results(row.i, row.depth + 1)
-    }
-    // A hidden parent's fold must not conceal active children.
-    if (!row.alias) descendants(row.i, row.depth, showAll)
   }
   function visit(i, depth, owner, showAll) {
     const start = out.length
@@ -106,14 +91,12 @@ export function rows(model, state, options, query) {
     const own = shown && (showAll || match(i))
     const alias = owner && !owner.kind && i.tab !== owner.tab
     /** @type {{kind:string,id:string,i:object,depth:number,alias:boolean,closed:boolean,source?:object,branch?:boolean,counts?:object,team?:object,compact?:boolean}} */
-    const row = { kind: kind(i), id: i.id, i, depth, alias, closed: folded(i.id, i.kind && !i.active) }
-    if (row.kind === 'saved') return saved(row, own, showAll)
+    const row = { kind: 'node', id: i.id, i, depth, alias, closed: folded(i.id, i.kind && !i.active) }
     if (i.kind === 'tab') row.source = splitSource(i, model)
     if (i.kind === 'tab') row.team = teams.get(i.id)
     if (i.agent && !i.ended && !query) row.compact = compactMember(options, teams.get(i.tab))
     if (shown) out.push(row)
     const next = depth + Number(!!shown)
-    if (own) results(i, next)
     const before = out.length
     if (!alias) descendants(i, next, own)
     row.branch = out.length > before
@@ -144,23 +127,19 @@ export function rows(model, state, options, query) {
       if (!visible(i) || !match(i)) return false
       if (!inbox) return i.status === status && (!i.ended || status === 'failed')
       if (snoozed(state, i)) return false
-      if (status === 'done') return !['blocked', 'failed'].includes(i.status) && pending(i, options)
+      if (status === 'done') return i.newReply
       return i.status === status
     })
     const age = (i) => (status === 'done' ? i.results[0]?.at ?? i.since : i.since)
     list.sort((a, b) => (inbox && priority(a) - priority(b)) || pinned(b) - pinned(a) || direction * (age(a) - age(b)))
     if (!list.length) return
-    const count = status === 'done' && options.review_rows !== false ? list.reduce((n, i) => n + i.results.length, 0) : list.length
+    const count = list.length
     const closed = folded(id, !inbox && status === 'unknown')
     const waitKind = status === 'blocked' ? commonWaitKind(list) : undefined
     const name = status === 'ended' ? 'Ended' : statusLabel(status, waitKind)
-    const newReplies = status === 'done' ? list.filter(i => i.newReply).length : 0
+    const newReplies = status === 'done' ? count : 0
     out.push({ kind: 'head', name, id, status, waitKind, count, newReplies, closed, depth: 0 })
-    if (!closed)
-      list.forEach((i) => {
-        out.push({ kind: kind(i), i, id: i.id, depth: 0, group: status })
-        results(i, 1)
-      })
+    if (!closed) for (const i of list) out.push({ kind: 'node', i, id: i.id, depth: 0, group: status })
   }
   if (state.page === 'Inbox') ['blocked', 'failed', 'done'].forEach(group)
   else if (state.page === 'Agents') {

@@ -125,7 +125,7 @@ test('grouping preserves split panes, mod tabs, helpers, replies, folds and orig
   assert.equal(totals([project]).done, 2)
   assert.equal(totals([project]).working, 1)
   assert.ok(isPinned(project, view.state))
-  assert.equal(refresh().filter((r) => r.kind === 'result').length, 1)
+  assert.equal(refresh().filter((r) => r.kind === 'result').length, 0)
   assert.deepEqual(view.state, before)
   assert.deepEqual(data, source)
   assert.equal(view.model.roots.length, 2)

@@ -74,7 +74,7 @@ export function extraActions(v, i) {
   if (i.kind === 'tab') return [['Save team template', () => saveTeam(v, i)]]
   if (i.ended || !i.agent) return []
   const result = [['Role or alias…', () => editRole(v, i)]]
-  if (i.newReply || i.results.length || ['failed', 'blocked'].includes(i.status))
+  if (i.newReply || ['failed', 'blocked'].includes(i.status))
     result.push([snoozed(v.state, i) ? 'Resume now' : 'Snooze 10 min', () => toggleSnooze(v, i)])
   return result
 }

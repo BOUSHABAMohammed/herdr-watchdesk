@@ -1,4 +1,4 @@
-import { bookmark } from './history.js'
+import { bookmark, recordSeenTurn } from './history.js'
 import { spaceLocations } from './projects.js'
 
 export const labels = {
@@ -133,7 +133,6 @@ function recordResult(item, record, now, readRows) {
   const finished = item.ended && t.exit_code === 0
   const stamp = t.turn || t.status_ms || item.since
   const fresh = done && (!record.done || (stamp && stamp !== record.stamp))
-  if (fresh) delete record.dismissedReply
   if (fresh || (finished && !record.ended && !record.done && !record.reviewedTurn)) {
     const at = (done && item.since) || t.finished_ms || now
     record.results.unshift({
@@ -155,7 +154,8 @@ function observe(item, records, now, readRows) {
   const record = (records[id] ??= { results: [] })
   if (record.dismissed && ended) item.status = 'idle'
   recordResult(item, record, now, readRows)
-  item.newReply = !ended && item.status === 'idle' && item.liveStatus === 'done' && !record.dismissedReply
+  recordSeenTurn(item, record.results)
+  item.newReply = !ended && item.status === 'idle' && item.liveStatus === 'done'
   item.since ||= status === record.status ? record.since : now
   Object.assign(record, { name, parent, tab, ended, status: item.status, since: item.since })
   item.results = record.results
@@ -304,7 +304,7 @@ export function totals(list) {
     if (i.agent && !i.history) {
       if (!i.ended && i.status === 'blocked') waiting.push(i)
       if (!i.ended || i.status === 'failed') counts[i.status]++
-      counts.done += i.results.length
+      if (i.newReply) counts.done++
     }
     i.children.forEach(add)
   }

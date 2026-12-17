@@ -103,14 +103,15 @@ test('Herdr 0.1.21 supplies agent time even when the terminal time is null', () 
   assert.deepEqual(list(), [])
 })
 
-test('reviewed Claude completion requires both Herdr seen and an empty Inbox', () => {
+test('a native receipt clears only its own Claude bookmark without a separate review action', () => {
   agent.app = raw.report.app = 'claude-code'
   raw.program.key = 'claude'
   raw.status = raw.report.state = 'done'
   raw.status_ms = null
-  assert.deepEqual(list(), [])
-  state.records.t1 = { results: [], done: true, stamp: raw.turn }
   assert.equal(list().length, 1)
+  state.records.t1 = { results: [{key: 'old', at: agent.since - 1}], done: true, stamp: raw.turn }
+  assert.deepEqual(list(), [])
+  delete state.records.t1
   raw.labels['herdr.seen'] = '0'
   assert.deepEqual(list(), [])
 })
@@ -290,4 +291,20 @@ test('last hidden idle pane is revalidated after the replacement starts', async 
   await pending
   assert.equal(calls.at(-1)[0], 'notify')
   assert.ok(!calls.some(([name]) => name === 'pane.close'))
+})
+
+test('receipts survive later turns and never clear an older unseen bookmark', () => {
+  raw.status = raw.report.state = 'done'
+  const saved = structuredClone(state)
+  assert.equal(candidates(saved, 5).length, 1)
+  assert.equal(saved.records.t1.results[0].seen, true)
+  raw.turn++
+  assert.deepEqual(candidates(saved, 5), [])
+  raw.labels['herdr.seen'] = String(raw.turn)
+  assert.equal(candidates(saved, 5).length, 1)
+  assert.equal(saved.records.t1.results.length, 2)
+  delete saved.records.t1.results[1].seen
+  assert.deepEqual(candidates(saved, 5), [])
+  assert.equal(saved.records.t1.results[1].seen, undefined)
+  assert.deepEqual(calls, [])
 })

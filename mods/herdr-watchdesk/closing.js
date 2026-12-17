@@ -1,3 +1,4 @@
+import { hasUnseenBookmark } from './history.js'
 import { agents, run, layoutOptions, machines, openOverlay, panes, settings, spaces, terminals } from 'herdr'
 import { keepSpaces } from './keepSpace.js'
 import { translate } from './strings.js'
@@ -64,19 +65,19 @@ function relatedAgents(model, tab, pane) {
 
 function reviewTarget(list) {
   for (const group of ['blocked', 'failed', 'done', 'working', 'idle', 'unknown']) {
-    const match = list.find(i => group === 'done' ? i.newReply || i.results.length :
+    const match = list.find(i => group === 'done' ? i.newReply || hasUnseenBookmark(i) :
       i.status === group && (!i.ended || group === 'failed'))
     if (match) return { group, id: match.id }
   }
 }
 
-export function closeWarnings(list, showCounts, unknown = false) {
+export function closeWarnings(list, unknown = false) {
   const count = fn => list.filter(fn).length
   const waiting = count(i => i.status === 'blocked')
   const working = count(i => i.status === 'working' && !i.ended)
   const failed = count(i => i.status === 'failed')
   const fresh = count(i => i.newReply)
-  const saved = list.reduce((n, i) => n + i.results.length, 0)
+  const saved = list.some(hasUnseenBookmark)
   const parts = [working + ' working', waiting + ' waiting', failed + ' failed']
   const questions = count(i => i.status === 'blocked' && i.waitKind === 'question')
   const permissions = count(i => i.status === 'blocked' && i.waitKind === 'permission')
@@ -84,7 +85,6 @@ export function closeWarnings(list, showCounts, unknown = false) {
   if (permissions) parts.push('Needs approval (' + permissions + ')')
   if (fresh) parts.push(fresh + (fresh === 1 ? ' new reply' : ' new replies'))
   if (unknown) parts.push('Unreviewed replies unknown: the sidebar could not share its saved state. Check Inbox before closing')
-  else if (showCounts) parts.push(saved + ' unreviewed')
   else if (saved) parts.push('Unreviewed replies')
   return parts.join(' · ')
 }
@@ -107,22 +107,22 @@ function describeClose(model, tab, pane, unknown) {
   const context = [space.name, pane && tabLabel(tab), space.machine, path].filter(Boolean).join('  /  ')
   const reference = [space.id, tab.id, pane?.pane].filter(Boolean).join('  /  ')
   const state = list.map(i => [i.id, i.status, i.waitKind, i.newReply, i.raw?.turn, i.raw?.status_ms,
-    i.ended, i.raw?.foreground?.pid, i.results.length, i.results[0]?.key]).sort((a, b) => a[0].localeCompare(b[0]))
+    i.ended, i.raw?.foreground?.pid, hasUnseenBookmark(i), i.results.length, i.results[0]?.key]).sort((a, b) => a[0].localeCompare(b[0]))
   return {
     replacement: keepSpaces() && tab.lastTab && (!pane || tab.members.length === 1) ? space.id : null,
     title, context, reference, reason: consequences(tab, pane),
-    warnings: closeWarnings(list, options.review_rows !== false, unknown),
+    warnings: closeWarnings(list, unknown),
     review: reviewTarget(list.filter(i => visibleItem(i, options))), archive: list.length > 0 && options.warn !== false && options.conversations === true,
     revision: JSON.stringify([title, context, state, unknown, keepSpaces()]),
   }
 }
 
-// Warn even when the sidebar hides reply counts or Herdr has already marked a turn seen.
+// A current read receipt does not prove that earlier replies were seen.
 /** @param {Record<string, any>} item */
 function unreadWarning(item) {
   const t = item.raw
   const unseen = t.turn > 0 && t.labels?.['herdr.seen'] !== String(t.turn)
-  if (!item.newReply && !item.results.length && !unseen) return ''
+  if (!item.newReply && !hasUnseenBookmark(item) && !unseen) return ''
   return 'This agent has unreviewed replies. Check Inbox before closing. '
 }
 

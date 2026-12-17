@@ -7,7 +7,6 @@ register('./focus-host.mjs', import.meta.url)
 const { default: Watchdesk } = await import('../mods/herdr-watchdesk/main.js')
 const { snapshot } = await import('../mods/herdr-watchdesk/model.js')
 const { describe, short } = await import('../mods/herdr-watchdesk/presentation.js')
-const { review } = await import('../mods/herdr-watchdesk/actions.js')
 const { requestClose } = await import('../mods/herdr-watchdesk/closing.js')
 const { openHistory } = await import('../mods/herdr-watchdesk/conversations.js')
 const { MIRROR, STORE } = await import('../mods/herdr-watchdesk/storage.js')
@@ -82,11 +81,11 @@ test('reviewing a reply on a cached model is never shown stale', () => {
   render()
   assert.equal(view.counts.done, 1)
   const model = view.modelCache.model
-  review(view, view.model.items.get('a'))
+  pane.agents[0].status = 'idle'
   const root = render()
   assert.notEqual(view.modelCache.model, model)
   assert.equal(view.counts.done, 0)
-  assert.equal(view.model.items.get('a').results.length, 0)
+  assert.equal(view.model.items.get('a').results.length, 1)
   assert.doesNotMatch(text(root), /to review/)
 })
 
@@ -208,7 +207,7 @@ test('a helper reply reaches an open close dialog even when the render that saw 
   settle(cx)
   requestClose(view, view.model.tabs.get('t'))
   const [, spec] = calls.find(([name]) => name === 'overlay')
-  assert.match(closeDialog(spec), /0 unreviewed/)
+  assert.doesNotMatch(closeDialog(spec), /unreviewed/i)
   // The pane-less helper finishes. The render that records its reply stops before saving.
   Object.assign(pane.terminals[2], { status: 'done', status_ms: 300, turn: 2 })
   Object.assign(pane.agents[2], { status: 'done', since: 300 })
@@ -222,7 +221,7 @@ test('a helper reply reaches an open close dialog even when the render that saw 
   const mirror = JSON.parse(pane.shared[MIRROR])
   assert.equal(mirror.records.c.results.length, 1)
   assert.ok(mirror.rev > spec.props.closeTarget.mirrorRev)
-  assert.match(closeDialog(spec), /1 unreviewed/)
+  assert.match(closeDialog(spec), /Unreviewed replies/)
   settle(cx)
 })
 
@@ -251,7 +250,7 @@ test('a change to the records alone rebuilds the model', () => {
   view.state.records.a.dismissedReply = true
   render()
   assert.notEqual(view.modelCache.model, model)
-  assert.equal(view.model.items.get('a').newReply, false)
+  assert.equal(view.model.items.get('a').newReply, true)
 })
 
 test('closing the sidebar saves a pending change. Dialog views never save', async () => {

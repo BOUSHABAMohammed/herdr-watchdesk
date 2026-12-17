@@ -10,7 +10,7 @@ register('./focus-host.mjs', import.meta.url)
 const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
 const { row } = await import('../mods/herdr-watchdesk/ui.js')
 const { closeWarnings } = await import('../mods/herdr-watchdesk/closing.js')
-const { keydown, menuActions, openItem, review } = await import('../mods/herdr-watchdesk/actions.js')
+const { keydown, menuActions, openItem } = await import('../mods/herdr-watchdesk/actions.js')
 const { reviewDialog } = await import('../mods/herdr-watchdesk/reader.js')
 
 function reviewButton(element) {
@@ -76,8 +76,6 @@ test('click on a legacy Codex result opens its saved time, never the latest turn
   body.keydown({ key: 'escape' }, cx)
   assert.deepEqual(calls[4], ['close', 'dialog'])
   assert.equal(view.state.records.a.results.length, 1)
-  review(view, r.i, r.result)
-  assert.equal(view.state.records.a.results.length, 0)
 })
 
 test('Enter uses the live viewport after focus, even for inline Codex', () => {
@@ -198,18 +196,13 @@ for (const page of ['Spaces', 'Agents']) {
         assert.equal(agent.group, 'idle')
       }
     }
-    assert.equal(totals(view.model.roots).done, 2)
-    const enabled = reviewList(true)
-    assert.match(textOf(row(view, enabled.find((r) => r.id === 'a'), 0)), /● 2 to review/)
-    if (page === 'Agents') {
-      assert.equal(enabled.filter(r => r.id === 'a').length, 1)
-      const inbox = rows(view.model, {...view.state, page: 'Inbox'}, view.options, '')
-      assert.ok(row(view, inbox.find(r => r.status === 'done'), 0).childNodes.includes('2'))
-    }
-    const restored = enabled.filter((r) => r.kind === 'result' || r.kind === 'all')
-    assert.deepEqual(restored.map((r) => r.kind), ['result', 'result', 'all'])
-    view.activate(restored[1], cx)
-    assert.equal(calls[1][0], 'overlay')
+    assert.equal(totals(view.model.roots).done, 1)
+    const legacy = reviewList(true)
+    assert.equal(legacy.filter(r => r.id === 'a').length, 1)
+    assert.ok(!legacy.some(r => r.result || r.kind === 'all'))
+    const inbox = rows(view.model, {...view.state, page: 'Inbox'}, view.options, '')
+    assert.equal(inbox.find(r => r.status === 'done').count, 1)
+    assert.equal(view.state.records.a.results.length, 2)
     assert.equal(JSON.stringify(view.state), before)
   })
 }
@@ -224,15 +217,10 @@ test('hidden reviews cannot be acknowledged or unfolded by shortcut or menu', ()
   view.list = [node]
   for (const key of ['space', 'right', 'r']) keydown(view, { key, modifiers: {} }, cx)
   keydown(view, { key: 'r', modifiers: { shift: true } }, cx)
-  view.activate({ kind: 'all', i: node.i }, cx)
   assert.equal(JSON.stringify(view.state), before)
   assert.deepEqual(calls, [['pane.rename', { pane: 'p' }]])
   view.options.review_rows = true
-  const badge = reviewButton(row(view, node, 0))
-  assert.equal(badge.text, '● 1 to review')
-  assert.equal(badge.hint, 'Show or hide unreviewed replies')
-  badge.click({}, cx)
-  assert.equal(view.state.folds['reviews:a'], false)
+  assert.equal(reviewButton(row(view, node, 0)), undefined)
   assert.equal(view.state.records.a.results.length, 1)
 })
 
@@ -245,23 +233,19 @@ test('collapsed branches keep other status counts and close warnings keep protec
   branch.counts.working = 3
   assert.match(textOf(row(view, branch, 0)), /●3/)
   assert.doesNotMatch(textOf(row(view, branch, 0)), /✓1/)
-  const warning = () => closeWarnings(view.model.agents, view.options.review_rows)
+  const warning = () => closeWarnings(view.model.agents)
   assert.match(warning(), /Unreviewed replies/)
   assert.doesNotMatch(warning(), /1 unreviewed/)
   view.options.review_rows = true
-  assert.match(textOf(row(view, branch, 0)), /✓1/)
-  assert.match(warning(), /1 unreviewed/)
+  assert.doesNotMatch(textOf(row(view, branch, 0)), /✓1/)
+  assert.match(warning(), /Unreviewed replies/)
 })
 
 test('English review controls leave the original title and reply untouched', () => {
   const r = completed()
   r.result.title = 'Titre original'
   view.options.review_rows = true
-  const reply = row(view, r, 0)
-  assert.match(textOf(reply), /Reply · Titre original/)
-  assert.equal(reply.childNodes.at(-1).hint, 'Mark as reviewed')
-  assert.match(textOf(row(view, { ...r, kind: 'all', result: null }, 1)), /Mark all as reviewed/)
-  assert.ok(menuActions(view, r.i).some(([name]) => name === 'Mark all as reviewed'))
+  assert.ok(!menuActions(view, r.i).some(([name]) => name === 'Mark all as reviewed'))
   const render = () => textOf(reviewDialog(view, { review: r.result, overlay: 'test' }))
   assert.match(render(), /Titre original Close · Esc Codex history · Read-only Searching local Codex history/)
   for (const [error, message] of [['missing', 'No final reply'], ['ambiguous', 'More than one turn'],

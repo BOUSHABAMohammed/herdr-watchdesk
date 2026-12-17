@@ -7,7 +7,7 @@ Supervise coding-agent teams across projects inside Herdr. It covers the whole l
 **Why Watchdesk**
 
 - **Reusable teams.** Save a tab of agents as a template with roles and per-role instructions. Start the whole team in one new tab and follow it as one mission in the Teams view.
-- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers in place. Replies you haven't read stay bookmarked until you review them. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the horizontal × asks before replacing the last tab.
+- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers in place. The **New reply** badge and Inbox entry clear when Herdr marks the reply as seen. Each agent appears once, even after several turns. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the horizontal × asks before replacing the last tab.
 - **Local and private.** No network. Reading agent conversations is off until you turn it on, and archives stay on your disk.
 
 ![Teams, Agents and Inbox with simulated projects](preview.png)
@@ -130,7 +130,7 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 | Shift F10 | Open the selected row menu |
 | P, T, V, X | Pin, new tab on project, split tab, request close |
 | H | Conversation history |
-| R / Shift R | Rename a space, tab or pane in Spaces, rename a hidden space, or review a reply. Shift R reviews all replies for an agent when enabled |
+| R | Rename a space, tab or pane in Spaces or rename a hidden space |
 | M | Move a local terminal or terminal-only tab to another space |
 | Alt ↑ / ↓ | Reorder spaces or sibling tabs within their pin group |
 | Z / Shift Z | Fold or expand the current project or all visible projects |
@@ -141,7 +141,7 @@ The Cmd bindings apply to Herdr Watchdesk only. Other platforms can bind the com
 
 Settings → Look offers Minimal, Watchdesk and Detailed. Watchdesk is the default on fresh installs. Choose French for sidebar navigation, status labels and common actions. Some dialogs, hints and settings remain in English.
 
-- Herdr Watchdesk observes Herdr’s live metadata, including names, paths, activity reports and turn status. It stores local reply bookmarks, titles, pins, folds, roles, filters, team program keys and manually entered role instructions, notification preferences and a bounded event log. Hiding review rows preserves existing bookmarks. The archive is a separate opt-in action.
+- Herdr Watchdesk observes Herdr’s live metadata, including names, paths, activity reports and turn status. It stores local reply bookmarks, titles, pins, folds, roles, filters, team program keys and manually entered role instructions, notification preferences and a bounded event log. Existing bookmarks stay saved. An older reply without a matching read receipt can still exclude a session from idle review. The archive is a separate opt-in action.
 - Saved state stays under Herdr's 1 MiB storage limit. When it grows, Watchdesk drops only data it can rebuild: the event log and ended sessions without replies. Unreviewed replies and their scroll positions, templates, instructions, roles, pins, filters and hidden spaces are never dropped. If the state still does not fit, a notice appears and changes stay in memory.
 - Hover previews are off by default. Enabling them shows up to three nonempty lines from the last eight local rows and may reveal secrets. This excerpt is not written to the status log. Position bookmarks may hash a few rows to verify scrollback.
 - Local conversations are off by default. When enabled and requested, Python helpers can read local Codex, Claude and Copilot history under the home directory. History search can cover multiple projects. Optional archive excerpts can include up to 128 terminal rows. Remote provider files are not read. The single-reply Codex reader passes the directory, title and timestamp to a local Python process.

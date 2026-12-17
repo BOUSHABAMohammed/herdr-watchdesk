@@ -87,7 +87,7 @@ test('tab and pane actions overlay their own row with title, type, project and r
 })
 
 test('one anchored menu across Inbox and live groups, safe dismissal on outside press, Escape and regrouping', () => {
-  complete()
+  pane.terminals[0].status = 'done'
   view.state.page = 'Inbox'
   view.state.folds['group:done'] = false
   line('a', 'done').rightDown({}, cx)
@@ -96,6 +96,7 @@ test('one anchored menu across Inbox and live groups, safe dismissal on outside 
   assert.equal(view.list[view.at].group, 'done')
   find(list, 'pane-actions-a').outside({}, cx)
   assert.equal(view.menu, null)
+  pane.terminals[0].status = 'working'
   view.state.page = 'Agents'
   line('a', 'working').rightDown({}, cx)
   key('escape')
@@ -179,25 +180,25 @@ test('current status remains independent of pending replies and the review switc
     const node = line('a')
     assert.ok(text(node).includes(label))
     assert.ok(node.accessible.includes(label))
-    assert.match(text(node), /1 to review/)
+    assert.doesNotMatch(text(node), /to review/)
   }
   pane.options.review_rows = false
   assert.doesNotMatch(text(render()), /to review|Reply ·|Mark all/)
-  assert.equal(view.counts.done, 1)
+  assert.equal(view.counts.done, 0)
   pane.options.review_rows = true
-  assert.match(text(render()), /1 to review.*Reply ·/)
+  assert.doesNotMatch(text(render()), /to review|Reply ·/)
   assert.deepEqual(view.state.records.a.results, saved)
   assert.deepEqual(calls, [])
 })
 
 test('Herdr done, seen idle and an ended session use distinct labels', () => {
   pane.agents = [{ address: 'a', status: 'done' }]
-  assert.match(text(line('a')), /Turn complete.*1 to review/)
+  assert.match(text(line('a')), /Turn complete/)
   pane.agents[0].status = 'idle'
-  assert.match(text(line('a')), /Idle.*1 to review/)
+  assert.match(text(line('a')), /Idle/)
   pane.agents = []
   pane.terminals[0].state = 'finished'
-  assert.match(text(line('a')), /Ended.*1 to review/)
+  assert.match(text(line('a')), /Ended/)
 })
 
 test('212 logical pixels at zoom keep status and counts below the title and bound popup width', () => {
@@ -206,19 +207,20 @@ test('212 logical pixels at zoom keep status and counts below the title and boun
   render().resize({ width: 318 }, cx)
   assert.equal(view.narrow, true)
   const agent = line('a')
-  assert.match(text(agent), /Working.*1 to review/)
+  assert.match(text(agent), /Working/)
   assert.ok(!agent.childNodes.some((c) => c.elementId === 'reviews2'))
-  assert.ok(find(agent, 'reviews2'))
+  assert.ok(!find(agent, 'reviews2'))
   assert.ok(line('h').indent < 32)
   agent.rightDown({}, cx)
   assert.ok(find(render(), 'pane-actions-a').width <= 200)
   key('escape')
   render().resize({ width: 450 }, cx)
   assert.equal(view.narrow, false)
-  assert.ok(line('a').childNodes.some((c) => c.elementId === 'reviews2'))
+  assert.ok(!line('a').childNodes.some((c) => c.elementId === 'reviews2'))
 })
 
 test('Look explains switches, resets are scoped, and New tab targets the active project even when hidden', () => {
+  assert.equal(options.review_rows, undefined)
   for (const option of Object.values(options)) assert.ok(option.description, option.label)
   view.state.hiddenSpaces = ['s']
   const tab = find(render(), 'new-tab')
@@ -230,7 +232,7 @@ test('Look explains switches, resets are scoped, and New tab targets the active 
   assert.deepEqual(calls, [['tab.new', { space: 's' }], ['app.settings', { section: 'look' }]])
 })
 
-test('hidden reply titles stay out of filtering and return unchanged when enabled', () => {
+test('saved titles stay out of filtering even with legacy settings', () => {
   complete()
   pane.terminals[0].title = 'New task'
   const saved = structuredClone(view.state.records.a.results)
@@ -241,7 +243,7 @@ test('hidden reply titles stay out of filtering and return unchanged when enable
     assert.match(text(hidden), /No matches/)
     assert.doesNotMatch(find(hidden, 'filter').hint, /reply titles/)
     pane.options.review_rows = true
-    assert.match(text(render()), /Reply · Validate order/)
+    assert.match(text(render()), /No matches/)
   }
   assert.deepEqual(view.state.records.a.results, saved)
   assert.deepEqual(calls, [])
@@ -280,6 +282,7 @@ test('reloading Watchdesk restores review state, pins, folds, hidden spaces and 
   view.state.pins.a = true
   view.state.folds['group:done'] = false
   view.state.hiddenSpaces = ['s']
+  pane.terminals[0].status = 'working'
   view.state.page = 'Agents'
   line('a', 'working').rightDown({}, cx)
   const saved = JSON.stringify(view.state)
@@ -304,10 +307,10 @@ test('reloading Watchdesk restores review state, pins, folds, hidden spaces and 
   assert.equal(writes, 0)
   settle(cx)
   assert.equal(view.menu, null)
-  assert.equal(view.counts.done, 1)
+  assert.equal(view.counts.done, 0)
   assert.equal(writes, 1)
   pane.options.review_rows = true
-  assert.match(text(render()), /1 to review/)
+  assert.doesNotMatch(text(render()), /to review/)
   settle(cx)
   assert.equal(writes, 1)
   assert.ok(calls.every(([order]) => Array.isArray(order)))

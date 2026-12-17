@@ -5,7 +5,6 @@ import { calls, pane, reset } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
 const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
-const { review } = await import('../mods/herdr-watchdesk/actions.js')
 const cx = { focus_handle: () => ({ focus() {}, is_focused: () => false }), notify() {}, stop_propagation() {} }
 let view
 
@@ -172,7 +171,8 @@ test('unlisted helper uses the native seen turn and can signal again without a n
   badge('h', true)
   badge('t', 1)
   helper.labels['herdr.seen'] = '7'
-  badge('h', false)
+  render()
+  assert.ok(!view.list.some(r => r.id === 'h'))
   badge('s', 0)
   helper.turn++
   badge('h', true)
@@ -180,7 +180,7 @@ test('unlisted helper uses the native seen turn and can signal again without a n
   assert.equal(view.state.records.h.results.length, 2)
 })
 
-test('reviewing an older entry leaves the current badge, explicit current review clears only that one', () => {
+test('legacy settings never re-enable the queue and only native consultation clears the badge', () => {
   pane.options.review_rows = true
   view.state.folds = { s: false, t: false }
   report('a', 'done')
@@ -188,11 +188,9 @@ test('reviewing an older entry leaves the current badge, explicit current review
   report('a', 'done')
   report('b', 'done')
   badge('t', 2)
-  assert.match(text(line('a')), /2 to review/)
-  const a = view.model.items.get('a')
-  review(view, a, a.results[1])
+  assert.doesNotMatch(text(line('a')), /to review/)
   badge('a', true)
-  review(view, a, a.results[0])
+  agent('a').status = 'idle'
   badge('a', false)
   badge('t', 1)
   badge('b', true)
@@ -224,7 +222,7 @@ test('212 px preserves working, waiting, controls and review preferences indepen
   badge('a', true)
   pane.options.review_rows = true
   badge('a', true)
-  assert.match(text(line('a')), /1 to review/)
+  assert.doesNotMatch(text(line('a')), /to review/)
   pane.options.review_rows = false
   assert.doesNotMatch(text(line('a')), /to review/)
   view.state.page = 'Inbox'

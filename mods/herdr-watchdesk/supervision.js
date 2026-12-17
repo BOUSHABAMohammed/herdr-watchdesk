@@ -6,7 +6,6 @@ const identity = i => [i.id, i.tab, i.raw?.created_ms].join(':')
 export const spaceOf = (v, i) => v.model.tabs.get(i.tab)?.space
 export const roleKey = i => JSON.stringify([i.tab, i.pane || i.id, i.pane ? '' : i.raw?.created_ms])
 export const projectKey = i => i?.location?.key || i?.id
-export const pending = (i, options) => i.newReply || (options.review_rows !== false && i.results.length > 0)
 export const snoozed = (state, i, now = Date.now()) => {
   const s = state.snoozes?.[i.id]
   return s?.until > now && s.key === eventKey(i) && s.since === i.since
@@ -64,7 +63,7 @@ export function supervise(v, now = Date.now()) {
   }
   v.activity = activity
   v.events = next
-  v.inboxCount = v.model.agents.filter(i => !snoozed(v.state, i, now) && (attention(i.status) || pending(i, v.options))).length
+  v.inboxCount = v.model.agents.filter(i => !snoozed(v.state, i, now) && (attention(i.status) || i.newReply)).length
   return changed
 }
 

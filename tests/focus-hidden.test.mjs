@@ -306,7 +306,7 @@ test('at 212 px the two controls remain separate from the wrapped counters and l
   const bar = title.childNodes.find(c => c.wraps === true)
   assert.ok(bar)
   assert.deepEqual(bar.childNodes.map(c => c.accessible),
-    ['Needs you · 1', 'Failed · 1', 'Working · 1', 'Completed replies · 1'])
+    ['Needs you · 1', 'Failed · 1', 'Working · 1'])
   const working = bar.childNodes[2]
   assert.equal(working.childNodes[0].spinMs, 900)
   assert.ok(working.childNodes.includes('●1'))

@@ -1,3 +1,16 @@
+// Match a native read receipt to its exact turn. Never infer a read from focus,
+// or apply the latest receipt to older bookmarks.
+export function recordSeenTurn(item, results) {
+  const t = item.raw
+  const latest = results[0]
+  if (!latest || latest.seen || item.liveStatus !== 'idle' || item.ended) return
+  if (!Number.isSafeInteger(t.turn) || t.turn <= 0 || t.labels?.['herdr.seen'] !== String(t.turn)) return
+  if (t.created_ms > 0 && latest.at >= t.created_ms && latest.key === latest.at + '-' + t.turn)
+    latest.seen = true
+}
+
+export const hasUnseenBookmark = item => item.results.some(r => !r.seen)
+
 // Scroll offsets and hashes cannot reconstruct text once a terminal is gone.
 // Require the marker stored with this reply, never the current project folder.
 export function endedReply(item, result = item.results?.[0]) {
