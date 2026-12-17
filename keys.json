@@ -1,0 +1,7 @@
+{
+  "layout:herdr-supervisor": {
+    "cmd-shift-i": "herdr-supervisor.inbox",
+    "cmd-shift-j": "herdr-supervisor.next",
+    "cmd-shift-e": "herdr-supervisor.reveal"
+  }
+}

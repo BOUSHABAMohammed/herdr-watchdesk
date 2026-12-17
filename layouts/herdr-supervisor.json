@@ -1,0 +1,566 @@
+{
+  "id": "root",
+  "type": "row",
+  "options": {
+    "density": {
+      "kind": "choice",
+      "label": "Supervisor profile",
+      "description": "Minimal keeps the tree simple. Supervisor adds live activity and summaries. Detailed shows full status, paths and tab previews.",
+      "default": "supervisor",
+      "choices": [
+        {
+          "value": "compact",
+          "label": "Minimal"
+        },
+        {
+          "value": "supervisor",
+          "label": "Supervisor"
+        },
+        {
+          "value": "detailed",
+          "label": "Detailed"
+        }
+      ]
+    },
+    "horizontal": {
+      "kind": "switch",
+      "label": "Horizontal tabs",
+      "description": "Show the tab bar above the workspace as well as the Supervisor tree.",
+      "default": true,
+      "set": {
+        "on": {
+          "tabs": {
+            "hidden": false
+          }
+        },
+        "off": {
+          "tabs": {
+            "hidden": true
+          }
+        }
+      }
+    },
+    "team_density": {
+      "kind": "choice",
+      "label": "Team rows",
+      "description": "Auto uses one line per agent in teams of four or more, except in Detailed.",
+      "default": "auto",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "Auto"
+        },
+        {
+          "value": "compact",
+          "label": "Compact"
+        },
+        {
+          "value": "full",
+          "label": "Full"
+        }
+      ]
+    },
+    "guides": {
+      "kind": "switch",
+      "label": "Tree guides",
+      "description": "Draw lines beside nested tabs, panes and helpers.",
+      "default": true
+    },
+    "counts": {
+      "kind": "switch",
+      "label": "Status counters",
+      "description": "Show status totals on collapsed branches.",
+      "default": true
+    },
+    "review_rows": {
+      "kind": "switch",
+      "label": "Show unreviewed replies",
+      "description": "Show reply titles, review counts and review actions. Hiding them keeps every reply and its review state.",
+      "default": true
+    },
+    "shells": {
+      "kind": "switch",
+      "label": "Regular terminals",
+      "description": "Include non-agent terminals in Spaces.",
+      "default": true
+    },
+    "helpers": {
+      "kind": "switch",
+      "label": "Nested agents without panes",
+      "description": "List agents without panes. Agents needing attention or with pending replies stay visible.",
+      "default": true
+    },
+    "show_ended": {
+      "kind": "switch",
+      "label": "Show ended sessions",
+      "description": "List finished agents without panes in Spaces and Agents. Hiding them keeps replies, failures and history.",
+      "default": false
+    },
+    "history": {
+      "kind": "switch",
+      "label": "Sub-agent history",
+      "description": "When ended sessions are shown, include sessions without pending replies under History in Spaces.",
+      "default": true
+    },
+    "empty": {
+      "kind": "switch",
+      "label": "Empty spaces",
+      "description": "Include spaces with no terminal entries.",
+      "default": true
+    },
+    "row_actions": {
+      "kind": "choice",
+      "label": "Row actions",
+      "description": "Show add and close controls on hover and keyboard selection, or always.",
+      "default": "hover",
+      "choices": [
+        {
+          "value": "hover",
+          "label": "On hover"
+        },
+        {
+          "value": "always",
+          "label": "Always"
+        }
+      ]
+    },
+    "language": {
+      "kind": "choice",
+      "label": "Sidebar language",
+      "description": "Translate sidebar navigation, status labels and common actions. Dialogs remain in English.",
+      "default": "en",
+      "choices": [
+        {
+          "value": "en",
+          "label": "English"
+        },
+        {
+          "value": "fr",
+          "label": "Français"
+        }
+      ]
+    },
+    "reveal": {
+      "kind": "switch",
+      "label": "Reveal active terminal",
+      "description": "Select and scroll to the active pane when switching tabs. Clicking the current tab again reopens its folded branch.",
+      "default": true
+    },
+    "remember": {
+      "kind": "switch",
+      "label": "Remember expanded branches",
+      "description": "Save expanded and collapsed branches between sessions.",
+      "default": true
+    },
+    "resume": {
+      "kind": "switch",
+      "label": "Remember sidebar tab",
+      "description": "Reopen Supervisor on the last tab used (Spaces, Teams, Agents, Inbox or Hidden Spaces).",
+      "default": true
+    },
+    "banner": {
+      "kind": "switch",
+      "label": "Attention banner",
+      "description": "Show shortcuts to blocked or failed agents above the filter.",
+      "default": true
+    },
+    "warn": {
+      "kind": "switch",
+      "label": "Warn before closing tabs from Supervisor",
+      "description": "Offer to archive before closing a tab with agents or unreviewed replies.",
+      "default": true
+    },
+    "quiet_minutes": {
+      "kind": "choice",
+      "label": "Activity reminder",
+      "description": "Flag working agents without a reported change. This does not indicate a failure.",
+      "default": "15",
+      "choices": [
+        {
+          "value": "15",
+          "label": "15 min"
+        },
+        {
+          "value": "30",
+          "label": "30 min"
+        },
+        {
+          "value": "60",
+          "label": "1 hour"
+        },
+        {
+          "value": "0",
+          "label": "Off"
+        }
+      ]
+    },
+    "alerts": {
+      "kind": "switch",
+      "label": "Supervisor attention toasts",
+      "description": "Show an in-app notification when an agent becomes blocked or fails.",
+      "default": false
+    },
+    "sound": {
+      "kind": "switch",
+      "label": "Supervisor attention sound",
+      "description": "Play a sound when an agent becomes blocked or fails.",
+      "default": false
+    },
+    "desktop": {
+      "kind": "switch",
+      "label": "macOS desktop notifications",
+      "description": "Show local macOS notifications. Private notifications hide project and role names.",
+      "default": false
+    },
+    "private_alerts": {
+      "kind": "switch",
+      "label": "Private notifications",
+      "description": "Hide project and role names in desktop and in-app notifications.",
+      "default": true
+    },
+    "journal": {
+      "kind": "switch",
+      "label": "Activity log",
+      "description": "Keep up to 100 recent status changes locally. No terminal output.",
+      "default": true
+    },
+    "preview_output": {
+      "kind": "switch",
+      "label": "Terminal preview",
+      "description": "Show recent local terminal lines in the hover card. Never saved.",
+      "default": false
+    },
+    "conversations": {
+      "kind": "switch",
+      "label": "Local conversations",
+      "description": "Allow on-demand access to local Codex, Claude and Copilot transcripts. Archives are unencrypted.",
+      "default": false
+    },
+    "pane_gaps": {
+      "kind": "choice",
+      "label": "Pane gaps",
+      "description": "Space between split panes.",
+      "default": "off",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "4",
+          "label": "4"
+        },
+        {
+          "value": "8",
+          "label": "8"
+        },
+        {
+          "value": "12",
+          "label": "12"
+        }
+      ],
+      "set": {
+        "4": {
+          "sheet": {
+            "background": "chrome",
+            "corners": null,
+            "gap": 4,
+            "divider": null
+          },
+          "main": {
+            "background": "chrome",
+            "content": {
+              "pane": {
+                "gap": 4,
+                "border": {
+                  "width": 1,
+                  "color": "border"
+                },
+                "corners": {
+                  "radii": [
+                    11,
+                    11,
+                    11,
+                    11
+                  ],
+                  "outside": "chrome"
+                }
+              }
+            }
+          },
+          "panel": {
+            "background": "background",
+            "corners": {
+              "radii": [
+                11,
+                11,
+                11,
+                11
+              ],
+              "outside": "chrome"
+            },
+            "padding": 0
+          }
+        },
+        "8": {
+          "sheet": {
+            "background": "chrome",
+            "corners": null,
+            "gap": 8,
+            "divider": null
+          },
+          "main": {
+            "background": "chrome",
+            "content": {
+              "pane": {
+                "gap": 8,
+                "border": {
+                  "width": 1,
+                  "color": "border"
+                },
+                "corners": {
+                  "radii": [
+                    11,
+                    11,
+                    11,
+                    11
+                  ],
+                  "outside": "chrome"
+                }
+              }
+            }
+          },
+          "panel": {
+            "background": "background",
+            "corners": {
+              "radii": [
+                11,
+                11,
+                11,
+                11
+              ],
+              "outside": "chrome"
+            },
+            "padding": 0
+          }
+        },
+        "12": {
+          "sheet": {
+            "background": "chrome",
+            "corners": null,
+            "gap": 12,
+            "divider": null
+          },
+          "main": {
+            "background": "chrome",
+            "content": {
+              "pane": {
+                "gap": 12,
+                "border": {
+                  "width": 1,
+                  "color": "border"
+                },
+                "corners": {
+                  "radii": [
+                    11,
+                    11,
+                    11,
+                    11
+                  ],
+                  "outside": "chrome"
+                }
+              }
+            }
+          },
+          "panel": {
+            "background": "background",
+            "corners": {
+              "radii": [
+                11,
+                11,
+                11,
+                11
+              ],
+              "outside": "chrome"
+            },
+            "padding": 0
+          }
+        }
+      }
+    }
+  },
+  "background": "chrome",
+  "terminal_padding": [
+    6,
+    18
+  ],
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "block",
+      "min": 212,
+      "max": 600,
+      "size": {
+        "px": 300
+      },
+      "content": {
+        "mod": "herdr-supervisor"
+      }
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "size": {
+            "px": 46
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "herdr-supervisor-tabs"
+          }
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "resizable": false,
+          "children": [
+            {
+              "id": "sheet-left-margin",
+              "type": "row",
+              "size": {
+                "px": 8
+              },
+              "hidden": true,
+              "children": []
+            },
+            {
+              "id": "sheet",
+              "type": "row",
+              "background": "background",
+              "corners": {
+                "radii": [
+                  11,
+                  11,
+                  11,
+                  11
+                ],
+                "outside": "chrome"
+              },
+              "children": [
+                {
+                  "id": "main",
+                  "type": "block",
+                  "background": "border",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 1,
+                      "background": "background",
+                      "border": {
+                        "width": 1,
+                        "color": "background"
+                      },
+                      "focus": {
+                        "width": 1,
+                        "color": "accent"
+                      },
+                      "focus_lone": false,
+                      "veil": 0.15,
+                      "lone": true,
+                      "header": {
+                        "content": {
+                          "mod": "sheet-pane"
+                        },
+                        "program_background": true,
+                        "height": 32
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "panel",
+                  "type": "column",
+                  "hidden": true,
+                  "size": {
+                    "px": 368
+                  },
+                  "min": 280,
+                  "max": 900,
+                  "children": [
+                    {
+                      "id": "panel-body",
+                      "type": "stack",
+                      "active": "files",
+                      "children": [
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": {
+                            "mod": "files",
+                            "props": {
+                              "bare": true
+                            }
+                          }
+                        },
+                        {
+                          "id": "changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "changes",
+                            "props": {
+                              "bare": true
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "padding": [
+                    1,
+                    0
+                  ]
+                }
+              ],
+              "divider": {
+                "width": 1,
+                "color": "border"
+              }
+            },
+            {
+              "id": "sheet-right-margin",
+              "type": "row",
+              "size": {
+                "px": 8
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "work-bottom",
+          "type": "row",
+          "size": {
+            "px": 8
+          },
+          "children": []
+        }
+      ]
+    }
+  ],
+  "cloned_from": {
+    "name": "main",
+    "version": "0.1.21"
+  },
+  "divider": {
+    "width": 1,
+    "color": "border",
+    "hover": "accent",
+    "active": "accent"
+  },
+  "title": "Herdr Supervisor",
+  "preview": "layouts/herdr-supervisor.svg"
+}

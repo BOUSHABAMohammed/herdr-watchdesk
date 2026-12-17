@@ -1,0 +1,18 @@
+{
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Supervisor · Next request",
+      "command": "herdr-supervisor.next"
+    },
+    {
+      "title": "Supervisor · Inbox",
+      "command": "herdr-supervisor.inbox"
+    },
+    {
+      "title": "Supervisor · Reveal active tab",
+      "command": "herdr-supervisor.reveal"
+    }
+  ]
+}

@@ -1,0 +1,283 @@
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+import test, { beforeEach } from 'node:test'
+import { calls, pane, reset } from './focus-host.mjs'
+
+register('./focus-host.mjs', import.meta.url)
+const { default: Focus } = await import('../mods/herdr-supervisor/main.js')
+const { review } = await import('../mods/herdr-supervisor/actions.js')
+const cx = { focus_handle: () => ({ focus() {}, is_focused: () => false }), notify() {}, stop_propagation() {} }
+let view
+
+function start() {
+  view = new Focus()
+  view.init({}, cx)
+}
+
+beforeEach(() => {
+  reset({
+    options: { empty: true, counts: true, helpers: false, review_rows: false, density: 'detailed' },
+    spaces: [
+      { id: 'home', name: 'Portfolio', active: true, tabs: [{ id: 'work', active: true, name: '1' }] },
+      { id: 's', name: 'Store', tabs: [{ id: 't', name: '3', active: true }, { id: 'u', name: '4' }] },
+    ],
+    panes: [], terminals: [], agents: [],
+  })
+  add('other', 'work', '/portfolio')
+  add('a', 't')
+  add('b', 't')
+  add('c', 'u')
+  start()
+})
+
+function add(id, tab, cwd = '/work/store') {
+  pane.panes.push({ tab, terminal: id, pane: 'pane-' + id, cwd, focused: id === 'other' })
+  pane.agents.push({ address: id, tab, status: 'idle', since: 1 })
+  pane.terminals.push({ address: id, title: 'Discussion ' + id, status: 'idle', turn: 1, status_ms: 1 })
+}
+
+const terminal = id => pane.terminals.find(t => t.address === id)
+const agent = id => pane.agents.find(t => t.address === id)
+const render = () => view.render(cx)
+const elements = el => typeof el === 'string' ? [] : [el, ...el.childNodes.flatMap(elements)]
+const text = el => typeof el === 'string' ? el : el.childNodes.map(text).join(' ')
+
+function line(id) {
+  const tree = render()
+  const at = view.list.findIndex(r => r.id === id && !r.alias)
+  assert.ok(at >= 0, id)
+  return elements(tree).find(el => el.elementId === 'row' + at)
+}
+
+function report(id, status, kind) {
+  const t = terminal(id)
+  if (status === 'done') t.turn++
+  Object.assign(t, { status, status_ms: t.status_ms + 1, report: { state: status, kind } })
+  Object.assign(agent(id), { status, since: t.status_ms })
+}
+
+function badge(id, expected) {
+  const row = line(id)
+  const badges = elements(row).filter(el => el.elementId === 'new-reply-' + id)
+  assert.equal(badges.length, expected ? 1 : 0, id)
+  if (!expected) return
+  const label = expected === true ? 'New reply' : expected === 1 ? '1 agent with a new reply' : expected + ' agents with new replies'
+  assert.equal(text(badges[0]), expected === true ? 'New reply' : expected + ' new')
+  assert.equal(badges[0].accessible, label)
+  assert.equal(badges[0].hint, label)
+  assert.ok(row.accessible.includes(label))
+}
+
+test('one badge per agent across tabs, folds and native consultation of one split pane', () => {
+  report('a', 'done')
+  report('b', 'done')
+  report('c', 'done')
+  badge('s', 3)
+  badge('home', 0)
+  assert.doesNotMatch(text(render()), /to review|Mark all|Reply ·|success/i)
+  view.toggle(view.list.find(r => r.id === 's'))
+  badge('s', 3)
+  badge('t', 2)
+  badge('u', 1)
+  view.toggle(view.list.find(r => r.id === 't'))
+  badge('t', 2)
+  badge('a', true)
+  badge('b', true)
+  const records = structuredClone(view.state.records)
+  // Looking at the parent space or a different pane is not a read receipt.
+  pane.spaces[0].active = false
+  pane.spaces[1].active = true
+  pane.panes[0].focused = false
+  pane.panes[2].focused = true
+  badge('s', 3)
+  assert.deepEqual(view.state.records, records)
+  // AgentInfo changes on consultation. The core can still say done at the same timestamp.
+  agent('b').status = 'idle'
+  badge('b', false)
+  badge('a', true)
+  badge('t', 1)
+  badge('s', 2)
+  badge('u', 1)
+  assert.deepEqual(view.state.records.b.results, records.b.results)
+  report('b', 'done')
+  badge('b', true)
+  badge('s', 3)
+  badge('t', 2)
+  assert.equal(view.state.records.b.results.length, 2)
+  agent('b').status = agent('a').status = 'idle'
+  badge('t', 0)
+  badge('s', 1)
+  agent('c').status = 'idle'
+  badge('s', 0)
+  assert.deepEqual(calls, [])
+})
+
+test('old review entries, ended terminals and stale core states do not create new replies', () => {
+  view.state.folds = { s: false, t: false }
+  report('a', 'done')
+  agent('a').status = 'idle'
+  badge('a', false)
+  assert.equal(view.state.records.a.results.length, 1)
+  report('b', 'done')
+  terminal('b').state = 'finished'
+  badge('b', false)
+  badge('s', 0)
+  report('a', 'working')
+  report('a', 'done')
+  badge('a', true)
+  terminal('a').status = 'working'
+  terminal('a').status_ms++
+  badge('a', false)
+  assert.match(text(line('a')), /Working/)
+  report('a', 'blocked', 'question')
+  badge('a', false)
+  assert.match(text(line('a')), /Needs input/)
+  report('a', 'blocked', 'permission')
+  badge('a', false)
+  assert.match(text(line('a')), /Needs approval/)
+  report('a', 'failed')
+  badge('a', false)
+  badge('s', 0)
+})
+
+test('grouped project sums native owners once, ignores hidden members and separates identical names', () => {
+  pane.spaces.push(
+    { id: 'same', name: 'Store', tabs: [{ id: 'x', name: '3' }] },
+    { id: 'distinct', name: 'Store', tabs: [{ id: 'y', name: '3' }] },
+  )
+  add('d', 'x', '/work/store/')
+  add('e', 'y', '/another/store')
+  terminal('d').parent = 'a'
+  report('a', 'done')
+  report('d', 'done')
+  badge('s', 2)
+  badge('distinct', 0)
+  view.state.folds.s = false
+  badge('t', 1)
+  badge('x', 1)
+  report('e', 'done')
+  badge('distinct', 1)
+  view.state.hiddenSpaces = ['same']
+  badge('s', 1)
+  agent('a').status = 'idle'
+  badge('s', 0)
+  badge('distinct', 1)
+})
+
+test('unlisted helper uses the native seen turn and can signal again without a new timestamp', () => {
+  view.state.folds = { s: false, t: false }
+  const helper = { address: 'h', parent: 'a', status: 'done', turn: 7, labels: { 'herdr.seen': '6' } }
+  pane.terminals.push(helper)
+  badge('h', true)
+  badge('t', 1)
+  helper.labels['herdr.seen'] = '7'
+  badge('h', false)
+  badge('s', 0)
+  helper.turn++
+  badge('h', true)
+  badge('s', 1)
+  assert.equal(view.state.records.h.results.length, 2)
+})
+
+test('reviewing an older entry leaves the current badge, explicit current review clears only that one', () => {
+  pane.options.review_rows = true
+  view.state.folds = { s: false, t: false }
+  report('a', 'done')
+  render()
+  report('a', 'done')
+  report('b', 'done')
+  badge('t', 2)
+  assert.match(text(line('a')), /2 to review/)
+  const a = view.model.items.get('a')
+  review(view, a, a.results[1])
+  badge('a', true)
+  review(view, a, a.results[0])
+  badge('a', false)
+  badge('t', 1)
+  badge('b', true)
+  const stored = JSON.stringify(view.state)
+  start()
+  view.state = JSON.parse(stored)
+  badge('a', false)
+  report('a', 'done')
+  badge('a', true)
+  badge('t', 2)
+})
+
+test('212 px preserves working, waiting, controls and review preferences independently', () => {
+  pane.zoom = 1.5
+  render().resize({ width: 318 }, cx)
+  report('a', 'done')
+  report('b', 'working')
+  report('c', 'blocked', 'permission')
+  badge('s', 1)
+  const space = elements(line('s'))
+  assert.ok(space.some(el => el.hint === 'Needs approval · 1'))
+  assert.ok(space.some(el => el.spinMs === 900))
+  assert.ok(space.some(el => el.elementId === 'new-tab-s'))
+  assert.ok(space.some(el => el.elementId === 'hide-space-s'))
+  view.state.folds = { s: false, t: false }
+  pane.options.counts = false
+  badge('s', 0)
+  badge('t', 0)
+  badge('a', true)
+  pane.options.review_rows = true
+  badge('a', true)
+  assert.match(text(line('a')), /1 to review/)
+  pane.options.review_rows = false
+  assert.doesNotMatch(text(line('a')), /to review/)
+  view.state.page = 'Inbox'
+  pane.options.counts = true
+  badge('group:done', 1)
+  view.toggle(view.list.find(r => r.id === 'group:done'))
+  render()
+  assert.ok(!view.list.some(r => r.id === 'a'))
+  view.toggle(view.list.find(r => r.id === 'group:done'))
+  badge('a', true)
+  assert.deepEqual(calls, [])
+})
+
+test('native read receipts survive refresh with a stale raw done and several saved replies', () => {
+  view.state.folds = { s: false, t: false }
+  report('a', 'done')
+  render()
+  report('a', 'done')
+  render()
+  report('b', 'done')
+  terminal('b').labels = { 'herdr.seen': String(terminal('b').turn - 1) }
+  badge('t', 2)
+  const previous = structuredClone(view.state)
+  agent('a').status = 'idle'
+  start()
+  view.state = structuredClone(previous)
+  badge('a', false)
+  badge('b', true)
+  badge('s', 1)
+  assert.equal(terminal('a').status, 'done')
+  assert.deepEqual(view.state.records.a.results, previous.records.a.results)
+  assert.equal(view.state.records.a.results.length, 2)
+  // Focus navigation is queued. A request to view a pane does not prove it was seen.
+  view.activate(view.list.find(r => r.id === 'b'), cx)
+  badge('b', true)
+  assert.deepEqual(calls, [['pane.focus', { pane: 'pane-b' }]])
+  agent('b').status = 'idle'
+  badge('t', 0)
+  badge('s', 0)
+})
+
+test('lack of a live completion signal and a clean process exit are not new turns', () => {
+  view.state.folds = { s: false, t: false }
+  terminal('a').title = 'Turn complete · Ready'
+  terminal('a').report = { state: 'done' }
+  badge('a', false)
+  Object.assign(terminal('b'), { state: 'finished', exit_code: 0 })
+  badge('b', false)
+  badge('t', 0)
+  report('a', 'done')
+  badge('a', true)
+  pane.terminals = pane.terminals.filter(t => t.address !== 'a')
+  pane.panes = pane.panes.filter(p => p.terminal !== 'a')
+  pane.agents = pane.agents.filter(a => a.address !== 'a')
+  badge('s', 0)
+  assert.equal(view.state.records.a.results.length, 1)
+})
