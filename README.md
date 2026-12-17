@@ -7,7 +7,7 @@ See which coding agents need you across all your projects. Reply from **Inbox** 
 ![Move a running tab to another project and reply from Inbox in Herdr Watchdesk](demo.gif)
 
 - **Spaces** lets you drag running local tabs and panes between projects, pin important work, and color or fold groups.
-- **[Keep spaces open](GUIDE.md#keep-spaces-open)** starts a fresh terminal when you close the last tab in Watchdesk. Choose **Close space…** to remove the space.
+- **[Keep spaces open](GUIDE.md#keep-spaces-open)** starts a fresh terminal when you close the last tab in Watchdesk. Spaces sharing a folder appear separately by default. Click **×** on the space row to close the whole space.
 - **Agents** shows who’s working, waiting or finished. Unreviewed replies stay bookmarked.
 - **Teams** lets you save a group of agents with roles and instructions, then launch it again.
 - **[Review idle agents](GUIDE.md#review-idle-agents)** lists eligible local Claude Code and Codex panes, including hidden spaces. You decide which terminals to close, one at a time.

@@ -141,6 +141,7 @@ test('old review entries, ended terminals and stale core states do not create ne
 })
 
 test('grouped project sums native owners once, ignores hidden members and separates identical names', () => {
+  pane.options.group_spaces = true
   pane.spaces.push(
     { id: 'same', name: 'Store', tabs: [{ id: 'x', name: '3' }] },
     { id: 'distinct', name: 'Store', tabs: [{ id: 'y', name: '3' }] },

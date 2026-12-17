@@ -22,7 +22,7 @@ function start() {
 
 beforeEach(() => {
   reset({
-    options: { empty: true, counts: true, helpers: true, shells: true, warn: true, review_rows: false, conversations: true },
+    options: { group_spaces: true, empty: true, counts: true, helpers: true, shells: true, warn: true, review_rows: false, conversations: true },
     spaces: [
       { id: 's', active: true, name: 'Store', tabs: [{ id: 'first', name: '1', active: true }, { id: 'second', name: '2' }] },
       { id: 'other', name: 'Store', tabs: [{ id: 'third', name: '1' }] },

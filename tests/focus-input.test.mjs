@@ -278,6 +278,7 @@ test('folded space keeps one accessible spinner until the last working agent sto
 })
 
 test('folded projects deduplicate aliases and isolate same-named spaces with different paths', () => {
+  pane.options.group_spaces = true
   pane.spaces.push(
     { id: 'same', name: 'portfolio', tabs: [{ id: 't2', name: '1' }] },
     { id: 'other', name: 'portfolio', tabs: [{ id: 't3', name: '1' }] },

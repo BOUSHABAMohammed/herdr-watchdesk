@@ -10,7 +10,7 @@ import {
 const THRESHOLD = 6
 
 export function projectOf(v, spaceId) {
-  return visibleProjects(v.model.roots, v.state).find((p) => memberIds(p).includes(spaceId))
+  return visibleProjects(v.model.roots, v.state, v.options).find((p) => memberIds(p).includes(spaceId))
 }
 
 // Space headers exactly as the tree shows them.

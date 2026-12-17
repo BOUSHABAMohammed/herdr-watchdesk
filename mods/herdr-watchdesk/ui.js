@@ -13,7 +13,7 @@ import { describe, rowText, short } from './presentation.js'
 import { rowTip } from './tips.js'
 import {
   pages, visibilityAction, menuKey, menuActions, settingsActions, review, showMenu, selectAction,
-  newTab, newTabFromRow, closeFromRow, actionKey, foldLabel, spaceExpanded, toggleTabFolds,
+  newTab, newTabFromRow, closeFromRow, closeSpaceFromRow, actionKey, foldLabel, spaceExpanded, toggleTabFolds,
 } from './actions.js'
 import { projectColor } from './colors.js'
 import { dropPlan, hoverDrop, press, recentlyDragged } from './drag.js'
@@ -297,6 +297,15 @@ function foldAllButton(v, i, index) {
     .on_mouse_down('left', (_, cx) => cx.stop_propagation())
 }
 
+function closeSpaceButton(v, r, index, info) {
+  const hint = translate(v, 'Close space…') + ' · ' + info.title
+  return button(v, 'close-space-' + r.i.id, '×', e => {
+    if (e.click_count > 1 || v.list[index] !== r) return
+    closeSpaceFromRow(v, r.i)
+  }, v.t.muted, hint).w(24).justify_center().text_size(16)
+    .on_mouse_down('left', (_, cx) => cx.stop_propagation())
+}
+
 function visibilityButton(v, i, index, info) {
   const project = [info.title, i.machine, info.path].filter(Boolean).join(' · ')
   const [label, act] = visibilityAction(v, i)
@@ -441,6 +450,7 @@ function rowActions(v, b, r, index, info, space, close) {
   if (show && canAdd) b.child(foldAllButton(v, i, index))
   if (show && canAdd) b.child(spaceTabButton(v, r, index, info))
   if (show && space) b.child(visibilityButton(v, i, index, info))
+  if (show && canAdd && !v.narrow && !i.spaceIds) b.child(closeSpaceButton(v, r, index, info))
   if (show && close === 'tab') b.child(splitButton(v, r, index, info))
   if (show && close) b.child(closeButton(v, r, index, close, info))
 }

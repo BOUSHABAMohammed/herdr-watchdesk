@@ -16,6 +16,8 @@ The screenshot shows three sidebar views side by side using fictional data. In d
 
 ## Keep spaces open
 
+Each new space has its own sidebar row, even when it inherits the current folder. Hover over the space name and click **×** to close that space after confirmation. In a narrow sidebar, use the right-click menu. To combine rows again, enable **Settings → Look → Group spaces by folder**.
+
 Watchdesk starts a new default shell in the same space before closing its last tab or pane. Closing that shell through Watchdesk repeats the process. A failed replacement leaves the original open. Other splits and tabs close normally. To remove a space, right-click its name in **Spaces**, choose **Close space…** and confirm in Herdr.
 
 This setting is on by default under **Settings → Look → Keep spaces open**. It covers Watchdesk’s sidebar, agent dialogs, tab strip, pane headers and context menus. Use `--keys` during installation for **Cmd W** and **Cmd Shift W**. Direct Herdr commands, native palette actions and shell exits bypass Watchdesk and can still remove the space.

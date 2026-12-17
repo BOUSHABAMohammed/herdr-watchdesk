@@ -36,7 +36,7 @@ const record = (tab, name, results = []) => ({ tab, name, status: 'idle', ended:
 beforeEach(() => {
   reset({
     machines: [{ name: null, layout: 'ready' }],
-    options: { empty: true, counts: true, helpers: true, shells: true, history: false, review_rows: false, conversations: true,
+    options: { group_spaces: true, empty: true, counts: true, helpers: true, shells: true, history: false, review_rows: false, conversations: true,
       show_ended: options.show_ended.default, density: 'detailed', resume: true, remember: true },
     spaces: [
       { id: 's', name: 'Store', active: true, tabs: [{ id: 'a', name: '2', active: true }, { id: 'b', name: '3' }] },

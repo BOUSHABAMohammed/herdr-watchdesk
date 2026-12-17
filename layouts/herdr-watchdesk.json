@@ -6,6 +6,12 @@
   ],
   "terminal_menu": "herdr-watchdesk-tabs",
   "options": {
+    "group_spaces": {
+      "kind": "switch",
+      "label": "Group spaces by folder",
+      "description": "Combine spaces that share a folder on the same machine into one sidebar row.",
+      "default": false
+    },
     "keep_spaces": {
       "kind": "switch",
       "label": "Keep spaces open",

@@ -248,6 +248,7 @@ test('hidden reply titles stay out of filtering and return unchanged when enable
 })
 
 test('compact tabs retain the preview and filters handle aliases, full paths and program names', () => {
+  pane.options.group_spaces = true
   pane.options.density = 'compact'
   pane.spaces.push({ id: 's2', name: 'Same folder', folder: path, tabs: [{ id: 't2', name: '2' }] })
   assert.match(text(line('t')), /Tab 2 · Space 1 · Codex · Payments/)

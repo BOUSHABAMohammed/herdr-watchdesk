@@ -2,6 +2,7 @@
 
 ## v1.1.0
 
+- Show same-folder spaces separately by default and add a space close button with native confirmation. Folder grouping is optional under Settings → Look.
 - Keep spaces open by default when closing or moving the final tab or pane in Watchdesk. Close a space explicitly from its menu.
 - Optional Watchdesk shortcuts route Cmd W and Cmd Shift W through the same checks.
 - Review idle local Claude Code and Codex panes in visible and hidden spaces from Watchdesk settings or the command palette.

@@ -16,7 +16,7 @@ beforeEach(() => {
   reset({})
   data = { spaces: [], panes: [], agents: [], terminals: [], ready: true }
   view = Object.assign(new Focus(), {
-    state: emptyState(), query: '', list: [], options: { empty: true, shells: true, helpers: true },
+    state: emptyState(), query: '', list: [], options: { group_spaces: true, empty: true, shells: true, helpers: true },
     handle: { focus() {}, is_focused: () => false }, t: {},
     input: { set_value() {} }, scroll: { scroll_to_item() {} },
   })
@@ -138,7 +138,7 @@ test('actions target the active member and original tabs, and reveal expands the
   addSpace('b', '', '/work/app').active = true
   view.state.folds.a = true
   const [group] = projects()
-  assert.equal(reveal(view.model, view.state), 'b-tab')
+  assert.equal(reveal(view.model, view.state, view.options), 'b-tab')
   assert.equal(view.state.folds.a, false)
   openItem(group)
   action(group, 'New tab')

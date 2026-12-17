@@ -4,11 +4,11 @@ import { commonWaitKind, groups, statusLabel, totals } from './model.js'
 import { describe } from './presentation.js'
 import { isPinned, visibleProjects } from './projects.js'
 
-export function reveal(model, state) {
+export function reveal(model, state, options) {
   const active = [...model.tabs.values()].find((t) => t.active)
   if (!active || model.archived?.has(active.id) || state.hiddenSpaces?.includes(active.space.id)) return
   const item = [...model.items.values()].find((i) => i.tab === active.id && i.active)
-  const project = visibleProjects(model.roots, state).find((s) => s.active)
+  const project = visibleProjects(model.roots, state, options).find((s) => s.active)
   if (!project || state.concentrate && projectKey(project) !== state.concentrate) return
   const key = [project.id, active.id, item?.id].join('/')
   if (state.last === key) return
@@ -168,7 +168,7 @@ export function rows(model, state, options, query) {
     if (options.show_ended) group('ended')
   }
   else
-    for (const space of sorted(visibleProjects(model.roots, state))) {
+    for (const space of sorted(visibleProjects(model.roots, state, options))) {
       if (state.concentrate && projectKey(space) !== state.concentrate) continue
       if (options.empty || space.children.length) visit(space, 0, null, false)
     }

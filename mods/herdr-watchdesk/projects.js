@@ -35,9 +35,13 @@ function projectTarget(spaces) {
 
 // Recheck the native IDs and project at activation. Never redirect a stale
 // click to a different member, even if the sidebar hasn't redrawn yet.
-export function isCurrentProject(row, spaces, panes, state) {
+export function isCurrentProject(row, spaces, panes, state, options) {
   const locate = spaceLocations(spaces, panes)
   const key = row.location?.key
+  if (!options?.group_spaces) {
+    const current = spaces.find(s => s.id === row.id)
+    return !!current && !row.spaceIds && !state.hiddenSpaces.includes(row.id) && locate(current)?.key === key
+  }
   const members = spaces.filter(s => !state.hiddenSpaces.includes(s.id) &&
     (key ? locate(s)?.key === key : s.id === row.id && !locate(s)))
   const ids = row.spaceIds ?? [row.id]
@@ -65,7 +69,18 @@ function projectRow(spaces) {
   }
 }
 
-export function visibleProjects(roots, state) {
+// Space IDs own tabs and actions. Folder inheritance must not merge new spaces.
+// Disambiguate identical display names without renaming the native spaces.
+function individualSpaces(spaces) {
+  const counts = new Map()
+  for (const s of spaces) counts.set(s.name, (counts.get(s.name) || 0) + 1)
+  return spaces.map((space, index) => counts.get(space.name) > 1
+    ? { ...space, suffix: ' · Space ' + (index + 1) }
+    : space)
+}
+
+export function visibleProjects(roots, state, options) {
+  if (!options?.group_spaces) return individualSpaces(roots.filter(s => !state.hiddenSpaces?.includes(s.id)))
   const groups = new Map()
   for (const space of roots) {
     if (state.hiddenSpaces?.includes(space.id)) continue

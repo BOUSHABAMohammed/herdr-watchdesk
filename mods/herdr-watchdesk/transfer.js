@@ -491,7 +491,7 @@ function finish(v, done, whole, lost = []) {
 
 function settle(v, done, dest, focus, whole) {
   const target = done.find((m) => m.focused) || done[0]
-  const project = visibleProjects(v.model.roots, v.state).find((p) => memberIds(p).includes(dest.space))
+  const project = visibleProjects(v.model.roots, v.state, v.options).find((p) => memberIds(p).includes(dest.space))
   v.state.folds[project?.id ?? dest.space] = false
   // A whole tab keeps its own fold; a moved pane needs its tab open to be seen.
   if (!whole) v.state.folds[dest.tab] = false
@@ -509,7 +509,7 @@ function settle(v, done, dest, focus, whole) {
 // Other visible local native spaces, labelled with their group when grouped.
 export function destinations(v, sourceSpaceId) {
   const out = []
-  for (const project of visibleProjects(v.model.roots, v.state)) {
+  for (const project of visibleProjects(v.model.roots, v.state, v.options)) {
     const ids = memberIds(project)
     ids.forEach((id, n) => {
       const space = v.model.roots.find((s) => s.id === id)

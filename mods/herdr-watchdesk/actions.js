@@ -73,7 +73,7 @@ export function newTabFromRow(view, row, index) {
   if (view.state.page !== 'Spaces' || space.kind !== 'space' || space.hidden) return
   const current = view.list[index]
   if (!current?.i || menuKey(current) !== menuKey(row)) return
-  if (!isCurrentProject(space, spaces(), panes(), view.state)) return
+  if (!isCurrentProject(space, spaces(), panes(), view.state, view.options)) return
   hideTip(view)
   view.at = index
   selectAction(view, () => newTab(space))
@@ -86,10 +86,17 @@ export function closeFromRow(view, row, index) {
   requestClose(view, row.i, row.idleGuard)
 }
 
+export function closeSpaceFromRow(view, space) {
+  const id = space.targetId ?? space.id
+  if (!id || !spaces().some(s => s.id === id)) return
+  if (space.spaceIds && !isCurrentProject(space, spaces(), panes(), view.state, view.options)) return
+  run('space.close', { id })
+}
+
 export function menuActions(view, i) {
   const id = i.targetId ?? i.id
   const details = ['Show details', () => showDetails(view, view.menuKey)]
-  const closeSpace = ['Close space…', () => run('space.close', { id })]
+  const closeSpace = ['Close space…', () => closeSpaceFromRow(view, i)]
   if (i.hidden) return [visibilityAction(view, i), closeSpace, ['Color…', () => openColorPicker(view, i)], ['Rename', () => run('space.rename', { id: i.id })], details]
   const list = [[isPinned(i, view.state) ? 'Unpin' : 'Pin', () => view.pin(i)]]
   if (i.kind) list.push(['Rename', () => run(i.kind + '.rename', { id })])

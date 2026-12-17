@@ -385,6 +385,7 @@ test('a successful-looking response from a different tab never hides anything', 
 })
 
 test('same-named tabs in grouped projects remain independent', () => {
+  pane.options.group_spaces = true
   pane.checking = false
   const second = pane.spaces[0].tabs.pop()
   second.name = '1'

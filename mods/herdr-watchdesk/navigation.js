@@ -43,7 +43,7 @@ export function followTab(v) {
     if (v.state.concentrate && v.state.concentrate !== projectKey(tab.space)) v.state.concentrate = null
   } else if (!tab) v.requestedTab = null
   if (!v.menu && v.state.page === 'Spaces' && !v.query)
-    v.target = reveal(v.model, v.state) || v.target
+    v.target = reveal(v.model, v.state, v.options) || v.target
 }
 
 function sameRow(a, b) {

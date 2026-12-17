@@ -88,6 +88,7 @@ test('menu and eye actions share state, restoration only changes the targeted ID
 })
 
 test('a grouped project hides together and each original space can be restored separately', () => {
+  pane.options.group_spaces = true
   pane.panes[1].cwd = '/work/design'
   assert.equal(get('hide-space-a').hint, 'Hide 2 spaces in this project')
   click('hide-space-a')
@@ -242,6 +243,7 @@ test('row plus uses the exact space, isolates the press and leaves the footer on
 })
 
 test('row plus and keyboard use the active group member or first visible member, never a stale target', () => {
+  pane.options.group_spaces = true
   pane.panes[1].cwd = '/work/design/'
   pane.spaces[0].active = false
   pane.spaces[1].active = true
@@ -290,6 +292,7 @@ test('T is scoped to the highlighted visible space and does not repeat or interc
 })
 
 test('at 212 px the two controls remain separate from the wrapped counters and loader', () => {
+  pane.options.group_spaces = true
   pane.zoom = 1.5
   render().resize({ width: 318 }, cx)
   pane.options.counts = pane.options.review_rows = true
@@ -310,4 +313,34 @@ test('at 212 px the two controls remain separate from the wrapped counters and l
   click('new-tab-a')
   assert.deepEqual(view.state.hiddenSpaces, [])
   assert.deepEqual(calls, [['tab.new', {space:'a'}]])
+})
+
+test('same-folder spaces own separate tabs and close only by explicit native space ID', () => {
+  pane.panes[1].cwd = '/work/design'
+  render()
+  assert.deepEqual(ids(), ['a', 'b', 'remote/c'])
+  const spaces = view.list.filter(r => r.i?.kind === 'space')
+  assert.deepEqual(spaces.map(r => r.i.children.map(tab => tab.id)), [['ta'], ['tb'], []])
+  assert.match(text(get('row0')), /Design · Space 1/)
+  click('new-tab-b')
+  click('close-space-b')
+  assert.deepEqual(calls, [['tab.new', { space: 'b' }], ['space.close', { id: 'b' }]])
+  const stale = get('close-space-b')
+  pane.spaces.splice(1, 1)
+  stale.click({ click_count: 1 }, cx)
+  assert.equal(calls.length, 2)
+  render()
+  assert.deepEqual(ids(), ['a', 'remote/c'])
+})
+
+test('folder grouping is optional and a combined row has no one-click space close', () => {
+  pane.panes[1].cwd = '/work/design'
+  pane.options.group_spaces = true
+  assert.equal(get('close-space-a'), undefined)
+  assert.deepEqual(ids(), ['a', 'remote/c'])
+  pane.options.group_spaces = false
+  assert.ok(get('close-space-a'))
+  click('hide-space-b')
+  assert.deepEqual(ids(), ['a', 'remote/c'])
+  assert.deepEqual(calls, [])
 })

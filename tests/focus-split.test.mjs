@@ -29,7 +29,7 @@ beforeEach(() => {
     { tab: 'lab/a', pane: 'lab/p2', terminal: 'lab/build', cwd: '/one/store' },
   ]
   reset({
-    options: { empty: true, counts: true, helpers: true, shells: true, review_rows: false, conversations: true },
+    options: { group_spaces: true, empty: true, counts: true, helpers: true, shells: true, review_rows: false, conversations: true },
     machines: [{ name: null, layout: 'ready' }, { name: 'lab', layout: 'ready' }],
     spaces: [
       { id: 's', name: 'Store', active: true, tabs: [

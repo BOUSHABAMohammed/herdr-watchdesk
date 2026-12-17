@@ -12,7 +12,7 @@ The tree uses 13 px theme text (`foreground`), 11 px details in `muted`, 14 px p
 
 ## How it behaves
 
-Spaces groups matching folders on the same machine. Expand projects, tabs, panes and helpers. A rotating `working`-colored marker means working. A `blocked`-colored dot means a question, an `ansi3` diamond identifies a wait or approval, and an `ansi1` exclamation point signals failure. A new reply gets a pill. The underlying agent returns to idle as Herdr marks it seen. Ended sessions and unreviewed replies have separate controls.
+Spaces lists each space separately. Enable Group spaces by folder to combine matching folders on the same machine. Expand projects, tabs, panes and helpers. A rotating `working`-colored marker means working. A `blocked`-colored dot means a question, an `ansi3` diamond identifies a wait or approval, and an `ansi1` exclamation point signals failure. A new reply gets a pill. The underlying agent returns to idle as Herdr marks it seen. Ended sessions and unreviewed replies have separate controls.
 
 The arrow toggles a branch. Selecting a tab reveals its focused pane. Clicking the already active tab also works. The tree remembers unrelated folds. An explicit reveal can include a live archived tab temporarily. Clicking a pane focuses it and clicking a helper opens a peek. Hover a title for details after 450 ms. Right-click for roles, pins, templates, per-project muting, filtering and close actions.
 
@@ -22,7 +22,7 @@ Cmd Shift I, J and E (installed only with `install.py --keys`) open Inbox, the n
 
 Alt Up and Down reorder spaces or sibling tabs within their pin group. Drag or press M to move local terminal panes and terminal-only tabs across spaces. Save identity and origin before parking. After detachment use hc label and hc keep, verify attachment and keep status and stop on failure. Preserve unresolved moves and their replies across reloads. A park timeout can still be followed by detachment.
 
-Settings → Look lists 28 options in this order with these defaults: Keep spaces open on, Watchdesk profile `watchdesk`, Horizontal tabs on, Team rows `auto`, Tree guides on, Status counters on, Show unreviewed replies on, Regular terminals on, Nested agents without panes on, Show ended sessions off, Sub-agent history on, Empty spaces on, Row actions `hover`, Sidebar language `en`, Reveal active terminal on, Remember expanded branches on, Remember sidebar tab on, Attention banner on, Warn before closing tabs from Watchdesk on, Activity reminder `15`, Watchdesk attention toasts off, Watchdesk attention sound off, macOS desktop notifications off, Private notifications on, Activity log on, Terminal preview off, Local conversations off, Pane gaps `off`.
+Settings → Look lists 29 options in this order with these defaults: Group spaces by folder off, Keep spaces open on, Watchdesk profile `watchdesk`, Horizontal tabs on, Team rows `auto`, Tree guides on, Status counters on, Show unreviewed replies on, Regular terminals on, Nested agents without panes on, Show ended sessions off, Sub-agent history on, Empty spaces on, Row actions `hover`, Sidebar language `en`, Reveal active terminal on, Remember expanded branches on, Remember sidebar tab on, Attention banner on, Warn before closing tabs from Watchdesk on, Activity reminder `15`, Watchdesk attention toasts off, Watchdesk attention sound off, macOS desktop notifications off, Private notifications on, Activity log on, Terminal preview off, Local conversations off, Pane gaps `off`.
 
 ## Built from
 

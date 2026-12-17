@@ -299,7 +299,7 @@ export default class Focus extends View {
     this.alert(supervise(this))
     this.model = navigationTree(this, model, tabLinks(data))
     pruneColors(this.state, data.spaces, this.state.transferring?.spaces)
-    this.spaceTints = spaceTints(this.state, visibleProjects(this.model.roots, this.state))
+    this.spaceTints = spaceTints(this.state, visibleProjects(this.model.roots, this.state, this.options))
     if (this.state.concentrate && !selectedProject(this)) this.state.concentrate = null
     if (this.options.reveal || this.explicitReveal) followTab(this)
     this.explicitReveal = false
