@@ -78,7 +78,7 @@ export function selectedProject(v) {
 
 export function matchesFilter(i, query, fields, state) {
   return query.toLowerCase().trim().split(/\s+/).every(word => {
-    if (word === 'is:pinned') return !!state.pins[i.id]
+    if (word === 'is:pinned') return !!state.pins[i.id] || i.nativePin === true
     if (word === 'is:quiet') return i.quiet
     if (word === 'is:waiting') return i.status === 'blocked'
     if (word.startsWith('is:')) return i.status === word.slice(3)

@@ -265,16 +265,187 @@ for (const [name, change] of Object.entries({
   assert.equal(find(view.render(cx), 'close'), undefined)
 })
 
-test('Agents rejects stale row clicks and hides working and blocked actions', () => {
+test('Agents rejects stale row clicks and confirms working and waiting agents with warnings', () => {
   const sidebar = agentsSidebar()
   pane.options.row_actions = 'always'
   const original = sidebar.render(cx)
   for (const status of ['working', 'blocked']) {
-    agent.status = status
-    assert.equal(find(sidebar.render(cx), 'close-pane-p'), undefined)
+    raw.status = raw.report.state = agent.status = pane.panes[0].status = status
+    assert.ok(find(sidebar.render(cx), 'close-pane-p'))
   }
   click(original, 'close-pane-p')
   assert.equal(calls.length, 0)
+  raw.labels['herdr.pinned'] = '1'
+  click(sidebar.render(cx), 'close-pane-p')
+  assert.equal(calls[0][1].props.closeTarget.idleGuard, undefined)
+  pane.checking = false
+  pane.shared[MIRROR] = JSON.stringify(state)
+  pane.props = {...calls[0][1].props, overlay:'any'}
+  view = new Watchdesk()
+  view.init({}, cx)
+  const dialog = view.render(cx)
+  assert.ok(find(dialog, 'cancel').activeDescendant)
+  assert.match(dialog.accessible, /0 working · 1 waiting.*Pinned\. .*Unsaved terminal input will be lost/)
+  raw.report.state = raw.status = 'working'
+  click(dialog, 'close')
+  assert.equal(calls.length, 1)
+  const fresh = view.render(cx)
+  click(fresh, 'close')
+  assert.deepEqual(calls.slice(1), [['close','any'], ['pane.close',{pane:'p'}]])
+})
+
+test('Agents close binds the process and native activity of the confirmed agent', () => {
+  raw.pid = 40
+  raw.status = raw.report.state = agent.status = pane.panes[0].status = 'working'
+  for (const change of [() => raw.pid = 41, () => agent.seq++, () => agent.since--]) {
+    const dialog = manualDialog()
+    assert.equal(calls[0][1].props.closeTarget.pid, 40)
+    change()
+    click(dialog, 'close')
+    assert.equal(calls.filter(c => c[0] === 'pane.close').length, 0)
+    raw.pid = 40
+    calls.length = 0
+    pane.props = undefined
+  }
+})
+
+test('Agents close counts the freshest activity when the native sources disagree', () => {
+  // AgentInfo and the pane still say idle while the terminal already works again.
+  raw.status = raw.report.state = 'working'
+  const dialog = manualDialog()
+  assert.equal(calls[0][1].props.closeTarget.idleGuard, undefined)
+  assert.match(dialog.accessible, /1 working/)
+})
+
+test('Agents close notices a pane that starts waiting and the newer of two activities', () => {
+  raw.status = raw.report.state = 'working'
+  const dialog = manualDialog()
+  assert.match(dialog.accessible, /1 working · 0 waiting/)
+  pane.panes[0].status = 'blocked'
+  click(dialog, 'close')
+  assert.equal(calls.filter(c => c[0] === 'pane.close').length, 0)
+  // The core works again after AgentInfo reported the wait.
+  pane.props = undefined
+  calls.length = 0
+  pane.panes[0].status = 'idle'
+  agent.status = 'blocked'
+  raw.status_ms = agent.since + 1000
+  assert.match(manualDialog().accessible, /1 working · 0 waiting/)
+})
+
+test('Agents close refuses a row whose agent exited to its shell', () => {
+  raw.foreground = { pid: 12 }
+  raw.status = raw.report.state = agent.status = pane.panes[0].status = 'working'
+  const sidebar = agentsSidebar()
+  pane.options.row_actions = 'always'
+  const row = sidebar.render(cx)
+  // Herdr hands out new terminal objects: the drawn row keeps the process it showed.
+  const next = pane.terminals[0] = { ...raw, foreground: { pid: 13 } }
+  click(row, 'close-pane-p')
+  pane.checking = false
+  pane.shared[MIRROR] = JSON.stringify(state)
+  pane.props = { ...calls[0][1].props, overlay: 'shell' }
+  assert.equal(calls[0][1].props.closeTarget.foreground, 12)
+  view = new Watchdesk()
+  view.init({}, cx)
+  assert.equal(find(view.render(cx), 'close'), undefined)
+  Object.assign(next, { foreground: { pid: 12 }, program: { name: 'zsh', shell: true }, report: null })
+  assert.equal(find(view.render(cx), 'close'), undefined)
+  next.program = raw.program
+  next.report = raw.report
+  assert.ok(find(view.render(cx), 'close'))
+})
+
+test('Agents close warns about an AgentInfo pin and notices it changing', () => {
+  raw.status = raw.report.state = agent.status = pane.panes[0].status = 'working'
+  agent.pinned = true
+  assert.match(manualDialog().accessible, /Pinned\. /)
+  pane.props = undefined
+  calls.length = 0
+  agent.pinned = false
+  const dialog = manualDialog()
+  agent.pinned = true
+  click(dialog, 'close')
+  assert.equal(calls.filter(c => c[0] === 'pane.close').length, 0)
+})
+
+test('Agents close refuses another agent program in the same process', () => {
+  raw.status = raw.report.state = agent.status = pane.panes[0].status = 'working'
+  const dialog = manualDialog()
+  raw.program = { agent: true, key: 'claude' }
+  raw.report = { app: 'claude-code', state: 'working' }
+  click(dialog, 'close')
+  assert.equal(calls.filter(c => c[0] === 'pane.close').length, 0)
+})
+
+test('Agents close accepts a status-reporting program without an agent flag', () => {
+  raw.status = agent.status = pane.panes[0].status = 'working'
+  raw.program = { name: 'tool', key: 'tool' }
+  raw.report = null
+  agent.app = null
+  const dialog = manualDialog()
+  assert.ok(find(dialog, 'close'))
+  click(dialog, 'close')
+  assert.deepEqual(calls.at(-1), ['pane.close', { pane: 'p' }])
+})
+
+function withHelper() {
+  const helper = {...raw, address:'h1', parent:'t1', pid:90, foreground:{pid:91}, status:'working', turn:2,
+    labels:{'herdr.seen':'1'}, report:{app:'codex', state:'working'}}
+  pane.terminals.push(helper)
+  raw.status = raw.report.state = agent.status = pane.panes[0].status = 'working'
+  return helper
+}
+
+test('Agents close warns about helpers with unread replies and notices a helper pin', () => {
+  const helper = withHelper()
+  const dialog = manualDialog()
+  assert.match(dialog.accessible, /1 helper has unreviewed replies/)
+  helper.labels['herdr.pinned'] = '1'
+  click(dialog, 'close')
+  assert.equal(calls.filter(c => c[0] === 'pane.close').length, 0)
+  assert.match(view.render(cx).accessible, /1 helper is pinned/)
+})
+
+test('Agents close refuses a helper replaced by another program', () => {
+  const helper = withHelper()
+  const dialog = manualDialog()
+  helper.program = { agent: true, key: 'claude' }
+  helper.report = { app: 'claude-code', state: 'working' }
+  click(dialog, 'close')
+  assert.equal(calls.filter(c => c[0] === 'pane.close').length, 0)
+})
+
+test('Agents close survives a helper that ended but keeps a saved reply', () => {
+  raw.status = raw.report.state = agent.status = pane.panes[0].status = 'working'
+  state.records.h1 = { results: [{ at: 1, key: '1-1' }], tab: 'tb', parent: 't1', name: 'helper', status: 'idle' }
+  const dialog = manualDialog()
+  assert.match(dialog.accessible, /1 helper has unreviewed replies/)
+})
+
+test('Agents close of the last pane ignores orphans that only keep the old tab', () => {
+  raw.status = raw.report.state = agent.status = pane.panes[0].status = 'working'
+  pane.terminals.push({ ...raw, address: 'o1', parent: 'gone', pid: 70, status: 'blocked', turn: 3,
+    labels: { 'herdr.seen': '1', 'herdr.pinned': '1' }, report: { app: 'codex', state: 'blocked', kind: 'question' } })
+  state.records.o1 = { results: [], tab: 'tb', parent: 'gone' }
+  state.records.gone = { results: [], tab: 'tb' }
+  const dialog = manualDialog()
+  assert.match(dialog.accessible, /1 working · 0 waiting/)
+  assert.doesNotMatch(dialog.accessible, /helper|Pinned/)
+})
+
+test('idle Agents close warns about pins and notices a new pin', () => {
+  raw.labels['herdr.pinned'] = '1'
+  assert.match(manualDialog().accessible, /Pinned\. /)
+  delete raw.labels['herdr.pinned']
+  calls.length = 0
+  pane.props = undefined
+  const dialog = manualDialog()
+  assert.doesNotMatch(dialog.accessible, /Pinned/)
+  state.pins.t1 = true
+  pane.shared[MIRROR] = JSON.stringify({ ...state, rev: 6 })
+  click(dialog, 'close')
+  assert.equal(calls.filter(c => c[0] === 'pane.close').length, 0)
 })
 
 test('last hidden idle pane is revalidated after the replacement starts', async () => {

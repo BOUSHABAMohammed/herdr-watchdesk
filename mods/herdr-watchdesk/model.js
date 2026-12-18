@@ -178,8 +178,10 @@ function collect(data, records) {
   return items
 }
 
-function restore(records, items, tabs, ready, moving) {
+function restore(records, items, tabs, ready, moving, live) {
   for (const [id, r] of Object.entries(records)) {
+    // A live terminal without a place in a tab is detached: keep its replies untouched.
+    if (!items.has(id) && live.has(id)) continue
     if (!tabs.has(r.tab)) {
       // A transfer detaches terminals for a moment. Keep their replies.
       if (ready && !moving?.tabs?.has(r.tab)) delete records[id]
@@ -230,7 +232,7 @@ function structure(spaces, panes) {
   const roots = spaces.map((s) => {
     const space = {
       id: s.id, name: s.name, kind: 'space', active: s.active,
-      machine: s.machine, location: location(s), children: [],
+      machine: s.machine, folder: s.folder, location: location(s), children: [],
     }
     for (const t of s.tabs) {
       const native = members.get(t.id) || []
@@ -271,7 +273,8 @@ function reconcile(items, tabs, state, data, now) {
       item.status = 'idle'
     } else delete state.records[id]
   }
-  restore(state.records, items, tabs, data.ready, state.transferring)
+  const live = new Set(data.terminals.filter(t => t.state === 'live').map(t => t.address))
+  restore(state.records, items, tabs, data.ready, state.transferring, live)
 }
 
 function distinguishPeers(items) {

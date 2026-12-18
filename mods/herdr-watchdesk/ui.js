@@ -16,6 +16,7 @@ import {
 } from './actions.js'
 import { projectColor } from './colors.js'
 import { dropPlan, hoverDrop, press, recentlyDragged } from './drag.js'
+import { detachedRow } from './detachedRows.js'
 
 export const line = () => h_flex().flex_none().items_center()
 const label = (s) => div().flex_1().min_w(0).truncate().child(String(s))
@@ -29,13 +30,13 @@ export const color = (t, status, waitKind = undefined) =>
     idle: t.dim,
     unknown: t.muted,
   })[status] || t.muted
-function age(at) {
+export function age(at) {
   if (!at) return ''
   const m = Math.max(0, Math.floor((Date.now() - at) / 60000))
   return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd'
 }
 
-function button(v, id, text, action, tint = v.t.muted, hint = text) {
+export function button(v, id, text, action, tint = v.t.muted, hint = text) {
   return line()
     .id(id)
     .role('button')
@@ -215,17 +216,18 @@ function openRowMenu(v, r, index, cx) {
   cx.notify()
 }
 
-function workingLoader(t) {
+export function workingLoader(t) {
   return svg('mods/workspace-chrome/spinner.svg').size(12).flex_none().text_color(color(t, 'working')).spin(900)
 }
 
-function branchCounts(v, container, { i, counts }, stacked) {
+function branchCounts(v, container, { i, counts, closed }, stacked) {
   const keys = ['blocked', 'failed', 'working'].filter(k => counts[k])
   if (!keys.length) return
   const bar = stacked ? line().w_full().flex_wrap().gap(5) : container
   for (const k of keys) {
     const description = translate(v, statusLabel(k, counts.waitKind)) + ' · ' + counts[k]
-    const showLoader = k === 'working' && (i.kind === 'tab' || i.kind === 'space')
+    // Only the outermost folded row animates; open rows leave it to the rows below.
+    const showLoader = k === 'working' && closed && (i.kind === 'tab' || i.kind === 'space')
     const symbol = { failed: '!', blocked: counts.waitKind === 'question' ? '?' : '◆', working: '●' }[k]
     const counter = showLoader ? line().gap(3).child(workingLoader(v.t)) : div()
     bar.child(counter.flex_none().tooltip(description).accessibility_label(description)
@@ -347,7 +349,7 @@ function replyNotice(v, r) {
   return newReplyCount(n)
 }
 
-function replyPill(v, id, notice) {
+export function replyPill(v, id, notice) {
   return div().id('new-reply-' + id).flex_none().rounded(5).px(6).py(2)
     .bg(v.t.accent).text_color(v.t.accent_foreground).font_semibold().text_size(11)
     .tooltip(notice.hint).accessibility_label(notice.hint).child(notice.text)
@@ -391,7 +393,7 @@ function node(v, b, r, index) {
   if (!i.kind && (!v.narrow || v.state.page === 'Spaces')) b.child(nodeIcon(i, t))
   if (v.state.page === 'Spaces' && !i.kind && !i.active && (!i.tone || i.tone === 'default')) text.text_color(t.muted)
   const space = i.kind === 'space'
-  const close = v.state.page === 'Agents' ? r.idleGuard && 'pane'
+  const close = v.state.page === 'Agents' ? (r.idleGuard || r.closable) && 'pane'
     : v.state.page === 'Spaces' && v.temporaryTab !== (i.tab || i.id) && closeKind(i)
   // Keep the title card out of the hover area of the action buttons.
   if (space || close) rowTip(v, text.id(space ? 'space-title-' + i.id : 'row-title-' + index), menuKey(r), info, i)
@@ -544,6 +546,7 @@ export function row(v, r, index) {
     }
     return b
   }
+  if (r.kind === 'detached') return detachedRow(v, b, r, index)
   if (r.branch && i?.kind) b.child(foldButton(v, r, index))
   else if (!r.branch && !r.group && !v.narrow && !i?.hidden && (!r.depth || i?.kind))
     b.child(div().w(17))

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.0
+
+- Add a **Detached** section to Agents for live agents without a pane. It shows the project, status, inactivity and memory, and recognizes Herdr pins. Peek, reattach, pin or terminate each agent. Termination warns about unreviewed replies, work in progress, pins and sub-agents, and rechecks the agent before ending it.
+- Close any attached agent pane from **Agents** with **×** or X, whatever its program or state. The confirmation warns about working and waiting agents, unreviewed replies and pins. Idle local Claude Code and Codex panes keep their stricter check.
+
 ## v1.1.0
 
 - Use the **New reply** badge and Inbox for unread replies. Remove the separate reply list, review counters, setting and manual acknowledgements. Preserve saved bookmarks and close warnings.

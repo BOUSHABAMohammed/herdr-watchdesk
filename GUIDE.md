@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
 
-[Download the 28-second demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.1.0/Herdr-Watchdesk.mp4) of moving a running tab, replying from Inbox and organizing spaces in Herdr with scripted agents.
+[Download the 28-second demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.2.0/Herdr-Watchdesk.mp4) of moving a running tab, replying from Inbox and organizing spaces in Herdr with scripted agents.
 
 **Why Watchdesk**
 
@@ -32,15 +32,15 @@ Hiding a space leaves its terminals running. To free memory, open **Watchdesk se
 
 After you confirm or cancel, the list refreshes. The dialog closes when no eligible agents remain. Press Esc from the list to leave early.
 
-To close an idle local Claude Code or Codex pane directly, hover over its row in **Agents** and click **×**. You can do this immediately, even for focused or pinned panes. If the agent has unreviewed replies, the confirmation warns you to check Inbox. Cancel is selected by default. Working and waiting agents cannot be closed from this view.
+To close an agent pane directly, hover over its row in **Agents** and click **×**, or select it and press X. This works for any agent, local or remote, in any state, including focused, pinned and hidden-space panes. The confirmation lists working, waiting and failed agents, new and unreviewed replies, and pins, including those of helpers that stop with the pane. Cancel is selected by default. If the agent's activity changes while the confirmation is open, Watchdesk asks you to check again before closing.
 
 The one-hour cutoff uses the last reported state change. Reading a completed reply can leave that timestamp unchanged. Keyboard activity and memory usage are not measured. Watchdesk never closes a terminal automatically.
 
 In **Review idle agents**, focused, pinned, working, waiting and unreviewed sessions stay off the list. So do helpers, parents with live children, archived tabs, remote sessions, detached terminals and sessions whose identity or state cannot be verified. If the target changes, cancel and reopen the list.
 
-## Upgrade from v1.0.1
+## Upgrade Watchdesk
 
-Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.1.0 folder, run these commands for an installer-managed copy.
+Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.2.0 folder, run these commands for an installer-managed copy.
 
 ```sh
 python3 install.py --uninstall
@@ -48,6 +48,17 @@ python3 install.py
 ```
 
 The first command moves the previous files to a dated backup and keeps preferences and history. Use `python3 install.py --keys` for the second command if you want the optional shortcuts again. For a manual installation, move the two old mod folders and both Watchdesk layout files to a backup before copying the new files.
+
+## Detached agents
+
+**Agents** ends with a **Detached** section: live agents with no pane anywhere, such as agents started with `hc run --bg`, parked terminals and helpers whose parent has ended. Helpers of an agent with a pane stay under that agent. Live helpers of a detached agent are listed under it. A detached agent has only one row, in this section. Each row shows the project (the parent's space, else the deepest space folder containing its folder, else the folder name), status, how long it has been inactive and its resident memory. Memory sums the process and its descendants, sampled with `ps` at most every 30 seconds per machine, only for rows on screen. A newly listed agent shows its memory after the next sample. Agents pinned in Herdr show ★ and come first, then waiting and failed agents and agents with unreviewed replies, then the longest inactive. `is:pinned` matches native pins here.
+
+- Click a row or press Enter to peek without changing the layout.
+- Press K, or hover and click **↗**, to reattach it in a new tab.
+- Press P to pin or unpin it in Herdr. Every Herdr client sees the pin.
+- Press X, or hover and click **×**, to terminate it. The confirmation warns about unreviewed replies (Herdr's read receipt or a saved bookmark), working and waiting agents, native pins on the agent or its sub-agents, and the sub-agents that will also stop. Nothing is terminated while Watchdesk is moving one of them. If the sidebar could not share its saved state, the dialog offers only **Review** and **Cancel**. Cancel is selected by default and **Review** peeks instead. If anything changed after the dialog opened, including a replaced process, nothing is terminated. Every action first checks that the agent is still the same process and still runs the same agent program, that it is still detached and not being moved, and that its machine is connected.
+
+Rows appear only once the machine's layout has loaded, and never for a terminal Watchdesk is moving. Watchdesk never terminates an agent automatically.
 
 ## What it accesses
 
@@ -59,13 +70,14 @@ Read this before installing. Herdr mods are trusted code.
 | Programs run | Herdr core commands `hc label`, `hc keep` and `hc get --json` | To place helpers, move local terminals and recover interrupted moves |
 | | `/usr/bin/python3`, then `python3` (Windows: `python3`, `python`, `py -3`) running the bundled `archive.py` | When you open History, to list, read, save or delete your own snapshots in `data/herdr-watchdesk-history/`. With **Local conversations** off it touches nothing else |
 | | The same Python running `transcripts.py` and `codex_answer.py` to read agent histories | Only with **Local conversations** on |
+| | `ps -Ao pid=,ppid=,rss=` on the agent's machine | While Agents lists detached agents, at most every 30 seconds |
 | | `/usr/bin/osascript` with the alert text as an argument | Only with **Desktop notifications** on (macOS) |
 | | Herdr's `knownAgents` check of installed agents, then the agents you start | When you open Start team or New discussion |
 | Files read | `~/.codex/state_5.sqlite` (read-only), `~/.codex/sessions/**`, `~/.claude/sessions/<pid>.json`, `~/.claude/projects/*/<session>.jsonl`, `~/.copilot/session-state/<session>/events.jsonl` | Only with **Local conversations** on, for the agents involved |
 | | Terminal rows from Herdr (up to 3 hashed rows per bookmark; up to 3 shown lines with **Hover previews**) | Bookmarks always; previews only when enabled |
 | Files written | `data/herdr-watchdesk-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
 | | Herdr's localStorage for this mod (bookmarks, roles, pins, filters, templates, folds) | Always |
-| | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions, hidden-space IDs and pins, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
+| | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions, hidden-space IDs, pins and the terminals being moved, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
 
 ## Install
 
@@ -129,6 +141,7 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 | I, PgUp and PgDn | Inspect details and scroll |
 | Shift F10 | Open the selected row menu |
 | P, T, V, X | Pin, new tab on project, split tab, request close |
+| Enter, K, P, X on a detached agent | Peek, reattach in a new tab, toggle the Herdr pin, request termination |
 | H | Conversation history |
 | R | Rename a space, tab or pane in Spaces or rename a hidden space |
 | M | Move a local terminal or terminal-only tab to another space |

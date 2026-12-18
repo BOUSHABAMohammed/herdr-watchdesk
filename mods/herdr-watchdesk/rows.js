@@ -123,6 +123,8 @@ export function rows(model, state, options, query) {
     const inbox = state.page === 'Inbox'
     const source = status === 'ended' ? [...model.items.values()].filter(i => i.agent) : model.agents
     const list = source.filter(i => {
+      // A detached agent has one row, in Detached.
+      if (status !== 'ended' && detachedIds.has(i.id)) return false
       if (status === 'ended') return i.ended && i.status !== 'failed' && match(i)
       if (!visible(i) || !match(i)) return false
       if (!inbox) return i.status === status && (!i.ended || status === 'failed')
@@ -141,10 +143,24 @@ export function rows(model, state, options, query) {
     out.push({ kind: 'head', name, id, status, waitKind, count, newReplies, closed, depth: 0 })
     if (!closed) for (const i of list) out.push({ kind: 'node', i, id: i.id, depth: 0, group: status })
   }
+  const detachedIds = new Set((model.detached || []).map(d => d.id))
+  // Live agents without a pane and without a live parent that owns them.
+  function detached() {
+    const list = (model.detached || []).filter(d => !needle || matchesFilter(d, needle,
+      [d.name, d.title, d.app, d.cwd, d.project.name, d.machine, d.id], state))
+    if (!list.length) return
+    const id = 'group:detached'
+    const closed = folded(id)
+    const newReplies = list.filter(d => d.unread).length
+    out.push({ kind: 'head', name: 'Detached', id, count: list.length, newReplies, closed, depth: 0 })
+    // A filter can match a helper without its parent: show matches flat.
+    if (!closed) for (const d of list) out.push({ kind: 'detached', i: d, id: d.id, depth: needle ? 0 : d.depth || 0, group: 'detached' })
+  }
   if (state.page === 'Inbox') ['blocked', 'failed', 'done'].forEach(group)
   else if (state.page === 'Agents') {
     groups.filter(k => k !== 'done').forEach(group)
     if (options.show_ended) group('ended')
+    detached()
   }
   else
     for (const space of sorted(visibleProjects(model.roots, state, options))) {

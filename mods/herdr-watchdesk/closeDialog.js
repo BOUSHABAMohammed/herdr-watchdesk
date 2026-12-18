@@ -89,7 +89,7 @@ function dispatch(v, props, current, action, cx) {
   else run('tab.close', { id: target.tab })
 }
 
-function keyboard(v, items, act, e, cx) {
+export function keyboard(v, items, act, e, cx) {
   cx.stop_propagation()
   if (e.key === 'escape') return act('cancel', cx)
   if (e.modifiers?.platform || e.modifiers?.alt || e.modifiers?.control) return

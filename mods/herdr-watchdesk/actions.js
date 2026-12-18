@@ -5,6 +5,7 @@ import { run, panes, spaces, terminalRows } from 'herdr'
 import { hideTip, showDetails, tipKey } from './tips.js'
 import { splitFromRow } from './split.js'
 import { closeKind, requestClose } from './closing.js'
+import { reattach, requestTerminate, togglePin } from './detached.js'
 import { scrollLines } from './history.js'
 import { offerEndedReview, offerReview } from './reader.js'
 import { openHistory } from './conversations.js'
@@ -73,9 +74,10 @@ export function newTabFromRow(view, row, index) {
 
 export function closeFromRow(view, row, index) {
   if (view.list[index] !== row || row.kind !== 'node') return
-  if (view.state.page !== 'Spaces' && !(view.state.page === 'Agents' && row.idleGuard)) return
+  const agents = view.state.page === 'Agents'
+  if (view.state.page !== 'Spaces' && !(agents && (row.idleGuard || row.closable))) return
   view.at = index
-  requestClose(view, row.i, row.idleGuard)
+  requestClose(view, row.i, row.idleGuard, agents)
 }
 
 export function closeSpaceFromRow(view, space) {
@@ -308,9 +310,12 @@ export function keydown(view, e, cx) {
   }
   else if (!row) return
   else if (k === 'f10' && e.modifiers.shift && row.kind === 'node') showMenu(view, row, view.at, true)
+  else if (row.kind === 'detached' && ['k', 'x', 'p'].includes(k) && plainKey(e) && !e.modifiers?.shift) {
+    if (!e.is_held) detachedKey(view, row.i, k)
+  }
   else if (k === 'v' && info && !e.modifiers?.shift && view.state.page === 'Spaces' && i.kind === 'tab') {
     if (!e.is_held) splitFromRow(view, row, view.at)
-  } else if (k === 'x' && info && !e.modifiers?.shift && (view.state.page === 'Spaces' || row.idleGuard) && closeKind(i)) {
+  } else if (k === 'x' && info && !e.modifiers?.shift && (view.state.page === 'Spaces' || row.idleGuard || row.closable) && closeKind(i)) {
     if (!e.is_held) closeFromRow(view, row, view.at)
   } else if (k === 't' && info && !e.modifiers?.shift && i.kind === 'space' && !i.hidden) {
     if (!e.is_held) newTabFromRow(view, row, view.at)
@@ -330,6 +335,12 @@ export function keydown(view, e, cx) {
   else return
   cx.stop_propagation()
   cx.notify()
+}
+
+function detachedKey(view, d, k) {
+  if (k === 'k') reattach(d, view.state)
+  else if (k === 'x') requestTerminate(view, d)
+  else togglePin(d, view.state)
 }
 
 function branchKey(view, row, k) {

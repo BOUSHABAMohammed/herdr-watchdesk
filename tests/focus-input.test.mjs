@@ -233,6 +233,22 @@ test('working animation stays with the tab counter when narrow and the agent whe
   checkWorking(0, 'row0')
 })
 
+test('open spaces and tabs keep their working counts but only the outermost folded row spins', () => {
+  pane.options.density = 'watchdesk'
+  const [agentLoader] = spinners(report('working'))
+  assert.equal(agentLoader.spinMs, 900)
+  for (const id of ['row0', 'row1']) {
+    assert.equal(spinners(rendered(id)).length, 0)
+    assert.ok(elements(rendered(id)).some(e => e.hint === 'Working · 1'))
+  }
+  view.state.folds.t = true
+  checkWorking(1)
+  assert.equal(spinners(rendered('row0')).length, 0)
+  view.state.folds.s = true
+  checkWorking(1, 'row0')
+  assert.equal(rendered('row1'), undefined)
+})
+
 test('separate panes share one animation per folded tab, independent of other tabs', () => {
   pane.spaces[0].tabs.push({ id: 'second', name: '2' })
   pane.panes.push({ tab: 't', pane: 'p2', terminal: 'b' }, { tab: 'second', pane: 'p3', terminal: 'c' })

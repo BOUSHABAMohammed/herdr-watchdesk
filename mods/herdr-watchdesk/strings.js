@@ -39,6 +39,8 @@ const french = {
   'Filter names, titles, paths': 'Filtrer les noms, titres et chemins', 'Role or alias': 'Rôle ou alias',
   Save: 'Enregistrer', Clear: 'Effacer', Cancel: 'Annuler', working: 'actifs', waiting: 'en attente',
   quiet: 'sans changement', pinned: 'épinglés', '+ Space': '+ Projet', '+ Tab': '+ Onglet',
+  Detached: 'Détachés', inactive: 'inactif depuis', 'Reattach in a new tab': 'Rattacher dans un nouvel onglet',
+  'Terminate…': 'Arrêter…', 'Unreviewed replies': 'Réponses non lues',
 }
 export const language = v => v.options?.language === 'fr' ? french : {}
 export const translate = (v, key) => Object.hasOwn(language(v), key) ? language(v)[key] : key

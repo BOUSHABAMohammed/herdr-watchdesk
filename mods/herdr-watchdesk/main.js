@@ -23,10 +23,12 @@ import {
   window,
 } from 'herdr'
 import { tabLinks } from './archivedTabs.js'
-import { closeCommand } from './closing.js'
+import { closeCommand, closeKind } from './closing.js'
 import { idleGuard } from './idleGuard.js'
 import { idleReview, openIdleReview } from './idleReview.js'
 import { closeDialog, initClose } from './closeDialog.js'
+import { detachedAgents, peek, reconcileDetachedReceipts, sampleMemory } from './detached.js'
+import { detachedDialog } from './detachedDialog.js'
 import { loadHistory } from './conversations.js'
 import { historyDialog } from './library.js'
 import { loadReview, reviewDialog } from './reader.js'
@@ -62,7 +64,7 @@ function replySignature(records) {
 function readData() {
   const connections = machines()
   const ready = connections.length > 0 && connections.every((m) => m.layout === 'ready')
-  return { spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals(), terminalRows, ready,
+  return { spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals(), terminalRows, ready, machines: connections,
     localReady: connections.some(m => !m.name && m.layout === 'ready') }
 }
 
@@ -88,7 +90,7 @@ export default class Focus extends View {
       }
     })
     if (props()?.idleReview) this.scroll = ScrollHandle.new()
-    if (props()?.closeTarget || props()?.idleReview) return initClose(this, cx, dialogLoad)
+    if (props()?.closeTarget || props()?.idleReview || props()?.detachedTarget) return initClose(this, cx, dialogLoad)
     if (props()?.history) return loadHistory(this, props().history, cx, dialogLoad)
     if (props()?.review) return loadReview(this, props().review, cx)
     if (props()?.discussionSpace) return loadAgents(this, props().discussionSpace, cx)
@@ -247,6 +249,7 @@ export default class Focus extends View {
     this.menu = null
     if (r.i?.hidden) return showMenu(this, r, this.at, true)
     if (r.kind === 'head') return this.toggle(r)
+    if (r.kind === 'detached') return peek(r.i, this.state)
     if (r.i?.kind === 'tab' && this.options.reveal) {
       this.requestedAt = Date.now()
       this.requestedTab = r.id
@@ -287,6 +290,8 @@ export default class Focus extends View {
   update(cx) {
     const data = readData()
     reconcileUnresolved(this, cx)
+    // Before the model and its reply signature, so a new receipt is saved at once.
+    reconcileDetachedReceipts(data, this.state.records)
     const model = this.modelFor(data)
     this.model = model
     this.alert(supervise(this))
@@ -296,8 +301,10 @@ export default class Focus extends View {
     if (this.state.concentrate && !selectedProject(this)) this.state.concentrate = null
     if (this.options.reveal || this.explicitReveal) followTab(this)
     this.explicitReveal = false
+    this.model.detached = this.state.page === 'Agents' ? detachedAgents(data, this.model, this.state) : []
     this.refreshRows()
-    if (this.state.page === 'Agents' && data.localReady) this.markIdleRows(data)
+    sampleMemory(this, this.list.filter(r => r.kind === 'detached').map(r => r.i), cx)
+    if (this.state.page === 'Agents') this.markCloseRows(data)
     // An open close dialog must see a new reply at once: its agent can exit before a queued save.
     // Compare with the last save, so a render cut short before saving is caught up by the next one.
     if (this.modelCache.replies !== this.savedReplies && !checking()) this.flush()
@@ -317,13 +324,19 @@ export default class Focus extends View {
     return model
   }
 
+  // Every attached agent pane can be closed after confirmation. Idle local Claude and Codex
+  // panes keep their stricter guard.
   /** @param {ReturnType<typeof readData>} data */
-  markIdleRows(data) {
+  markCloseRows(data) {
     for (const row of this.list) {
-      if (row.kind !== 'node' || row.group !== 'idle') continue
+      if (row.kind !== 'node') continue
+      row.closable = false
+      row.idleGuard = undefined
       const tab = this.model.tabs.get(row.i.tab)
-      if (!tab || this.model.archived?.has(tab.id) || this.temporaryTab === tab.id) continue
-      row.idleGuard = idleGuard(data, this.state, tab, row.i, true)
+      if (closeKind(row.i) !== 'pane' || !tab || tab.incomplete || this.model.archived?.has(tab.id) ||
+          this.temporaryTab === tab.id) continue
+      row.closable = true
+      if (row.group === 'idle' && data.localReady) row.idleGuard = idleGuard(data, this.state, tab, row.i, true)
     }
   }
 
@@ -361,6 +374,7 @@ export default class Focus extends View {
     if (props()?.closeKeys) return div()
     if (props()?.idleReview) return idleReview(this, props(), cx)
     if (props()?.closeTarget) return closeDialog(this, props())
+    if (props()?.detachedTarget) return detachedDialog(this, props())
     if (props()?.history) return historyDialog(this, props().overlay)
     if (props()?.review) return reviewDialog(this, props())
     if (props()?.discussionSpace) return agentPicker(this, props())

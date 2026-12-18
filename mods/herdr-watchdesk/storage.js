@@ -58,7 +58,10 @@ const UNAVAILABLE = JSON.stringify({ unavailable: true })
 // or the state is too large. The sidebar passes it to dialogs in their props, so a dialog
 // never trusts an older mirror even when no marker could be written.
 function publish(view, data) {
-  const body = JSON.stringify({ records: data.records, hiddenSpaces: data.hiddenSpaces, pins: data.pins })
+  // Terminals in a Watchdesk move are never offered for termination.
+  const moving = Object.keys(data.pendingMoves || {})
+  const body = JSON.stringify({ records: data.records, hiddenSpaces: data.hiddenSpaces, pins: data.pins,
+    ...(moving.length ? { moving } : {}) })
   const content = fits(body) ? body : UNAVAILABLE
   if (view.mirrored === content) return
   const rev = Math.max((view.lastRev || 0) + 1, Date.now())

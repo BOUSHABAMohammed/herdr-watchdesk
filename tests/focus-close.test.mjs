@@ -147,7 +147,7 @@ test('review routes to the affected agent in Focus without selecting or closing 
   assert.equal(sidebar.state.page, 'Agents')
   assert.equal(sidebar.list[sidebar.at].id, 'helper')
   assert.equal(focused, sidebar.handle)
-  assert.ok(!find(draw(), 'close-pane-p1'))
+  assert.ok(find(draw(), 'close-pane-p1'))
   assert.equal(sidebar.state.records.z.results.length, 1)
 })
 
