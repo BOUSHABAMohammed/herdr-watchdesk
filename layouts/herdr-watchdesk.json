@@ -137,7 +137,7 @@
     "language": {
       "kind": "choice",
       "label": "Sidebar language",
-      "description": "Translate sidebar navigation, status labels and common actions. Dialogs remain in English.",
+      "description": "Translate sidebar navigation, status labels and common actions. Some dialogs remain in English.",
       "default": "en",
       "choices": [
         {
@@ -177,7 +177,7 @@
     "warn": {
       "kind": "switch",
       "label": "Warn before closing tabs from Watchdesk",
-      "description": "Offer to archive before closing a tab with agents or unreviewed replies.",
+      "description": "With Local conversations on, offer to archive before closing a tab with agents or unreviewed replies.",
       "default": true
     },
     "quiet_minutes": {

@@ -60,10 +60,12 @@ function badge(id, expected) {
   const badges = elements(row).filter(el => el.elementId === 'new-reply-' + id)
   assert.equal(badges.length, expected ? 1 : 0, id)
   if (!expected) return
-  const label = expected === true ? 'New reply' : expected === 1 ? '1 agent with a new reply' : expected + ' agents with new replies'
-  assert.equal(text(badges[0]), expected === true ? 'New reply' : expected + ' new')
+  const label = expected === true ? 'Finished · Not read yet' : expected === 1 ? '1 agent finished · Not read yet' : expected + ' agents finished · Not read yet'
+  assert.equal(text(badges[0]), expected === true ? 'Done' : expected + ' done')
   assert.equal(badges[0].accessible, label)
-  assert.equal(badges[0].hint, label)
+  assert.equal(badges[0].hint, label + ' · Click to open')
+  // Nothing may follow the badge, or hover buttons would push it.
+  assert.equal(row.childNodes.at(-1).elementId, 'new-reply-' + id)
   assert.ok(row.accessible.includes(label))
 }
 
@@ -214,7 +216,6 @@ test('212 px preserves working, waiting, controls and review preferences indepen
   assert.ok(space.some(el => el.hint === 'Needs approval · 1'))
   assert.ok(space.some(el => el.spinMs === 900))
   assert.ok(space.some(el => el.elementId === 'new-tab-s'))
-  assert.ok(space.some(el => el.elementId === 'hide-space-s'))
   view.state.folds = { s: false, t: false }
   pane.options.counts = false
   badge('s', 0)
@@ -227,7 +228,7 @@ test('212 px preserves working, waiting, controls and review preferences indepen
   assert.doesNotMatch(text(line('a')), /to review/)
   view.state.page = 'Inbox'
   pane.options.counts = true
-  badge('group:done', 1)
+  assert.match(text(line('group:done')), /Completed.*1/)
   view.toggle(view.list.find(r => r.id === 'group:done'))
   render()
   assert.ok(!view.list.some(r => r.id === 'a'))

@@ -2,7 +2,8 @@ import { hc, machines, notify, panes, run, spaces, terminals } from 'herdr'
 import { ensureTerminal, keepSpaces } from './keepSpace.js'
 import { roleKey } from './supervision.js'
 import { memberIds } from './colors.js'
-import { isPinned, visibleProjects } from './projects.js'
+import { isPinned, shownFolder, visibleProjects } from './projects.js'
+import { spaceLabels } from './presentation.js'
 
 const WAIT = 5000
 const STEP = 80
@@ -515,13 +516,10 @@ export function destinations(v, sourceSpaceId) {
       const space = v.model.roots.find((s) => s.id === id)
       if (!space || space.machine || id === sourceSpaceId) return
       const suffix = ids.length > 1 ? ' · Space ' + (n + 1) : ''
-      out.push({ space, label: space.name + suffix })
+      out.push({ space, name: space.name + suffix })
     })
   }
-  const counts = new Map()
-  for (const d of out) counts.set(d.label, (counts.get(d.label) || 0) + 1)
-  for (const d of out) {
-    if (counts.get(d.label) > 1) d.label += ' · ' + (d.space.location?.path?.split('/').pop() || d.space.id.slice(-4))
-  }
-  return out
+  const folder = shownFolder(spaces(), panes())
+  const labels = spaceLabels(out.map(d => ({ id: d.space.id, name: d.name, path: folder(d.space.id) })))
+  return out.map((d, n) => ({ space: d.space, label: labels[n] }))
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
-import { calls, pane, reset, settle, timer } from './focus-host.mjs'
+import { calls, mountDialog, pane, reset, settle, timer } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
 const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
@@ -46,11 +46,20 @@ const render = () => view.render(cx)
 const text = (el) => typeof el === 'string' ? el : el.childNodes.map(text).join(' ')
 const get = (id) => find(render(), id)
 const key = (key, modifiers = {}) => render().keydown({ key, modifiers }, cx)
+function setting(name) {
+  const before = calls.length
+  click('settings')
+  mountDialog(Focus, view, cx).click('pick-' + name)
+  calls.length = before
+  render()
+}
+function hide(id) {
+  const at = view.list.findIndex(r => r.id === id)
+  get('row' + at).rightDown({}, cx)
+  click('action-Hide from Spaces')
+}
 function click(id) {
-  if (id === hidden && !get(id)) {
-    click('settings')
-    return click('action-Hidden Spaces')
-  }
+  if (id === hidden && !get(id)) return setting(hidden)
   const target = get(id)
   assert.ok(target, id)
   let stopped = false
@@ -67,7 +76,7 @@ test('menu and eye actions share state, restoration only changes the targeted ID
   const before = structuredClone(pane)
   get('row0').rightDown({}, cx)
   click('action-Hide from Spaces')
-  click('hide-space-b')
+  hide('b')
   assert.deepEqual(ids(), ['remote/c'])
   click(hidden)
   assert.deepEqual(ids(), ['a', 'b'])
@@ -90,8 +99,7 @@ test('menu and eye actions share state, restoration only changes the targeted ID
 test('a grouped project hides together and each original space can be restored separately', () => {
   pane.options.group_spaces = true
   pane.panes[1].cwd = '/work/design'
-  assert.equal(get('hide-space-a').hint, 'Hide 2 spaces in this project')
-  click('hide-space-a')
+  hide('a')
   click(hidden)
   assert.deepEqual(ids(), ['a', 'b'])
   click('restore-space-a')
@@ -112,7 +120,7 @@ test('empty lists, empty hidden spaces and filters distinguish absence from no m
   click(hidden)
   assert.match(text(get('focus-list')), /No hidden spaces/)
   click('Spaces')
-  for (const id of ['a', 'b', 'remote/c']) click('hide-space-' + id)
+  for (const id of ['a', 'b', 'remote/c']) hide(id)
   assert.match(text(get('focus-list')), /No visible spaces/)
   pane.options.empty = false
   click('view-hidden')
@@ -129,8 +137,7 @@ test('empty lists, empty hidden spaces and filters distinguish absence from no m
   assert.deepEqual(view.state.hiddenSpaces, ['a', 'b'])
   click('Agents')
   assert.ok(view.list.some((r) => r.id === 'two'))
-  click('settings')
-  click('action-Show all hidden spaces')
+  setting('Show all hidden spaces')
   assert.equal(view.state.page, 'Spaces')
   assert.deepEqual(view.state.hiddenSpaces, [])
   assert.deepEqual(calls, [])
@@ -142,10 +149,6 @@ test('narrow tab strip and visibility buttons have explicit labels, selected sta
   const tabs = get('top').childNodes.find((el) => el.semanticRole === 'tab_list')
   assert.deepEqual(tabs.childNodes.map((el) => el.elementId), ['Spaces', 'Agents', 'Inbox', 'Teams'])
   assert.equal(get('Spaces').isSelected, true)
-  const hide = get('hide-space-a')
-  assert.equal(hide.semanticRole, 'button')
-  assert.match(hide.accessible, /Hide from Spaces.*Design.*work/)
-  assert.equal(hide.childNodes[0].asset, 'mods/herdr-watchdesk/eye-off.svg')
   key('f10', { shift: true })
   key('up')
   key('up')
@@ -181,8 +184,8 @@ test('per-space restoration survives reload and offline IDs are retained without
     else delete globalThis.localStorage
   })
   pane.checking = false
-  click('hide-space-b')
-  click('hide-space-remote/c')
+  hide('b')
+  hide('remote/c')
   click(hidden)
   settle(cx)
   const remote = pane.spaces.pop()
@@ -204,10 +207,8 @@ test('per-space restoration survives reload and offline IDs are retained without
 })
 
 test('the second click of a double click never moves the next space or selects its session', () => {
-  click('hide-space-a')
-  get('hide-space-b').click({ click_count: 2 }, cx)
-  assert.deepEqual(view.state.hiddenSpaces, ['a'])
-  click('hide-space-b')
+  hide('a')
+  hide('b')
   click(hidden)
   click('restore-space-a')
   get('restore-space-b').click({ click_count: 2 }, cx)
@@ -220,7 +221,7 @@ test('row plus uses the exact space, isolates the press and leaves the footer on
   const plus = get('new-tab-b')
   assert.equal(plus.semanticRole, 'button')
   assert.equal(text(plus), '+')
-  assert.match(plus.hint, /New tab in Design.*other.*T/)
+  assert.match(plus.hint, /New tab in Design.*other/)
   assert.notEqual(plus.hint, get('new-tab-a').hint)
   assert.match(plus.accessible, /New tab in Design.*\/other\/design/)
   assert.match(get('new-tab-a').accessible, /\/work\/design/)
@@ -235,7 +236,7 @@ test('row plus uses the exact space, isolates the press and leaves the footer on
   assert.deepEqual(calls, ['b', 'a', 'remote/c', 'a'].map(space => ['tab.new', { space }]))
   assert.deepEqual(view.state.hiddenSpaces, before)
   assert.equal(view.menu, null)
-  click('hide-space-b')
+  hide('b')
   click(hidden)
   assert.equal(get('new-tab-b'), undefined)
   assert.ok(get('restore-space-b'))
@@ -280,15 +281,16 @@ test('T is scoped to the highlighted visible space and does not repeat or interc
   view.searching = true
   key('t')
   view.searching = false
+  // The open menu prints T, so T runs it there too.
   key('f10', { shift: true })
   key('t')
-  key('escape')
+  assert.equal(view.menu, null)
   view.at = view.list.findIndex(r => r.id === 'ta')
   key('t')
-  click('hide-space-b')
+  hide('b')
   click(hidden)
   key('t')
-  assert.deepEqual(calls, [['tab.new', { space: 'b' }]])
+  assert.deepEqual(calls, [['tab.new', { space: 'b' }], ['tab.new', { space: 'b' }]])
 })
 
 test('at 212 px the two controls remain separate from the wrapped counters and loader', () => {
@@ -301,7 +303,7 @@ test('at 212 px the two controls remain separate from the wrapped counters and l
     { address: 'wait', parent: 'two', status: 'blocked' }, { address: 'fail', parent: 'two', status: 'failed' }]
   view.state.folds.a = true
   const row = get('row0')
-  assert.deepEqual(row.childNodes.slice(-2).map(c => c.elementId), ['new-tab-a', 'hide-space-a'])
+  assert.deepEqual(row.childNodes.slice(-2).map(c => c.elementId), ['new-tab-a', 'new-reply-a'])
   const title = find(row, 'space-title-a')
   const bar = title.childNodes.find(c => c.wraps === true)
   assert.ok(bar)
@@ -340,7 +342,7 @@ test('folder grouping is optional and a combined row has no one-click space clos
   assert.deepEqual(ids(), ['a', 'remote/c'])
   pane.options.group_spaces = false
   assert.ok(get('close-space-a'))
-  click('hide-space-b')
+  hide('b')
   assert.deepEqual(ids(), ['a', 'remote/c'])
   assert.deepEqual(calls, [])
 })

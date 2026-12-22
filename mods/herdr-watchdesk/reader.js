@@ -67,6 +67,7 @@ function content(answer, ended) {
 export function reviewDialog(view, { review, overlay }) {
   const t = /** @type {Record<string, `#${string}`>} */ (theme())
   const close = () => closeOverlay(overlay)
+  const exit = view.handle.is_focused() ? 'Close · Esc' : 'Close'
   return v_flex().id('read-review').role('dialog').accessibility_label('Read-only reply · ' + review.title)
     .track_focus(view.handle).size_full().p(18).gap(12)
     .bg(t.popover).text_color(t.foreground).text_size(14)
@@ -77,7 +78,7 @@ export function reviewDialog(view, { review, overlay }) {
     })
     .child(h_flex().items_center().gap(10)
       .child(div().flex_1().min_w(0).truncate().font_semibold().child(review.title))
-      .child(div().id('close').role('button').accessibility_label('Close · Esc').cursor_pointer().on_click(close).child('Close · Esc')))
+      .child(div().id('close').role('button').accessibility_label(exit).cursor_pointer().on_click(close).child(exit)))
     .child(div().text_size(12).text_color(t.muted).child(review.ended ? 'Ended session · Codex reply · Read-only' : 'Codex history · Read-only'))
     .child(div().id('review-text').flex_1().min_h(0).overflow_y_scrollbar().child(content(view.answer, review.ended)))
 }

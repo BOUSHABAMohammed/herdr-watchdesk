@@ -1,5 +1,5 @@
 import { summary } from './missions.js'
-import { translate } from './strings.js'
+import { counted, translate } from './strings.js'
 import { div, svg, image } from 'gpui-kit'
 import { h_flex, v_flex, Input, Popup } from 'gpui-base'
 import { selectedProject } from './supervision.js'
@@ -9,14 +9,15 @@ import { closeKind } from './closing.js'
 import { statusLabel, tabLabel } from './model.js'
 import { isPinned } from './projects.js'
 import { describe, rowText, short } from './presentation.js'
-import { rowTip } from './tips.js'
+import { hideTip, rowTip } from './tips.js'
 import {
-  pages, visibilityAction, menuKey, menuActions, settingsActions, showMenu, selectAction,
-  newTab, newTabFromRow, closeFromRow, closeSpaceFromRow, actionKey, foldLabel, spaceExpanded, toggleTabFolds,
+  pages, visibilityAction, menuKey, menuActions, showMenu, selectAction, openItem, openSettings,
+  newTab, newTabFromRow, closeFromRow, closeSpaceFromRow, actionKey, occupies,
 } from './actions.js'
 import { projectColor } from './colors.js'
 import { dropPlan, hoverDrop, press, recentlyDragged } from './drag.js'
 import { detachedRow } from './detachedRows.js'
+import { peek } from './detached.js'
 
 export const line = () => h_flex().flex_none().items_center()
 const label = (s) => div().flex_1().min_w(0).truncate().child(String(s))
@@ -66,7 +67,7 @@ function pageTabs(v) {
     const current = v.state.page === page
     const title = translate(v, page) + (page === 'Inbox' && n ? '  ' + n : '')
     const tint = current ? v.t.foreground : v.t.muted
-    tabs.child(button(v, page, title, () => v.change(page), tint, page + ' · [ / ] to switch tabs')
+    tabs.child(button(v, page, title, () => v.change(page), tint, page + (lettersWork(v) ? ' · [ / ] to switch tabs' : ''))
       .role('tab').aria_selected(current).accessibility_label(title)
       .px(v.narrow ? 3 : 4).font_medium().when(current, (b) => b.bg(v.t.selected)))
   }
@@ -75,12 +76,7 @@ function pageTabs(v) {
 
 function headerTools(v) {
   const title = v.stackHeader ? '⚙ Herdr Watchdesk' : '⚙'
-  const settings = button(v, 'settings', title, () => {
-    v.handle.focus()
-    v.picker = null
-    v.choice = null
-    v.menu = v.menu === 'settings' ? null : 'settings'
-  }, v.t.foreground, 'Watchdesk settings, Look options and layouts')
+  const settings = button(v, 'settings', title, () => openSettings(v), v.t.foreground, 'Watchdesk settings, Look options and layouts')
   const hide = button(v, 'hide', '‹', () => run('layout.hide', { id: 'sidebar' }), v.t.dim, 'Hide sidebar · ⌘B')
   return line().when(v.narrow, (b) => b.w_full().justify_between()).child(settings).child(hide)
 }
@@ -99,7 +95,7 @@ export function emptyList(v) {
   if (v.query) return box.child(translate(v, 'No matches'))
   if (v.state.page === 'Hidden Spaces')
     return box.child(translate(v, 'No hidden spaces')).child(div().text_size(12).whitespace_normal()
-      .child('Use the crossed-out eye in Spaces to hide a space here.'))
+      .child('Right-click a space and choose Hide from Spaces.'))
   if (v.state.page === 'Spaces' && v.model.roots.some((s) => v.state.hiddenSpaces.includes(s.id)))
     return box.child(translate(v, 'No visible spaces')).child(button(v, 'view-hidden', 'View hidden spaces',
       () => v.change('Hidden Spaces'), v.t.accent))
@@ -150,8 +146,8 @@ export function search(v) {
     .tooltip(hint).accessibility_label(hint)
     .child(svg('mods/workspace-chrome/search.svg').size(14).flex_none().text_color(v.t.muted))
     .child(Input.new(v.input).min_w(0).flex_1().h_full().text_size(12).text_color(v.t.foreground))
-  if (v.query) field.child(button(v, 'clear', '×', () => v.clear(), v.t.foreground, 'Clear filter · Esc'))
-  field.child(button(v, 'filters', '≡', () => { v.tools = !v.tools }, v.t.muted, 'Agent filters and saved searches'))
+  if (v.query) field.child(button(v, 'clear', '×', () => v.clear(), v.t.foreground, 'Clear filter' + (v.menu ? '' : escTag(v))))
+  field.child(button(v, 'filters', '≡', () => { v.tools = !v.tools }, v.t.muted, 'Agent filters'))
   const box = v_flex().flex_none().mb(6).child(field)
   const focused = selectedProject(v)
   if (focused && v.state.page === 'Spaces')
@@ -161,36 +157,29 @@ export function search(v) {
   return box
 }
 
-export function panel(v) {
-  return actionPanel(v, null).mx(6).mb(5)
-}
-
 function menuHeading(v, i) {
-  const target = i && describe(i, v.model)
+  const target = describe(i, v.model, v)
   const box = v_flex().px(5).pb(4).border_b(1).border_color(v.t.border)
   box.child(line().font_medium()
-    .child(label(target?.title || translate(v, 'Watchdesk settings')))
-    .child(button(v, 'dismiss', '×', () => { v.menu = null }, v.t.muted, 'Close menu · Esc')))
-  if (target) {
-    box.accessibility_label(target.hint)
-    const preview = target.preview === target.path ? null : target.preview
-    for (const text of [target.type, preview, target.project]) {
-      if (text && text !== target.title)
-        box.child(div().truncate().text_color(v.t.muted).child(text))
-    }
+    .child(label(target.title))
+    .child(button(v, 'dismiss', '×', () => { v.menu = null }, v.t.muted, 'Close menu' + escTag(v))))
+  box.accessibility_label(target.hint)
+  const preview = target.preview === target.path ? null : target.preview
+  for (const text of [target.type, preview, target.project]) {
+    if (text && text !== target.title)
+      box.child(div().truncate().text_color(v.t.muted).child(text))
   }
   return box
 }
 
 function actionPanel(v, i) {
-  const actions = i ? menuActions(v, i) : settingsActions(v)
+  const actions = menuActions(v, i)
   const box = v_flex().flex_none().p(6).rounded(8).bg(v.t.surface).text_size(12)
     .id('actions-list').max_h(360).overflow_y_scrollbar().border_1().border_color(v.t.border).child(menuHeading(v, i))
   for (const [title, fn] of actions) {
     const action = button(v, 'action-' + title, translate(v, title), () => selectAction(v, fn), v.t.foreground)
-    const key = i && actionKey(v, title)
+    const key = v.handle.is_focused() && actionKey(v, title)
     if (key) action.child(div().flex_1()).child(div().text_color(v.t.muted).child(key))
-    if (!i && v.narrow) action.text_size(11)
     if (title === v.choice) action.bg(v.t.selected).text_color(v.t.accent)
     box.child(action)
   }
@@ -248,12 +237,25 @@ function nodeIcon(i, t) {
   return div().text_color(color(t, i.status, i.waitKind)).child(i.status === 'unknown' ? '◌' : '●')
 }
 
+// Bare letters reach Watchdesk only while the sidebar has the keyboard. Otherwise they are
+// typed into the terminal, so only the keyboard-selected row advertises them.
+export const ownsKeys = (v, index) => v.handle.is_focused() && v.at === index
+// An open row menu or the search field takes the letters for itself.
+// Escape reaches the sidebar from itself or its search field, never from a terminal.
+const escTag = v => v.handle.is_focused() || v.searching ? ' · Esc' : ''
+export const lettersWork = v => v.handle.is_focused() && !v.menu && !v.searching
+export const keysWork = (v, index) => v.at === index && lettersWork(v)
+export const keyTag = (v, index, key) => keysWork(v, index) ? ' · ' + key : ''
+
+// Row buttons fit inside the shortest row, so showing them never changes its height.
+const rowButton = (b, width = 26) => b.w(width).h(23).flex_none().justify_center()
+
 function addButton(v, id, hint, label, action, enabled = true) {
-  return button(v, id, '+', e => {
+  return rowButton(button(v, id, '+', e => {
     if (e.click_count > 1) return
     action()
-  }, enabled ? v.t.foreground : v.t.dim, hint)
-    .w(26).justify_center().text_size(16)
+  }, enabled ? v.t.foreground : v.t.dim, hint))
+    .text_size(16)
     .accessibility_label(label)
     .on_mouse_down('left', (_, cx) => cx.stop_propagation())
 }
@@ -263,51 +265,33 @@ function spaceTabButton(v, r, index, info) {
   const member = i.spaceIds ? ' · Space ' + (i.spaceIds.indexOf(i.targetId) + 1) + ' of ' + i.spaceIds.length : ''
   const destination = i.machine || info.path
   const context = member || (destination ? ' · ' + short(destination, 22) : '')
-  const tip = 'New tab in ' + short(i.name, 20) + context + ' · T'
-  return addButton(v, 'new-tab-' + i.id, tip, 'New tab in ' + info.project + member + ' · T',
+  const tip = 'New tab in ' + short(i.name, 20) + context + keyTag(v, index, 'T')
+  return addButton(v, 'new-tab-' + i.id, tip, 'New tab in ' + info.project + member + keyTag(v, index, 'T'),
     () => newTabFromRow(v, r, index))
-}
-
-// Folds the whole space when it is fully open, else opens it and every tab.
-function foldAllButton(v, i, index) {
-  const open = spaceExpanded(v, i)
-  const hint = foldLabel(v, i) + ' · Z'
-  const icon = svg('mods/herdr-watchdesk/' + (open ? 'fold-all' : 'unfold-all') + '.svg')
-    .size(15).flex_none().text_color(v.t.muted)
-  return button(v, 'fold-all-' + i.id, icon, (e) => {
-    if (e.click_count > 1) return
-    v.handle.focus()
-    v.at = index
-    toggleTabFolds(v, [i])
-  }, v.t.muted, hint)
-    .w(26).justify_center()
-    .accessibility_label(hint + ' · ' + i.name)
-    .on_mouse_down('left', (_, cx) => cx.stop_propagation())
 }
 
 function closeSpaceButton(v, r, index, info) {
   const hint = translate(v, 'Close space…') + ' · ' + info.title
-  return button(v, 'close-space-' + r.i.id, '×', e => {
+  return rowButton(button(v, 'close-space-' + r.i.id, '×', e => {
     if (e.click_count > 1 || v.list[index] !== r) return
     closeSpaceFromRow(v, r.i)
-  }, v.t.muted, hint).w(24).justify_center().text_size(16)
+  }, v.t.muted, hint)).text_size(16)
     .on_mouse_down('left', (_, cx) => cx.stop_propagation())
 }
 
-function visibilityButton(v, i, index, info) {
+// Hidden Spaces only. Hiding a space is in its right-click menu.
+function restoreButton(v, i, index, info) {
   const project = [info.title, i.machine, info.path].filter(Boolean).join(' · ')
-  const [label, act] = visibilityAction(v, i)
-  const hint = i.spaceIds ? 'Hide ' + i.spaceIds.length + ' spaces in this project' : label
-  const icon = svg('mods/herdr-watchdesk/' + (i.hidden ? 'eye' : 'eye-off') + '.svg')
+  const [hint, act] = visibilityAction(v, i)
+  const icon = svg('mods/herdr-watchdesk/eye.svg')
     .size(16).flex_none().text_color(v.t.muted)
-  const id = (i.hidden ? 'restore-space-' : 'hide-space-') + i.id
-  return button(v, id, icon, (e) => {
+  return rowButton(button(v, 'restore-space-' + i.id, icon, (e) => {
     // The next space may have just moved under the pointer.
     if (e.click_count > 1) return
     v.handle.focus()
     v.at = index
     selectAction(v, act)
-  }, v.t.muted, hint)
+  }, v.t.muted, hint))
     .accessibility_label(hint + ' · ' + project)
     .on_mouse_down('left', (_, cx) => cx.stop_propagation())
 }
@@ -317,51 +301,81 @@ function splitButton(v, r, index, info) {
   const target = r.i.preview
   const name = target?.name || target?.title || target?.mod || target?.pane
   const ready = !!r.source?.pane && !r.i.incomplete
-  const summary = [action, short(info.title, 20), name && short(name, 18), 'V'].filter(Boolean)
+  const summary = [action, short(info.title, 20), name && short(name, 18), keysWork(v, index) && 'V'].filter(Boolean)
   const hint = ready ? summary.join(' · ') : 'New pane unavailable · Check the tab'
-  const context = [ready ? action : hint, info.title, info.project, name, 'V'].filter(Boolean).join(' · ')
+  const context = [ready ? action : hint, info.title, info.project, name, keysWork(v, index) && 'V'].filter(Boolean).join(' · ')
   return addButton(v, 'new-pane-' + r.id, hint, context, () => splitFromRow(v, r, index), ready)
 }
 
 function closeButton(v, r, index, kind, info) {
   const action = 'Close ' + kind
   const tab = kind === 'pane' && v.model.tabs.get(r.i.tab)
-  const context = [info.title, tab && tabLabel(tab), info.project, r.i.pane, 'X'].filter(Boolean).join(' · ')
+  const context = [info.title, tab && tabLabel(tab), info.project, r.i.pane, keysWork(v, index) && 'X'].filter(Boolean).join(' · ')
   const id = 'close-' + kind + '-' + (r.i.pane || r.id) + (r.alias ? '-alias' : '')
-  return button(v, id, '×', e => {
+  return rowButton(button(v, id, '×', e => {
     if (!(e.click_count > 1)) closeFromRow(v, r, index)
-  }, v.t.muted, action + ' · ' + short(info.title, 30) + ' · X')
-    .w(26).justify_center().text_size(16)
+  }, v.t.muted, action + ' · ' + short(info.title, 30) + keyTag(v, index, 'X')))
+    .text_size(16)
     .accessibility_label(action + ' · ' + context)
     .on_mouse_down('left', (_, cx) => cx.stop_propagation())
 }
 
-function newReplyCount(n) {
-  if (n) return { text: n + ' new', hint: n === 1 ? '1 agent with a new reply' : n + ' agents with new replies' }
+function newReplyCount(v, n) {
+  if (n) return { text: counted(v, n, 'done', 'done'),
+    hint: counted(v, n, 'agent finished · Not read yet', 'agents finished · Not read yet') }
+}
+
+// A detached agent with an unread reply may still be working: never call it done.
+function unreadCount(v, n) {
+  return { text: counted(v, n, 'unread', 'unread'),
+    hint: counted(v, n, 'agent with unreviewed replies', 'agents with unreviewed replies') }
 }
 
 function replyNotice(v, r) {
   const i = r.i
-  if (i.newReply && !r.alias) return { text: translate(v, 'New reply'), hint: translate(v, 'New reply') }
+  if (i.newReply && !r.alias) return { text: translate(v, 'Done'), hint: translate(v, 'Finished · Not read yet') }
   if (v.options.counts === false || i.hidden) return
   // Use only the visible native tabs of this project, including when expanded.
   const n = i.kind === 'space' ? i.children.reduce((sum, tab) => sum + tab.newReplies, 0) : i.newReplies
-  return newReplyCount(n)
+  return newReplyCount(v, n)
 }
 
-export function replyPill(v, id, notice) {
-  return div().id('new-reply-' + id).flex_none().rounded(5).px(6).py(2)
+// Unread agents of a row, oldest first. A space or tab badge opens the first one.
+function unreadAgents(v, i) {
+  if (!i.kind) return i.newReply ? [i] : []
+  const tabs = new Set(i.kind === 'space' ? i.children.map(tab => tab.id) : [i.id])
+  return v.model.agents.filter(a => a.newReply && tabs.has(a.tab)).sort((a, b) => a.since - b.since)
+}
+
+function openUnread(v, r, cx) {
+  const [agent] = unreadAgents(v, r.i)
+  // The pane can change occupants before the sidebar redraws.
+  if (!agent || !occupies(agent)) return
+  hideTip(v)
+  v.menu = null
+  openItem(agent, undefined, cx)
+}
+
+export function replyPill(v, id, notice, open = undefined) {
+  const pill = div().id('new-reply-' + id).flex_none().rounded(5).px(6).py(2)
     .bg(v.t.accent).text_color(v.t.accent_foreground).font_semibold().text_size(11)
-    .tooltip(notice.hint).accessibility_label(notice.hint).child(notice.text)
+    .tooltip(notice.hint + (open ? ' · ' + translate(v, 'Click to open') : '')).accessibility_label(notice.hint).child(notice.text)
+  if (!open) return pill
+  // The press must not start a row drag, nor the click also open the row.
+  return pill.role('button').cursor_pointer().on_mouse_down('left', (_, cx) => cx.stop_propagation())
+    .on_click((e, cx) => {
+      cx.stop_propagation()
+      if (!(e.click_count > 1)) open(cx)
+      cx.notify()
+    })
 }
 
-function nodeText(v, r, title, details, notice) {
+function nodeText(v, r, title, details) {
   const i = r.i
   const text = v_flex().flex_1().min_w(0).gap(1)
   if (i.tone && v.t[i.tone]) text.text_color(v.t[i.tone])
   const name = (isPinned(i, v.state) ? '★ ' : '') + title
-  text.child(notice ? line().w_full().gap(4).child(label(name)).child(replyPill(v, i.id, notice))
-    : div().truncate().child(name))
+  text.child(div().truncate().child(name))
   for (const [n, detail] of details.entries()) {
     const tint = i.agent && !n && !i.ended && i.status !== 'idle' ? color(v.t, i.status, i.waitKind) : v.t.muted
     text.child(div().text_size(11).text_color(tint).truncate().child(detail))
@@ -377,7 +391,7 @@ function teamSummary(v, text, team) {
 
 function compactStatus(v, b, i) {
   const status = i.newReply ? 'done' : i.status
-  const word = translate(v, i.newReply ? 'New reply' : statusLabel(status, i.waitKind))
+  const word = translate(v, i.newReply ? 'Done' : statusLabel(status, i.waitKind))
   b.child(div().flex_none().text_size(11).text_color(color(v.t, status, i.waitKind)).child(word))
 }
 
@@ -386,7 +400,7 @@ function node(v, b, r, index) {
   const { title, details, info, elapsed } = rowText(v, r, age(i.since))
   if (v.temporaryTab === i.id) details.unshift(translate(v, 'Archived · temporary view'))
   const notice = replyNotice(v, r)
-  const text = nodeText(v, r, r.mission || title, r.compact || r.mission ? [] : details, notice)
+  const text = nodeText(v, r, r.mission || title, r.compact || r.mission ? [] : details)
   if (r.mission)
     teamSummary(v, text, r.team)
   else if (r.team && !r.counts && v.options.counts && r.team.members.length > 1) teamSummary(v, text, r.team)
@@ -396,18 +410,20 @@ function node(v, b, r, index) {
   const close = v.state.page === 'Agents' ? (r.idleGuard || r.closable) && 'pane'
     : v.state.page === 'Spaces' && v.temporaryTab !== (i.tab || i.id) && closeKind(i)
   // Keep the title card out of the hover area of the action buttons.
-  if (space || close) rowTip(v, text.id(space ? 'space-title-' + i.id : 'row-title-' + index), menuKey(r), info, i)
-  else rowTip(v, b, menuKey(r), info, i)
+  if (space || close) rowTip(v, text.id(space ? 'space-title-' + i.id : 'row-title-' + index), menuKey(r), info, i, keysWork(v, index))
+  else rowTip(v, b, menuKey(r), info, i, keysWork(v, index))
   const stacked = v.narrow || !v.wide && (notice || !!r.counts)
   if (stacked && r.counts && v.options.counts) branchCounts(v, text, r, true)
   if (space) spaceDot(v, b, i)
   b.child(text)
   if (r.branch && !i.kind) b.child(foldButton(v, r, index))
+  // Hover buttons come before anything permanent: the title gives way, nothing else moves.
+  rowActions(v, b, r, index, info, space, close)
   if (r.compact && !notice) compactStatus(v, b, i)
   if (!r.compact && elapsed && !v.narrow && !notice)
     b.child(div().flex_none().text_size(11).text_color(t.dim).child(elapsed))
   if (!stacked && r.counts && v.options.counts) branchCounts(v, b, r, false)
-  rowActions(v, b, r, index, info, space, close)
+  if (notice) b.child(replyPill(v, i.id, notice, cx => openUnread(v, r, cx)))
   describeActions(v, b, r, index, info, space, close, notice)
   if (i.active && !r.alias) i.kind ? b.text_color(t.accent) : b.bg(t.selected)
   if (i.kind) b.font_medium()
@@ -420,11 +436,21 @@ function spaceDot(v, b, i) {
     .accessibility_label('Space color'))
 }
 
+// What the agent is waiting for. A finished agent needs nothing, so it gets no button.
+export function inboxAction(i) {
+  if (!i.agent) return
+  if (i.status === 'failed') return 'Inspect'
+  if (i.ended || i.status !== 'blocked') return
+  return { question: 'Quick reply', permission: 'Review' }[i.waitKind] || 'Inspect'
+}
+
 function rowActions(v, b, r, index, info, space, close) {
   const i = r.i
-  if (v.state.page === 'Inbox' && i.agent && !i.ended)
-    b.child(button(v, 'reply-' + i.id, v.narrow ? '↩' : translate(v, 'Quick reply'),
-      () => run('terminal.peek', { terminal: i.id }), v.t.accent, translate(v, 'Quick reply') + ' · ' + (i.role || i.name)))
+  const respond = v.state.page === 'Inbox' && inboxAction(i)
+  if (respond)
+    b.child(button(v, 'reply-' + i.id, v.narrow ? '↩' : translate(v, respond),
+      // An ended session has no terminal to peek: open what clicking its row opens.
+      () => i.ended ? v.activate(r) : run('terminal.peek', { terminal: i.id }), v.t.accent, translate(v, respond) + ' · ' + (i.role || i.name)))
   const canAdd = space && !i.hidden && v.state.page === 'Spaces'
   const active = v.hoverRow === menuKey(r) || v.handle.is_focused() && v.at === index || v.menu === i.id
   const show = v.options.row_actions !== 'hover' || active
@@ -435,9 +461,8 @@ function rowActions(v, b, r, index, info, space, close) {
       v.hoverRow = on ? key : null
       cx.notify()
     })
-  if (show && canAdd) b.child(foldAllButton(v, i, index))
   if (show && canAdd) b.child(spaceTabButton(v, r, index, info))
-  if (show && space) b.child(visibilityButton(v, i, index, info))
+  if (show && space && i.hidden) b.child(restoreButton(v, i, index, info))
   if (show && canAdd && !v.narrow && !i.spaceIds) b.child(closeSpaceButton(v, r, index, info))
   if (show && close === 'tab') b.child(splitButton(v, r, index, info))
   if (show && close) b.child(closeButton(v, r, index, close, info))
@@ -446,15 +471,16 @@ function rowActions(v, b, r, index, info, space, close) {
 function describeActions(v, b, r, index, info, space, close, notice) {
   const i = r.i
   const canAdd = space && !i.hidden && v.state.page === 'Spaces'
-  const hint = i.hidden ? 'Hidden space · ' + info.hint : [info.hint, notice?.hint].filter(Boolean).join(' · ')
+  const hint = i.hidden ? translate(v, 'Hidden space') + ' · ' + info.hint : [info.hint, notice?.hint].filter(Boolean).join(' · ')
   const split = close === 'tab' ? ' · V to split ' + splitDirection : ''
   const key = canAdd ? ' · T for new tab' : close ? split + ' · X to close ' + close : ''
-  b.role('button').accessibility_label(hint + key)
+  b.role('button').accessibility_label(hint + (keysWork(v, index) ? key : ''))
     .when((canAdd || close || i.ended) && v.at === index && !v.menu && !v.searching, el => el.aria_active_descendant())
     .on_mouse_down('right', (_, cx) => openRowMenu(v, r, index, cx))
 }
 
 function foldButton(v, r, index) {
+  if (v.query) return div().w(17).flex_none()
   return button(v, 'branch' + index, r.closed ? '▸' : '▾', () => {
     v.at = index
     v.handle.focus()
@@ -474,14 +500,20 @@ function treeIndent(v, b, r) {
   if (!r.depth) return b.pl(3)
   const width = v.narrow ? 6 : 10
   const step = width + 5 + 7
-  const left = v.narrow ? Math.min(30, 7 + 10 * (r.depth - 1)) : 11 + Math.min(4, r.depth - 1) * step
-  b.pl(left)
-  const guide = div().flex_none().w(width).h(17).mt(-17)
+  const at = depth => v.narrow ? Math.min(30, 7 + 10 * (depth - 1)) : 11 + Math.min(4, depth - 1) * step
+  const left = at(r.depth)
+  b.pl(left).child(div().flex_none().w(width))
   if (v.options.guides) {
     const token = guideTint(v, r)
-    guide.border_l(1.5).border_b(1.5).rounded_bl(6).border_color((token && v.t[token]) || v.t.input || v.t.border)
+    const tint = (token && v.t[token]) || v.t.input || v.t.border
+    const guide = x => div().absolute().top(0).left(x).border_color(tint)
+    // The last sibling gets a rounded corner. Others branch off the trunk, drawn once below.
+    const elbow = guide(left).h_1_2().w(width).border_b(1.5)
+    b.relative().child(r.guides?.[r.depth] ? elbow : elbow.border_l(1.5).rounded_bl(6))
+    // Rows touch, so full-height lines join into one trunk down to the last sibling.
+    for (let l = 1; l <= r.depth; l++)
+      if (r.guides?.[l] && (l === r.depth || at(l) < left)) b.child(guide(at(l)).bottom(0).border_l(1.5))
   }
-  b.child(guide)
   if (r.kind === 'node' && !r.i.kind) b.min_h(26).py(0).text_size(12.5)
   if (r.i?.kind === 'tab' && r.branch && !r.closed) b.py(1)
 }
@@ -501,7 +533,7 @@ function dragLook(v, b, r, index) {
 // The drop preview under the tree: what releasing here does.
 export function dragBar(v) {
   const plan = v.drop && dropPlan(v, v.drag.source, v.list[v.drop.index], v.drop.after)
-  const text = plan ? plan.label : 'Drop on a space or tab · Esc to cancel'
+  const text = plan ? plan.label : 'Drop on a space or tab' + (escTag(v) && escTag(v) + ' to cancel')
   const box = v_flex().flex_none().mx(8).my(4).px(8).py(5).rounded(6).bg(v.t.surface).border_1()
     .border_color(plan?.run ? v.t.accent : v.t.border).text_size(11)
     .child(div().truncate().text_color(plan && !plan.run ? v.t.ansi1 : v.t.foreground).child(text))
@@ -530,19 +562,23 @@ export function row(v, r, index) {
       v.activate(r, cx)
       cx.notify()
     })
-  if (v.handle.is_focused() && index === v.at) b.bg(t.selected).text_color(t.accent)
+  // The active pane has the same background. The outline says letters act on this row.
+  if (ownsKeys(v, index)) b.bg(t.selected).text_color(t.accent).relative()
+    .child(div().absolute().inset_0().rounded(5).border_1().border_color(t.accent))
   if (v.drag) dragLook(v, b, r, index)
   treeIndent(v, b, r)
   if (r.kind === 'head') {
     b
       .font_medium()
       .text_color(color(t, r.status, r.waitKind))
-      .child(r.closed ? '▸' : '▾')
+      .child(v.query ? '' : r.closed ? '▸' : '▾')
       .child(label(translate(v, r.name)))
     b.child(String(r.count))
     if (r.newReplies && v.options.counts !== false) {
-      const notice = newReplyCount(r.newReplies)
-      b.child(replyPill(v, r.id, notice)).role('button').accessibility_label(r.name + ' · ' + notice.hint)
+      const notice = r.id === 'group:detached' ? unreadCount(v, r.newReplies) : newReplyCount(v, r.newReplies)
+      // The Detached badge peeks at its first unread agent. The others only count.
+      const open = r.unread && (() => peek(r.unread, v.state))
+      b.child(replyPill(v, r.id, notice, open)).role('button').accessibility_label(translate(v, r.name) + ' · ' + notice.hint)
     }
     return b
   }
@@ -554,9 +590,9 @@ export function row(v, r, index) {
   if (r.kind === 'past')
     b.text_size(12)
       .text_color(t.dim)
-      .role('button').accessibility_label(i.name + ' · Ended · No linked output')
-      .tooltip('Session ended · No linked output')
-      .child(label(i.name + ' · No linked output'))
+      .role('button').accessibility_label(i.name + ' · ' + translate(v, 'Ended · No linked output'))
+      .tooltip(translate(v, 'Session ended · No linked output'))
+      .child(label(i.name + ' · ' + translate(v, 'No linked output')))
       .child(age(i.since))
   if (r.kind === 'node' && v.menu === i.id && v.at === index) return anchoredMenu(v, i, b)
   return b

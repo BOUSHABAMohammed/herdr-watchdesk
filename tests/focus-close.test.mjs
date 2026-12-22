@@ -164,11 +164,13 @@ test('row actions do not select, toggle, or propagate, even when narrow', () => 
   sidebar.state.folds.second = true
   const root = draw()
   const row = find(root, 'row' + sidebar.list.findIndex(r => r.id === 'second'))
-  const close = row.childNodes.at(-1)
+  const close = row.childNodes.at(-2)
   assert.equal(close.elementId, 'close-tab-second')
+  assert.equal(row.childNodes.at(-1).elementId, 'new-reply-second')
   assert.equal(close.semanticRole, 'button')
   assert.equal(close.width, 26)
-  assert.match(close.accessible, /Close tab.*Tab 2.*Store.*X/)
+  assert.match(close.accessible, /Close tab.*Tab 2.*Store/)
+  assert.doesNotMatch(close.accessible, / · X$/, 'this row does not have the keyboard')
   assert.match(close.hint, /Close tab/)
   assert.ok(find(row, 'new-reply-second'))
   assert.ok(all(row).some(el => el.spinMs === 900))
@@ -179,6 +181,9 @@ test('row actions do not select, toggle, or propagate, even when narrow', () => 
   close.click({}, cx)
   assert.equal(stopped, 3)
   assert.equal(sidebar.state.folds.second, true)
+  sidebar.handle.focus()
+  sidebar.at = sidebar.list.findIndex(r => r.id === 'second')
+  assert.match(find(draw(), 'close-tab-second').accessible, /Close tab.*Tab 2.*Store.* · X$/)
   mount()
 })
 
@@ -402,4 +407,21 @@ test('hidden helpers still warn, Review targets a visible agent, and pane tools 
   assert.match(text(confirm), /1 working/)
   click(confirm, 'review')
   assert.deepEqual(calls.at(-1), ['herdr-watchdesk.review:idle:y'])
+})
+
+test('a close never runs once another pane changed what it would do', () => {
+  for (const [id, change] of [
+    ['pane-p1', () => { pane.panes = pane.panes.filter(p => p.pane !== 'p2') }], // Now the last pane.
+    ['tab-first', () => { pane.panes.push({ pane: 'late', terminal: 'shell', tab: 'first' }) }],
+  ]) {
+    calls.length = 0
+    pane.props = undefined
+    sidebar = start()
+    sidebar.state.folds = { s: false, first: false, second: false }
+    const root = open(id)
+    change()
+    click(root, 'close')
+    assert.deepEqual(calls.slice(1), [], id)
+    assert.match(text(dialog()), /Nothing was closed/, id)
+  }
 })

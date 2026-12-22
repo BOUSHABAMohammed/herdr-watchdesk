@@ -1,4 +1,5 @@
 import { notify } from 'herdr'
+import { departed } from './actions.js'
 import { memberIds } from './colors.js'
 import { tabLabel } from './model.js'
 import { visibleProjects } from './projects.js'
@@ -52,7 +53,6 @@ export function trackDrag(v, e, cx) {
     v.drag = { source: p.row, index: p.index, expect: sourceSnapshot(v, p.row.i) }
     v.press = null
     v.menu = null
-    v.picker = null
     v.handle.focus()
     cx.notify()
   }
@@ -101,10 +101,12 @@ function armedRow(v, e) {
 
 export function endDrag(v, e, cx) {
   const target = v.drag && armedRow(v, e)
-  const plan = target && dropPlan(v, v.drag.source, target, v.drop.after)
+  const source = v.drag?.source
+  const plan = target && dropPlan(v, source, target, v.drop.after)
   cancelDrag(v, cx)
-  if (plan?.run) plan.run(cx)
-  else if (plan?.label) notify({ title: 'Cannot drop here', body: plan.label, level: 'warning' })
+  if (!plan || departed(v, source.i) || departed(v, target.i)) return
+  if (plan.run) plan.run(cx)
+  else if (plan.label) notify({ title: 'Cannot drop here', body: plan.label, level: 'warning' })
 }
 
 export const recentlyDragged = (v) => !!v.drag || Date.now() - (v.dragEnded || 0) < 300

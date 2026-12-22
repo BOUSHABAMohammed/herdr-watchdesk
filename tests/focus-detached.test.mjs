@@ -97,7 +97,7 @@ test('rows show project, status, inactivity and memory, and recognize native pin
   const at = n => find(tree, 'row' + view.list.findIndex(r => r.kind === 'detached' && r.id === n))
   // The deepest space folder names the project; a different PID never reuses a sample.
   assert.match(text(at('t2')), /night build.*Shop API · Idle · inactive 2h · 512 MB/)
-  assert.match(text(at('t3')), /★ Codex.*New reply.*scratch · Idle · inactive 2h/)
+  assert.match(text(at('t3')), /★ Codex.*scratch · Idle · inactive 2h.*Unread/)
   assert.doesNotMatch(text(at('t3')), /MB/)
   assert.match(at('t3').accessible, /Pinned in Herdr/)
   assert.match(text(at('t8')), /repo · Needs input/)
@@ -397,4 +397,43 @@ test('formats memory and spares killed branches that have a pane or a space labe
     { address: 'g', parent: 'a', state: 'finished' },
   ]
   assert.deepEqual(detached.killScope('a', list, [{ terminal: 'd' }]).map(t => t.address), ['b', 'c'])
+})
+
+test('the Detached badges say unread, never done, and a row badge peeks', () => {
+  const tree = render()
+  const head = find(tree, 'new-reply-group:detached')
+  assert.match(head.accessible, /^1 agent with unreviewed replies$/)
+  assert.equal(text(head).trim(), '1 unread')
+  assert.equal(head.semanticRole, 'button')
+  calls.length = 0
+  head.click({ click_count: 1 }, cx)
+  assert.deepEqual(calls, [['terminal.peek', { terminal: 't3' }]])
+  assert.ok(find(render(), 'new-reply-detached-t3'), 'the group stays open')
+  view.state.folds['group:detached'] = true
+  const folded = find(render(), 'new-reply-group:detached')
+  assert.equal(find(render(), 'new-reply-detached-t3'), undefined)
+  calls.length = 0
+  folded.click({ click_count: 1 }, cx)
+  assert.deepEqual(calls, [['terminal.peek', { terminal: 't3' }]])
+  assert.equal(view.state.folds['group:detached'], true)
+  view.state.folds['group:detached'] = false
+  render()
+  const badge = find(tree, 'new-reply-detached-t3')
+  assert.equal(badge.hint, 'Unreviewed replies · Click to open')
+  calls.length = 0
+  badge.click({ click_count: 1 }, cx)
+  assert.deepEqual(calls, [['terminal.peek', { terminal: 't3' }]])
+  pane.terminals[2] = { ...pane.terminals[2], created_ms: 1 }
+  calls.length = 0
+  badge.click({ click_count: 1 }, cx)
+  assert.deepEqual(calls, [])
+})
+
+test('a detached row lists its letters only when they reach the sidebar', () => {
+  select('t2')
+  const hint = id => find(render(), 'row' + view.list.findIndex(r => r.id === id)).hint
+  assert.match(hint('t2'), /K reattach/)
+  assert.doesNotMatch(hint('t3'), /K reattach/)
+  view.handle = { focus() {}, is_focused: () => false }
+  assert.doesNotMatch(hint('t2'), /K reattach/)
 })

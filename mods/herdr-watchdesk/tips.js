@@ -97,7 +97,9 @@ function card(v, info, layout) {
     .accessibility_label(info.hint)
   if (v.tip.expanded) {
     return box.child(fullText(v, info.lines, layout.width))
-      .child(div().flex_none().truncate().text_color(v.t.muted).child('PgUp / PgDn · Esc to close'))
+      .child(div().flex_none().truncate().text_color(v.t.muted).child(
+        // The paging keys reach the sidebar only. Clicking outside always works.
+        v.handle.is_focused() && !v.searching ? 'PgUp / PgDn · Esc to close' : 'Click outside to close'))
       .on_click((_, cx) => cx.stop_propagation())
       .on_mouse_down('right', (_, cx) => cx.stop_propagation())
       .on_mouse_down_out((_, cx) => { hideTip(v); cx.notify() })
@@ -126,12 +128,14 @@ function keyHint(v, item) {
   if (!item) return ''
   if (v.state.page === 'Hidden Spaces') return item.kind === 'space' ? 'R rename' : ''
   if (v.state.page !== 'Spaces') return ''
-  return item.kind === 'space' ? 'R rename · Z fold/unfold all · ⌥↑↓ reorder'
-    : item.kind === 'tab' ? 'R rename · M move · ⌥↑↓ reorder'
+  // Search folds and reorders nothing; a focused project reorders nothing.
+  const reorder = v.query || v.state.concentrate ? '' : ' · ⌥↑↓ reorder'
+  return item.kind === 'space' ? 'R rename' + (v.query ? '' : ' · Z fold/unfold all') + reorder
+    : item.kind === 'tab' ? 'R rename · M move' + reorder
     : item.pane && !item.ended ? 'R rename · M move' : ''
 }
 
-export function rowTip(v, row, id, info, item = undefined) {
+export function rowTip(v, row, id, info, item = undefined, keys = true) {
   row.on_hover((on, cx) => hover(v, id, on, cx))
     .on_mouse_move((e) => {
       if (v.tip?.id === id && !v.tip.expanded) v.tip.bounds = e.bounds
@@ -149,6 +153,6 @@ export function rowTip(v, row, id, info, item = undefined) {
   else anchor.bottom(0)
   if (layout.right) anchor.right(0)
   else anchor.left(0)
-  const hinted = { ...info, keys: keyHint(v, item) }
+  const hinted = { ...info, keys: keys ? keyHint(v, item) : '' }
   row.relative().child(anchor.anchor(layout.anchor).content(card(v, preview(v, item, hinted), layout)))
 }

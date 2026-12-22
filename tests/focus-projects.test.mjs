@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
-import { calls, reset } from './focus-host.mjs'
+import { calls, pane, reset } from './focus-host.mjs'
 import { emptyState, snapshot, totals } from '../mods/herdr-watchdesk/model.js'
 import { reveal, rows } from '../mods/herdr-watchdesk/rows.js'
 import { isPinned } from '../mods/herdr-watchdesk/projects.js'
@@ -15,6 +15,7 @@ let view, data
 beforeEach(() => {
   reset({})
   data = { spaces: [], panes: [], agents: [], terminals: [], ready: true }
+  Object.assign(pane, { spaces: data.spaces, panes: data.panes }) // Actions on a group check the live project.
   view = Object.assign(new Focus(), {
     state: emptyState(), query: '', list: [], options: { group_spaces: true, empty: true, shells: true, helpers: true },
     handle: { focus() {}, is_focused: () => false }, t: {},

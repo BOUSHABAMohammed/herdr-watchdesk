@@ -75,7 +75,27 @@ export const agents = () => pane.agents ?? [], terminals = () => pane.terminals 
 export const settings = () => ({ zoom: pane.zoom ?? 1 })
 export const layoutOptions = () => pane.options ?? {}, checking = () => pane.checking !== false
 export const nextCommand = run, setAgentOrder = run, playSound = run, window = () => ({platform:pane?.platform,buttons:pane?.platform === 'windows'})
-export class View {}
+// As in Herdr, notifying during render throws. Enforced for every suite, whatever context it passes.
+// The violation is also thrown after render, so a catch in the mod cannot hide it.
+export class View {
+  constructor() {
+    const render = this.render
+    if (!render) return
+    this.render = (cx) => {
+      if (!cx) return render.call(this, cx)
+      const { notify, spawn } = cx
+      let violation
+      cx.notify = () => { throw violation = Error('cx.notify() during render') }
+      // Spawned work runs after render in Herdr, even where a fixture starts it at once.
+      if (spawn) cx.spawn = job => spawn.call(cx, c => job(Object.create(c, { notify: { value: notify } })))
+      try {
+        const tree = render.call(this, cx)
+        if (violation) throw violation
+        return tree
+      } finally { Object.assign(cx, { notify, spawn }) }
+    }
+  }
+}
 export const ScrollHandle = { new: () => ({ scroll_to_item() {}, viewport_size: () => ({ height: 180 }) }) }
 export const InputState = { new: ({ placeholder }) => {
   const handlers = {}
@@ -86,7 +106,9 @@ export const InputState = { new: ({ placeholder }) => {
     fire(event, cx) { handlers[event](null, cx) },
   }
 } }
+export const TextareaState = InputState
 export const Input = { new: () => div() }
+export const Textarea = Input
 export const Popup = { new: (id, trigger) => div().id(id).child(trigger) }
 const attached = new WeakSet()
 function attachOnce(el) {
@@ -103,6 +125,7 @@ export function div() {
       if (key === 'children') args[0].forEach(attachOnce)
       if (key === 'on_click') element.click = args[0]
       if (key === 'on_mouse_up') element[args[0] + 'Up'] = args[1]
+      if (key === 'on_window_mouse_up') element.windowUp = args[1]
       if (key === 'on_mouse_down') element[args[0] + 'Down'] = args[1]
       if (key === 'on_mouse_down_out') element.outside = args[0]
       if (key === 'on_key_down') element.keydown = args[0]
@@ -113,6 +136,8 @@ export function div() {
       if (key === 'spin') element.spinMs = args[0]
       if (key === 'text_color') element.tint = args[0]
       if (key === 'flex_wrap') element.wraps = true
+      if (key === 'truncate') element.truncated = true
+      if (key === 'whitespace_normal') element.wrapped = true
       if (key === 'aria_active_descendant') element.activeDescendant = true
       if (key === 'role') element.semanticRole = args[0]
       if (key === 'aria_selected') element.isSelected = args[0]
@@ -142,3 +167,47 @@ export const layout = () => pane.layout || {}
 export const PathBuilder = { fill: div }
 export const Background = { linear_gradient: div }
 export const Button = { new: id => div().id(id) }
+
+// The dialog last opened from `view`, as Herdr mounts it: a second copy of the mod with props.
+// Its replies reach the sidebar as commands.
+export function mountDialog(Mod, view, cx) {
+  const spec = calls.findLast(([name, args]) => name === 'overlay' && args.props?.dialog)[1]
+  const copy = new Mod()
+  const put = (values) => {
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined) delete pane[key]
+      else pane[key] = value
+    }
+  }
+  const withProps = (fn) => {
+    const before = { props: pane.props, onRun: pane.onRun }
+    pane.props = JSON.parse(JSON.stringify({ ...spec.props, overlay: 'dialog' }))
+    pane.onRun = (name) => {
+      if (!name.startsWith?.('herdr-watchdesk.dialog:')) return
+      assertCommand(name)
+      const inner = { props: pane.props, onRun: pane.onRun }
+      put(before)
+      view.command(name.slice('herdr-watchdesk.'.length), cx)
+      put(inner)
+    }
+    try { return fn() } finally { put(before) }
+  }
+  const find = (el, id) => typeof el === 'string' || !el ? undefined : el.elementId === id ? el
+    : el.childNodes.reduce((found, child) => found || find(child, id), undefined)
+  withProps(() => copy.init({}, cx))
+  const render = () => withProps(() => copy.render(cx))
+  return {
+    spec, copy, render,
+    get: (id) => find(render(), id),
+    click(id) {
+      const el = find(render(), id)
+      if (!el) throw Error('No ' + id + ' in dialog')
+      withProps(() => el.click({ click_count: 1 }, cx))
+    },
+    key(key) { const el = render(); withProps(() => el.keydown({ key, modifiers: {} }, cx)) },
+  }
+}
+// Herdr splits a mod command at its first dot.
+function assertCommand(name) {
+  if (/[.\s]/.test(name.slice('herdr-watchdesk.'.length))) throw Error('Unsafe command ' + name)
+}

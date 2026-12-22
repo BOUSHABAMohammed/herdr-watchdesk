@@ -1,7 +1,7 @@
 import { div, image, svg } from 'gpui-kit'
 import { h_flex, v_flex } from 'gpui-base'
-import { age, button, color, line, replyPill, workingLoader } from './ui.js'
-import { memoryOf, reattach, requestTerminate } from './detached.js'
+import { age, button, color, keyTag, keysWork, replyPill, workingLoader } from './ui.js'
+import { memoryOf, peek, reattach, requestTerminate } from './detached.js'
 import { statusLabel } from './model.js'
 import { translate } from './strings.js'
 
@@ -46,10 +46,10 @@ function actions(v, b, r, index) {
     fn()
   }
   b.child(button(v, 'reattach-' + d.id, '↗', guard(() => reattach(d, v.state)), v.t.muted,
-    translate(v, 'Reattach in a new tab') + ' · K').w(26).justify_center()
+    translate(v, 'Reattach in a new tab') + keyTag(v, index, 'K')).w(26).h(23).flex_none().justify_center()
     .on_mouse_down('left', (_, cx) => cx.stop_propagation()))
   b.child(button(v, 'terminate-' + d.id, '×', guard(() => requestTerminate(v, d)), v.t.muted,
-    translate(v, 'Terminate…') + ' · X').w(26).justify_center().text_size(16)
+    translate(v, 'Terminate…') + keyTag(v, index, 'X')).w(26).h(23).flex_none().justify_center().text_size(16)
     .on_mouse_down('left', (_, cx) => cx.stop_propagation()))
 }
 
@@ -58,14 +58,14 @@ export function detachedRow(v, b, r, index) {
   const facts = detachedFacts(v, d)
   const name = (d.nativePin ? '★ ' : '') + d.name + (d.title && d.title !== d.name ? ' · ' + d.title : '')
   const text = v_flex().flex_1().min_w(0).gap(1)
-  const notice = d.unread && { text: translate(v, 'New reply'), hint: translate(v, 'Unreviewed replies') }
-  text.child(notice ? line().w_full().gap(4).child(div().flex_1().min_w(0).truncate().child(name))
-    .child(replyPill(v, 'detached-' + d.id, notice)) : div().truncate().child(name))
+  const notice = d.unread && { text: translate(v, 'Unread'), hint: translate(v, 'Unreviewed replies') }
+  text.child(div().truncate().child(name))
   const tint = ['working', 'blocked', 'failed'].includes(d.status) ? color(t, d.status, d.waitKind) : t.muted
   text.child(div().text_size(11).text_color(tint).truncate().child(facts.join(' · ')))
-  const hint = [d.nativePin && 'Pinned in Herdr', d.name, d.title, ...facts, d.cwd, d.id, KEYS].filter(Boolean).join(' · ')
+  const hint = [d.nativePin && 'Pinned in Herdr', d.name, d.title, ...facts, d.cwd, d.id, keysWork(v, index) && KEYS].filter(Boolean).join(' · ')
   // A fixed column keeps names aligned whatever the status glyph or program icon.
   b.child(h_flex().w(16).flex_none().justify_center().child(icon(d, t))).child(text).role('button').accessibility_label(hint).tooltip(hint)
   actions(v, b, r, index)
+  if (notice) b.child(replyPill(v, 'detached-' + d.id, notice, () => peek(d, v.state)))
   return b
 }

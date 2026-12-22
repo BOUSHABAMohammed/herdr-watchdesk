@@ -75,7 +75,7 @@ test('Look defaults to hiding ended sessions independently of History, while pre
   assert.doesNotMatch(text(list()), /Old checkout|Old build|Old helper|Ended/)
   assert.match(text(row('one')), /Working/)
   assert.match(text(row('three')), /Idle/)
-  assert.match(text(row('two')), /New reply.*Turn complete/)
+  assert.match(text(row('two')), /Turn complete.*Done/)
   const previous = structuredClone(view.state)
   const counts = structuredClone(view.counts)
   const archive = historyTabs(view.model, 'a', false)
@@ -172,12 +172,12 @@ test('when an exited helper is hidden its live child stays under the same tab an
   draw()
   view.state.folds.parent = true
   Object.assign(pane.terminals[4], {state: 'finished', exit_code: 0})
-  assert.match(text(row('child')), /New reply/)
+  assert.match(text(row('child')), /Done/)
   assert.equal(locate('parent'), -1)
   assert.equal(view.list[locate('child')].depth, view.list[locate('one')].depth + 1)
-  assert.match(text(row('a')), /1 new/)
+  assert.match(text(row('a')), /1 done/)
   pane.terminals.splice(4, 1)
-  assert.match(text(row('child')), /New reply/)
+  assert.match(text(row('child')), /Done/)
   view.query = 'child'
   assert.match(text(list()), /Store.*Tab 2.*one.*child/)
   assert.equal(locate('parent'), -1)
@@ -191,14 +191,14 @@ test('when an exited helper is hidden its live child stays under the same tab an
 test('folded totals and Inbox follow native unread state across several tabs, projects and filters', () => {
   pane.terminals[3].status = 'done'
   view.state.folds.s = true
-  assert.match(text(row('s')), /2 new/)
+  assert.match(text(row('s')), /2 done/)
   assert.doesNotMatch(text(row('other')), /new/)
   assert.equal(view.counts.done, 2)
   pane.agents[0].status = 'idle'
-  assert.match(text(row('s')), /1 new/)
+  assert.match(text(row('s')), /1 done/)
   view.state.page = 'Inbox'
-  assert.match(text(row('group:done')), /1 new/)
-  assert.match(text(row('four')), /New reply/)
+  assert.match(text(row('group:done')), /Completed.*1/)
+  assert.match(text(row('four')), /Done/)
   assert.equal(locate('old'), -1)
   view.query = 'Old checkout'
   assert.equal(text(list()), 'No matches')
@@ -216,7 +216,7 @@ test('legacy review settings cannot expose hidden ended sessions or duplicate In
   assert.equal(locate('old'), -1)
   assert.equal(view.state.records.old.results.length, 2)
   view.state.page = 'Inbox'
-  assert.match(text(row('group:done')), /1 new/)
+  assert.match(text(row('group:done')), /Completed.*1/)
   assert.equal(view.list[locate('group:done')].count, 1)
   assert.equal(locate('old'), -1)
   assert.deepEqual(calls, [])

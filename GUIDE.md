@@ -2,15 +2,15 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
 
-[Download the 28-second demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.2.0/Herdr-Watchdesk.mp4) of moving a running tab, replying from Inbox and organizing spaces in Herdr with scripted agents.
+[Download the 16-second Teams demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.3.0/Herdr-Watchdesk.mp4) to see how to set up a reviewer and tester, choose a space, and track both agents in Teams and Inbox. The demo uses simulated project and agent data.
 
 **Why Watchdesk**
 
-- **Reusable teams.** Save a tab of agents as a template with roles and per-role instructions. Start the whole team in one new tab and follow it as one mission in the Teams view.
-- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers in place. The **New reply** badge and Inbox entry clear when Herdr marks the reply as seen. Each agent appears once, even after several turns. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the horizontal × asks before replacing the last tab.
+- **Reusable teams.** Build a team from the programs you have installed, with a role and instructions for each agent. Start the whole team in one new tab and follow it as one mission in the Teams view.
+- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers a question in place. Finished work shows a **Done** badge instead of a button, and clears when Herdr marks it as seen. Each agent appears once, even after several turns. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the horizontal × asks before replacing the last tab.
 - **Local and private.** No network. Reading agent conversations is off until you turn it on, and archives stay on your disk.
 
-![Teams, Agents and Inbox with simulated projects](preview.png)
+![The team editor, Teams and Inbox with a simulated checkout review](preview.png)
 
 The screenshot shows three sidebar views side by side using fictional data. In daily use, one sidebar sits beside your terminals.
 
@@ -21,6 +21,8 @@ The screenshot shows three sidebar views side by side using fictional data. In d
 Watchdesk starts a new default shell in the same space before closing its last tab or pane. Closing that shell through Watchdesk repeats the process. A failed replacement leaves the original open. Other splits and tabs close normally. To remove a space, right-click its name in **Spaces**, choose **Close space…** and confirm in Herdr.
 
 This setting is on by default under **Settings → Look → Keep spaces open**. It covers Watchdesk’s sidebar, agent dialogs, tab strip, pane headers and context menus. Use `--keys` during installation for **Cmd W** and **Cmd Shift W**. Direct Herdr commands, native palette actions and shell exits bypass Watchdesk and can still remove the space.
+
+**New discussion…** in a space’s right-click menu lists the installed agents and shows the folder the new tab will start in.
 
 ## Review idle agents
 
@@ -40,7 +42,7 @@ In **Review idle agents**, focused, pinned, working, waiting and unreviewed sess
 
 ## Upgrade Watchdesk
 
-Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.2.0 folder, run these commands for an installer-managed copy.
+Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.3.0 folder, run these commands for an installer-managed copy.
 
 ```sh
 python3 install.py --uninstall
@@ -54,6 +56,7 @@ The first command moves the previous files to a dated backup and keeps preferenc
 **Agents** ends with a **Detached** section: live agents with no pane anywhere, such as agents started with `hc run --bg`, parked terminals and helpers whose parent has ended. Helpers of an agent with a pane stay under that agent. Live helpers of a detached agent are listed under it. A detached agent has only one row, in this section. Each row shows the project (the parent's space, else the deepest space folder containing its folder, else the folder name), status, how long it has been inactive and its resident memory. Memory sums the process and its descendants, sampled with `ps` at most every 30 seconds per machine, only for rows on screen. A newly listed agent shows its memory after the next sample. Agents pinned in Herdr show ★ and come first, then waiting and failed agents and agents with unreviewed replies, then the longest inactive. `is:pinned` matches native pins here.
 
 - Click a row or press Enter to peek without changing the layout.
+- An **Unread** badge marks an agent with unreviewed replies. The count on the **Detached** heading works the same way. Click either to peek.
 - Press K, or hover and click **↗**, to reattach it in a new tab.
 - Press P to pin or unpin it in Herdr. Every Herdr client sees the pin.
 - Press X, or hover and click **×**, to terminate it. The confirmation warns about unreviewed replies (Herdr's read receipt or a saved bookmark), working and waiting agents, native pins on the agent or its sub-agents, and the sub-agents that will also stop. Nothing is terminated while Watchdesk is moving one of them. If the sidebar could not share its saved state, the dialog offers only **Review** and **Cancel**. Cancel is selected by default and **Review** peeks instead. If anything changed after the dialog opened, including a replaced process, nothing is terminated. Every action first checks that the agent is still the same process and still runs the same agent program, that it is still detached and not being moved, and that its machine is connected.
@@ -72,11 +75,11 @@ Read this before installing. Herdr mods are trusted code.
 | | The same Python running `transcripts.py` and `codex_answer.py` to read agent histories | Only with **Local conversations** on |
 | | `ps -Ao pid=,ppid=,rss=` on the agent's machine | While Agents lists detached agents, at most every 30 seconds |
 | | `/usr/bin/osascript` with the alert text as an argument | Only with **Desktop notifications** on (macOS) |
-| | Herdr's `knownAgents` check of installed agents, then the agents you start | When you open Start team or New discussion |
+| | Herdr's `knownAgents` check of installed agents, then the agents you start | When you open Teams, start a team or open New discussion |
 | Files read | `~/.codex/state_5.sqlite` (read-only), `~/.codex/sessions/**`, `~/.claude/sessions/<pid>.json`, `~/.claude/projects/*/<session>.jsonl`, `~/.copilot/session-state/<session>/events.jsonl` | Only with **Local conversations** on, for the agents involved |
 | | Terminal rows from Herdr (up to 3 hashed rows per bookmark; up to 3 shown lines with **Hover previews**) | Bookmarks always; previews only when enabled |
 | Files written | `data/herdr-watchdesk-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
-| | Herdr's localStorage for this mod (bookmarks, roles, pins, filters, templates, folds) | Always |
+| | Herdr's localStorage for this mod (bookmarks, roles, pins, teams, folds) | Always |
 | | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions, hidden-space IDs, pins and the terminals being moved, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
 
 ## Install
@@ -112,18 +115,29 @@ On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer
 
 Drag a space or tab to reorder it. Drag a local tab or pane to another space to create a tab there. Drop a pane onto a tab in another space to add a split. Moving the last tab out leaves a terminal in its original space when Keep spaces open is enabled. Split arrangements can change. Use the space menu to set or clear a color.
 
+**Move to…** (M) lists the destinations. Spaces with the same name also show their folder. If a destination’s folder changed while the list was open, nothing moves. The same applies when the move would now do more or less than its warning said, such as closing the space. The list then reopens with the new warnings.
+
 Watchdesk saves pending move IDs, names and original locations locally. If a move times out, leave Watchdesk open for recovery. It also checks unresolved moves when the layout reopens. If Herdr reports a terminal is still detached, check its ID with `hc get --json ID` and verify that keep is enabled.
 
 ## A first review
 
 1. Open a project and split a tab into agent panes. Right-click each agent in Spaces, choose **Role or alias…**, give it a role and select a color. Press P on a selected row to pin it.
-2. Right-click a tab and choose **Save team template**. Use **Start team…** on a project and inspect the program list before clicking Start. Choose **Edit instructions** to save prompts for individual roles. Add an optional task for this launch. Start opens fresh programs together in one new tab. The tab is called “<team> · starting …” until each pane is checked against the command it was started with, then it takes the team name. If anything else appears in the tab, the launch stops and the toast names the tab left open. Each prompted agent gets its role, instructions and shared task. Agents work independently. A partial launch leaves started panes open.
-3. Collapse the project and click its horizontal tab, including the currently active one. Herdr Watchdesk expands the path and scrolls to the focused pane. Click the triangle to fold without selecting. Use **Reveal active tab** to locate a live archived tab temporarily. A hidden project remains hidden and is located in Hidden Spaces.
-4. Open **Agents** to see each live agent once by current state. Open **Inbox** to handle questions, permissions, failures and pending replies. Click the item to enter its pane or peek at a helper. Choose **Quick reply** (↩ on narrow screens) to type into the live terminal over the current tab. Close the overlay when finished. N cycles through unsnoozed requests.
+2. Right-click a project and choose **Start team…**, or open **Teams** and click **Start or edit teams…**. See [Teams](#teams) to create one. Pick a team, choose the space, add an optional task and click **Start team**. It opens fresh programs together in one new tab. The tab is called “<team> · starting …” until each pane is checked against the command it was started with, then it takes the team name. If anything else appears in the tab, the launch stops and the toast names the tab left open. Each prompted agent gets its role, instructions and shared task. Agents work independently. A partial launch leaves started panes open.
+3. Collapse the project and click its horizontal tab, including the currently active one. Herdr Watchdesk expands the path and scrolls to the focused pane. Click the triangle to fold without selecting. While a filter is typed, results stay open and folding is off. Use **Reveal active tab** to locate a live archived tab temporarily. A hidden project remains hidden and is located in Hidden Spaces.
+4. Open **Agents** to see each live agent once by current state. Open **Inbox** to handle questions, permissions, failures and pending replies. Click the item to enter its pane or peek at a helper. A question offers **Quick reply**, an approval **Review**, and a failure or unclear wait **Inspect** (↩ on narrow screens). Each opens the live terminal over the current tab. For a failed session that already ended, **Inspect** opens its saved reply when one is linked, otherwise a note that there is none. Finished agents have no button because they need nothing from you. A **Done** badge marks finished work you haven’t read; clicking the badge on a space or tab opens its oldest unread agent. Close the overlay when finished. N cycles through unsnoozed requests.
 5. Use **Activity** for the latest change per agent grouped by team since you last opened Activity and up to 100 recent changes observed while Herdr Watchdesk was running. **History** opens snapshots and optional local transcript search. The status log and the conversation archive are separate.
-6. Use the filter menu to save up to eight queries. Try `is:waiting`, `is:working`, `is:pinned`, `is:quiet`, `role:reviewer` or combine them with a project name. Saved searches reopen across projects in Agents. The quiet indicator measures time since a change in reported activity, title, turn or status. It cannot establish that work has stalled.
+6. Open the filter menu for quick filters, or type a query. Try `is:waiting`, `is:working`, `is:pinned`, `is:quiet`, `role:reviewer` or combine them with a project name. Quick filters search every project in Agents. The quiet indicator measures time since a change in reported activity, title, turn or status. It cannot establish that work has stalled.
 
 ## Teams
+
+The **Teams** dialog opens in the middle of the window from **Start or edit teams…** on the Teams page or **Start team…** on a space.
+
+- Choose the space under **Start in**. **Starts in** shows the folder the new tab will use. Programs are checked on that space’s machine.
+- **New team** asks for a name, then one card per agent, up to eight. When your spaces are on several machines, pick one to list its programs. **Try again** repeats a failed check. Choose an installed program and optionally add a role name and instructions. Names hold 60 characters, instructions and the task 20,000. Longer text is refused, never cut.
+- **Edit** changes a saved team. **Delete** asks for a second click.
+- Right-click a tab with agents and choose **Save as team…** to start from what is already running. Nothing is saved until you click **Save team**. It imports the agents that have their own pane, including ones a team started that have not reported yet, not helpers without a pane, even beyond eight (50 at most).
+- **Start team** stays disabled, with the reason, when a program is missing on the chosen machine or cannot accept a task or instructions. It also waits while another team is starting.
+- If a start is refused before its tab is requested, the dialog reopens with your task. A team, space or folder that is no longer the same is left for you to choose again.
 
 Open **Teams** to see one mission per visible tab with agents. Expand a mission to see its members, including helpers. Its summary counts each agent once. Teams has its own folds. Settings → Look → Team rows switches between Auto (compact from four members except in Detailed), Compact and Full. Use Inbox for requests from hidden projects.
 
@@ -131,13 +145,18 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 
 ## Keyboard
 
+Single letters work when the sidebar has the keyboard, shown by an outline around the selected row. In an open right-click menu, only the letters shown beside its actions work. Key hints appear only where the key works. Clicking a row moves the keyboard to its terminal, so letters are typed there. Focus the sidebar with **Cmd Alt ←** or right-click a row.
+
 | Shortcut | Action |
 | --- | --- |
 | Cmd W / Cmd Shift W | Close tab / pane through Watchdesk |
 | Cmd Shift I / J / E | Open Inbox / next request / reveal active tab in Herdr Watchdesk |
 | [ and ] | Cycle views, including Hidden Spaces |
 | ↑ ↓ ← →, Space, Enter | Navigate, fold, expand, activate |
-| / and Esc | Search, then clear or leave |
+| / | Search |
+| Esc | Close a menu or details, clear the filter, or return to the terminal |
+| N | Next agent that needs you |
+| ? | List the shortcuts |
 | I, PgUp and PgDn | Inspect details and scroll |
 | Shift F10 | Open the selected row menu |
 | P, T, V, X | Pin, new tab on project, split tab, request close |
@@ -145,17 +164,17 @@ Role instructions are stored locally in plain text. Tasks are not saved to the t
 | H | Conversation history |
 | R | Rename a space, tab or pane in Spaces or rename a hidden space |
 | M | Move a local terminal or terminal-only tab to another space |
-| Alt ↑ / ↓ | Reorder spaces or sibling tabs within their pin group |
-| Z / Shift Z | Fold or expand the current project or all visible projects |
+| Alt ↑ / ↓ | Reorder spaces or sibling tabs within their pin group, when no filter or project focus is active |
+| Z / Shift Z | Fold or expand the current project or all visible projects, when no filter is typed |
 
-The Cmd bindings apply to Herdr Watchdesk only. Other platforms can bind the commands `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` in their layout section. Mod commands require a visible sidebar. The palette also exposes those commands.
+The Cmd bindings are optional (`install.py --keys`) and apply to Herdr Watchdesk only. Other platforms can bind the commands `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` in their layout section. Mod commands require a visible sidebar. The palette also exposes those commands.
 
 ## Profiles and privacy
 
 Settings → Look offers Minimal, Watchdesk and Detailed. Watchdesk is the default on fresh installs. Choose French for sidebar navigation, status labels and common actions. Some dialogs, hints and settings remain in English.
 
-- Herdr Watchdesk observes Herdr’s live metadata, including names, paths, activity reports and turn status. It stores local reply bookmarks, titles, pins, folds, roles, filters, team program keys and manually entered role instructions, notification preferences and a bounded event log. Existing bookmarks stay saved. An older reply without a matching read receipt can still exclude a session from idle review. The archive is a separate opt-in action.
-- Saved state stays under Herdr's 1 MiB storage limit. When it grows, Watchdesk drops only data it can rebuild: the event log and ended sessions without replies. Unreviewed replies and their scroll positions, templates, instructions, roles, pins, filters and hidden spaces are never dropped. If the state still does not fit, a notice appears and changes stay in memory.
+- Herdr Watchdesk observes Herdr’s live metadata, including names, paths, activity reports and turn status. It stores local reply bookmarks, titles, pins, folds, roles, team program keys and manually entered role instructions, notification preferences and a bounded event log. Existing bookmarks stay saved. An older reply without a matching read receipt can still exclude a session from idle review. The archive is a separate opt-in action.
+- Saved state stays under Herdr's 1 MiB storage limit. When it grows, Watchdesk drops only data it can rebuild: the event log and ended sessions without replies. Unreviewed replies and their scroll positions, teams, instructions, roles, pins and hidden spaces are never dropped. If the state still does not fit, a notice appears and changes stay in memory.
 - Hover previews are off by default. Enabling them shows up to three nonempty lines from the last eight local rows and may reveal secrets. This excerpt is not written to the status log. Position bookmarks may hash a few rows to verify scrollback.
 - Local conversations are off by default. When enabled and requested, Python helpers can read local Codex, Claude and Copilot history under the home directory. History search can cover multiple projects. Optional archive excerpts can include up to 128 terminal rows. Remote provider files are not read. The single-reply Codex reader passes the directory, title and timestamp to a local Python process.
 - Archives are unencrypted JSON under `data/herdr-watchdesk-history`. Review the snapshot before saving. Delete an entire snapshot from its message reader with a second confirmation. The original provider files remain. Archived tabs can keep running. Hiding a project does not mute it.

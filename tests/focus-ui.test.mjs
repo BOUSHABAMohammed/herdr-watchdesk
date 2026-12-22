@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
-import { calls, pane, reset, settle, timer } from './focus-host.mjs'
+import { calls, mountDialog, pane, reset, settle, timer } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
 const { default: Watchdesk } = await import('../mods/herdr-watchdesk/main.js')
@@ -227,9 +227,12 @@ test('Look explains switches, resets are scoped, and New tab targets the active 
   assert.match(tab.accessible, /New tab in Store.*checkout/)
   tab.click({}, cx)
   find(render(), 'settings').click({}, cx)
-  assert.match(text(render()), /Reset Watchdesk width to 300 px.*Reset Watchdesk pins and folds/)
-  find(render(), 'action-Watchdesk options in Look…').click({}, cx)
-  assert.deepEqual(calls, [['tab.new', { space: 's' }], ['app.settings', { section: 'look' }]])
+  const settings = mountDialog(Watchdesk, view, cx)
+  assert.match(text(settings.render()), /Reset Watchdesk width to 300 px.*Reset Watchdesk pins and folds/)
+  settings.click('pick-Watchdesk options in Look…')
+  assert.deepEqual(calls[0], ['tab.new', { space: 's' }])
+  assert.deepEqual(calls.at(-1), ['app.settings', { section: 'look' }])
+  assert.equal(calls.find(([name]) => name === 'overlay')[1].kind, 'dialog')
 })
 
 test('saved titles stay out of filtering even with legacy settings', () => {

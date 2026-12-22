@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.3.0
+
+- **Teams** opens as a centered dialog where you create, edit, delete and start teams. Choose a program, role and instructions for each agent, and the space to start in. **Save team template** is now **Save as team…** and opens the editor first.
+- The dialog shows the folder a team will start in and checks programs on that space’s machine. A refused start reopens with your task and never switches team, space or folder by itself. Names and long texts over the limit are refused, not cut.
+- **Save as team…** also keeps team agents that have not reported yet.
+- Roles, Move to…, Color…, settings, Activity, the shortcuts list and New discussion also open as centered dialogs instead of inside the sidebar.
+- **New discussion** and teams start in the folder shown, including a filesystem root. **Move to…** tells same-named spaces apart and stops if the destination’s folder, or what the move would do, changed since the list opened.
+- Tree lines run unbroken from a space to its last tab.
+- The unread badge stays in place on hover and opens the unread agent when clicked. Detached agents show **Unread**, also on their heading. Hover shows only **+** and **×** on tree rows. Hide is in the right-click menu.
+- Inbox offers **Quick reply** only for questions, **Review** for approvals and **Inspect** for failures. For an ended session, Inspect opens its saved reply or says there is none. Finished agents show **Done** and no button. **New reply** is now **Done**.
+- Letters shown in the right-click menu work while it is open. Key hints appear only where the key works, and the selected row is outlined. Press **?** for the list, now with detached-agent keys and French text.
+- Nothing folds while a filter is typed.
+- Remove saved searches and preset role names. Quick filters stay. Folds of closed tabs are no longer kept forever.
+
 ## v1.2.0
 
 - Add a **Detached** section to Agents for live agents without a pane. It shows the project, status, inactivity and memory, and recognizes Herdr pins. Peek, reattach, pin or terminate each agent. Termination warns about unreviewed replies, work in progress, pins and sub-agents, and rechecks the agent before ending it.

@@ -2,15 +2,15 @@
 
 See which coding agents need you across all your projects. Reply from **Inbox** without switching tabs, then return to the work you were watching.
 
-[Download v1.2.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.2.0/Herdr-Watchdesk.zip) · [Download the full demo (MP4)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.2.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
+[Download v1.3.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.3.0/Herdr-Watchdesk.zip) · [Download the Teams demo (MP4)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.3.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
 
-![Move a running tab to another project and reply from Inbox in Herdr Watchdesk](demo.gif)
+![Set up a reviewer and tester, launch them together, and find Quick reply in Inbox](demo.gif)
 
 - **Spaces** lets you drag running local tabs and panes between projects, pin important work, and color or fold groups.
 - **[Keep spaces open](GUIDE.md#keep-spaces-open)** starts a fresh terminal when you close the last tab in Watchdesk. Spaces sharing a folder appear separately by default. Click **×** on the space row to close the whole space.
-- **Agents** shows who’s working, waiting or finished. The **New reply** badge clears when Herdr marks the reply as seen.
+- **Agents** shows who’s working, waiting or finished. A **Done** badge marks finished work you haven’t read and clears when Herdr marks it as seen. Click it to open the agent.
 - **[Detached agents](GUIDE.md#detached-agents)** shows agents running without a pane. Peek at their output, pin them, reattach them in a new tab or review them before termination.
-- **Teams** lets you save a group of agents with roles and instructions, then launch it again.
+- **Teams** lets you build a group of agents with roles, programs and instructions, then start them together in any space.
 - **[Review idle agents](GUIDE.md#review-idle-agents)** lists eligible local Claude Code and Codex panes, including hidden spaces. You decide which terminals to close, one at a time.
 
 ## Install
@@ -25,6 +25,6 @@ See which coding agents need you across all your projects. Reply from **Inbox** 
 
 In **Settings → Look**, choose **Minimal**, **Watchdesk** (default) or **Detailed**. Toggle horizontal tabs, nested agents, status counters and notifications. Choose English or French for the sidebar.
 
-In **Spaces**, press **R** to rename, **M** to move, **P** to pin or **Z** to fold. Right-click a space to change its color.
+In **Spaces**, right-click a row for its actions. The letters shown there, such as **R** to rename or **P** to pin, work while the menu is open or when the sidebar has the keyboard. Press **?** for the full list.
 
 Terminal previews and local conversation access are off by default. Archives are stored locally as unencrypted JSON. [What Watchdesk accesses](GUIDE.md#what-it-accesses) · [Apache 2.0](LICENSE)

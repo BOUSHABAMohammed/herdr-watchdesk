@@ -5,7 +5,7 @@ export const labels = {
   blocked: 'Needs you',
   failed: 'Failed',
   working: 'Working',
-  done: 'Completed replies',
+  done: 'Completed',
   idle: 'Idle',
   unknown: 'Unknown',
 }

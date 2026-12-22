@@ -21,7 +21,7 @@ export function utf8Bytes(text) {
 export const fits = (text, budget = BUDGET) => text.length <= budget / 3 || utf8Bytes(text) <= budget
 
 // Evict derived data only, on a copy: the event log, then ended records without replies.
-// Replies (with their scroll bookmarks), templates, roles, pins, filters and hidden
+// Replies (with their scroll bookmarks), templates, roles, pins and hidden
 // spaces are protected. Returns null when the protected data alone is over budget.
 export function compact(data, budget = BUDGET) {
   const copy = { ...data, records: { ...data.records } }

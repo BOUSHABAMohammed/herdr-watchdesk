@@ -1,7 +1,8 @@
 import { openIdleReview } from './idleReview.js'
 import { keepHelper } from './keep.js'
 import { extraActions } from './tools.js'
-import { run, panes, spaces, terminalRows } from 'herdr'
+import { translate } from './strings.js'
+import { run, panes, spaces, terminalRows, terminals } from 'herdr'
 import { hideTip, showDetails, tipKey } from './tips.js'
 import { splitFromRow } from './split.js'
 import { closeKind, requestClose } from './closing.js'
@@ -12,7 +13,8 @@ import { openHistory } from './conversations.js'
 import { chooseAgent } from './discussion.js'
 import { isPinned, isCurrentProject } from './projects.js'
 import { cancelDrag, orderedProjects, reorderable } from './drag.js'
-import { openColorPicker, openMovePicker, pickerKey } from './picker.js'
+import { openDialog } from './dialog.js'
+import { openColorPicker, openMovePicker, openPicker } from './picker.js'
 import { neighbourProject, neighbourTab, reorderProjects, reorderTab, canReorderProjects, canReorderTabs } from './transfer.js'
 
 function jump(item, result) {
@@ -22,6 +24,14 @@ function jump(item, result) {
   const lines = scrollLines(item.id, result, pane.scroll, terminalRows)
   if (lines === undefined) return offerReview(item, result)
   if (lines) run('terminal.scroll', { terminal: item.id, lines })
+}
+
+// Is the terminal the sidebar showed still in the same place? Read live: Herdr can change before a redraw.
+export function occupies({ id, pane, tab, raw }, created = raw?.created_ms) {
+  const terminal = terminals().find(t => t.address === id)
+  if (terminal?.created_ms !== created) return false
+  if (pane) return panes().some(p => p.pane === pane && p.terminal === id && p.tab === tab)
+  return !!terminal && !panes().some(p => p.terminal === id)
 }
 
 export function openItem(i, result, cx) {
@@ -49,6 +59,7 @@ export function visibilityAction(view, item) {
 }
 
 function hideProject(view, item) {
+  if (departed(view, item)) return
   const hidden = view.state.hiddenSpaces
   for (const id of item.spaceIds ?? [item.id]) {
     if (!hidden.includes(id)) hidden.push(id)
@@ -83,8 +94,21 @@ export function closeFromRow(view, row, index) {
 export function closeSpaceFromRow(view, space) {
   const id = space.targetId ?? space.id
   if (!id || !spaces().some(s => s.id === id)) return
-  if (space.spaceIds && !isCurrentProject(space, spaces(), panes(), view.state, view.options)) return
+  if (departed(view, space)) return
   run('space.close', { id })
+}
+
+// A group acts on all its members or on its active one: not once they changed since it was drawn.
+export const departed = (view, space) =>
+  !!space.spaceIds && !isCurrentProject(space, spaces(), panes(), view.state, view.options)
+
+const renameItem = (view, i) => {
+  if (!departed(view, i)) run(i.kind + '.rename', { id: i.targetId ?? i.id })
+}
+
+// A grouped space can change members before the sidebar redraws. Never act on a departed one.
+export const whileCurrent = (view, space, act) => () => {
+  if (isCurrentProject(space, spaces(), panes(), view.state, view.options)) act()
 }
 
 export function menuActions(view, i) {
@@ -93,11 +117,12 @@ export function menuActions(view, i) {
   const closeSpace = ['Close space…', () => closeSpaceFromRow(view, i)]
   if (i.hidden) return [visibilityAction(view, i), closeSpace, ['Color…', () => openColorPicker(view, i)], ['Rename', () => run('space.rename', { id: i.id })], details]
   const list = [[isPinned(i, view.state) ? 'Unpin' : 'Pin', () => view.pin(i)]]
-  if (i.kind) list.push(['Rename', () => run(i.kind + '.rename', { id })])
+  if (i.kind) list.push(['Rename', () => renameItem(view, i)])
   if (i.kind === 'space') {
-    list.unshift(['New discussion…', () => chooseAgent(id)], ['New tab', () => newTab(i)])
+    list.unshift(['New discussion…', whileCurrent(view, i, () => chooseAgent(id, view.options?.language))],
+      ['New tab', whileCurrent(view, i, () => newTab(i))])
     list.push(['Color…', () => openColorPicker(view, i)])
-    if (view.state.page === 'Spaces') list.push([foldLabel(view, i), () => toggleTabFolds(view, [i])])
+    if (view.state.page === 'Spaces' && !view.query) list.push([foldLabel(view, i), () => toggleTabFolds(view, [i])])
     list.push(closeSpace, visibilityAction(view, i))
   }
   if (movableRow(view, i)) list.push(['Move to…', () => openMovePicker(view, i)])
@@ -122,6 +147,12 @@ export function menuActions(view, i) {
   return list
 }
 
+export function openSettings(view) {
+  const actions = settingsActions(view)
+  openPicker(view, { title: translate(view, 'Watchdesk settings'),
+    choices: actions.map(([title, run]) => ({ id: title, label: translate(view, title), run })) })
+}
+
 export function settingsActions(view) {
   return [
     ['Watchdesk options in Look…', () => run('app.settings', { section: 'look' })],
@@ -132,10 +163,11 @@ export function settingsActions(view) {
     ['Reset Watchdesk width to 300 px', () => run('layout.resize', { id: 'sidebar', px: 300 })],
     ['Reset Watchdesk pins and folds', () => Object.assign(view.state, { pins: {}, folds: {}, last: null })],
     ['Review idle agents…', () => openIdleReview(view)],
+    ['Keyboard shortcuts', () => openDialog(view, 'shortcuts', {})],
     ['Hidden Spaces', () => view.change('Hidden Spaces')],
     ['Conversation history', () => openHistory(undefined, view)],
     ['Reveal active tab', () => view.command('reveal')],
-    ...(view.state.page === 'Spaces' ? [['Fold or unfold all spaces · ⇧Z', () => toggleTabFolds(view, visibleProjects(view))]] : []),
+    ...(view.state.page === 'Spaces' && !view.query ? [['Fold or unfold all spaces', () => toggleTabFolds(view, visibleProjects(view))]] : []),
     ['Switch to Herdr (default)', () => run('layout.switch', { name: 'main' })],
   ]
 }
@@ -176,6 +208,7 @@ export const foldLabel = (view, project) => spaceExpanded(view, project) ? 'Fold
 // One space: fold it when fully open, else open it and all its tabs.
 // Several (Shift+Z): fold them all when any is fully open, else open everything.
 export function toggleTabFolds(view, projects) {
+  if (view.query) return // Search shows everything open: folding would only change hidden rows.
   const fold = projects.length === 1 ? spaceExpanded(view, projects[0]) : projects.some((p) => spaceExpanded(view, p))
   for (const p of projects) view.state.folds[p.id] = fold
   for (const tab of projects.flatMap((p) => p.children)) view.state.folds[tab.id] = fold
@@ -190,7 +223,7 @@ function renameRow(view, row) {
     return true
   }
   if (view.state.page !== 'Spaces' || i.hidden) return false
-  if (i.kind) run(i.kind + '.rename', { id: i.targetId ?? i.id })
+  if (i.kind) renameItem(view, i)
   else if (i.pane && !i.ended) run('pane.rename', { pane: i.pane })
   else return false
   return true
@@ -211,7 +244,7 @@ function reorderKey(view, row, step) {
   if (i.kind === 'space') {
     const list = orderedProjects(view)
     const next = neighbourProject(list, i, step)
-    if (next && canReorderProjects(view.state, i, next)) reorderProjects(view.state, i, next, step > 0, list)
+    if (next && !departed(view, i) && !departed(view, next) && canReorderProjects(view.state, i, next)) reorderProjects(view.state, i, next, step > 0, list)
     view.target = i.id
   } else if (i.kind === 'tab') {
     const next = neighbourTab(containingProject(view, view.at), view.state, i, step)
@@ -228,7 +261,6 @@ export function menuKey(row) {
 
 export function showMenu(view, row, index, keyboard = false) {
   hideTip(view)
-  view.picker = null
   view.menu = row.id
   view.menuKey = menuKey(row)
   view.at = index
@@ -243,9 +275,14 @@ export function selectAction(view, action) {
   action()
 }
 
-function menuKeydown(view, row, key, held = false) {
-  if (key === 'enter' && held) return
-  const choices = view.menu === 'settings' ? settingsActions(view) : menuActions(view, row.i)
+function menuKeydown(view, row, e) {
+  const key = e.key
+  if (key === 'enter' && e.is_held) return
+  const choices = menuActions(view, row.i)
+  // The menu prints these letters, so they work while it is open.
+  const letter = plainKey(e) && !e.modifiers?.shift && !e.is_held &&
+    choices.find(([title]) => actionKey(view, title) === key.toUpperCase())
+  if (letter) return selectAction(view, letter[1])
   // Match by label so a newly arrived reply cannot shift Enter onto another action.
   const at = choices.findIndex(([name]) => name === view.choice)
   const n = choices.length
@@ -267,24 +304,10 @@ export function keydown(view, e, cx) {
     cx.stop_propagation()
     return
   }
-  if (view.picker) {
-    if (pickerKey(view, k, cx, e.is_held)) {
-      cx.stop_propagation()
-      cx.notify()
-    }
-    return
-  }
-  if (view.editor || view.teamPicker) {
-    if (k === 'escape') {
-      view.editor = view.teamPicker = null
-      view.handle.focus()
-      cx.stop_propagation()
-      cx.notify()
-    }
-    return
-  }
   const info = row?.kind === 'node' && plainKey(e)
-  if (!view.searching && !view.menu && tipKey(view, k, info && menuKey(row))) {
+  // A repeat of I must not dismiss the details it just opened.
+  if (k === 'i' && e.is_held && info && !view.searching && !view.menu) return cx.stop_propagation()
+  if (!view.searching && !view.menu && tipKey(view, k, info && !e.is_held && menuKey(row))) {
     cx.stop_propagation()
     cx.notify()
     return
@@ -293,13 +316,14 @@ export function keydown(view, e, cx) {
     if (view.menu) view.menu = null
     else if (view.query || view.searching) view.clear()
     else run('pane.go', { direction: 'right' })
-  } else if (view.menu) menuKeydown(view, row, k, e.is_held)
+  } else if (view.menu) menuKeydown(view, row, e)
   else if (view.searching) return
   else if ((k === '[' || k === ']') && plainKey(e)) {
     const next = pages.indexOf(view.state.page) + (k === ']' ? 1 : -1)
     view.change(pages[(next + pages.length) % pages.length])
   } else if (k === 'h' && plainKey(e)) openHistory(undefined, view)
   else if (k === 'n' && plainKey(e)) view.nextRequest()
+  else if (k === '?' || k === '/' && e.modifiers?.shift) openDialog(view, 'shortcuts', {})
   else if (k === '/') view.input.focus()
   else if ((k === 'down' || k === 'up') && e.modifiers?.alt && !e.modifiers?.platform && !e.modifiers?.control) {
     if (row && !e.is_held) reorderKey(view, row, k === 'down' ? 1 : -1)
@@ -323,7 +347,9 @@ export function keydown(view, e, cx) {
     // A held Enter that just closed a menu or picker must not open the row.
     if (!e.is_held) view.activate(row, cx)
   }
-  else if (k === 'p' && row.kind === 'node' && !i.hidden) view.pin(i)
+  else if (k === 'p' && info && !e.modifiers?.shift && !i.hidden) {
+    if (!e.is_held) view.pin(i)
+  }
   else if (k === 'z' && plainKey(e) && view.state.page === 'Spaces') {
     const project = !e.is_held && containingProject(view, view.at)
     if (project) toggleTabFolds(view, [project])
@@ -345,7 +371,7 @@ function detachedKey(view, d, k) {
 
 function branchKey(view, row, k) {
   if (row.branch || row.kind === 'head') {
-    if (k === 'space' || row.closed === (k === 'right')) return view.toggle(row)
+    if (!view.query && (k === 'space' || row.closed === (k === 'right'))) return view.toggle(row)
     if (k === 'right') return view.move(view.at + 1)
   }
   if (k === 'left') {

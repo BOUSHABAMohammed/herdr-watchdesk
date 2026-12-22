@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
-import { calls, pane, reset } from './focus-host.mjs'
+import { calls, mountDialog, pane, reset } from './focus-host.mjs'
 register('./focus-host.mjs', import.meta.url)
 const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
 const { selectTab } = await import('../mods/herdr-watchdesk-tabs/sidebar.js')
@@ -27,6 +27,17 @@ function get(el, id) {
   }
 }
 const click = id => get(render(),id).click({},cx)
+const dialog = () => mountDialog(Focus,v,cx)
+async function startTeam(task='') {
+  action(v.model.roots[0],'Start team…')
+  const d=dialog()
+  await pending
+  d.copy.task.set_value(task)
+  d.click('start-team')
+  await pending
+  render()
+  return d
+}
 function action(i,title) { new Map(menuActions(v,i)).get(title)() }
 const item = id => v.model.items.get(id)
 function agent(address, status, kind) {
@@ -162,9 +173,10 @@ test('snooze expires and a different request immediately overrides it',()=>{
 
 test('role labels, tone, live activity, model and filters work for helpers without panes',()=>{
   action(item('c'),'Role or alias…')
-  click('Architect')
-  click('tone-accent')
-  click('apply-role')
+  const d=dialog()
+  d.copy.input.set_value('Architect')
+  d.click('tone-accent')
+  d.click('apply-role')
   v.change('Agents')
   v.query='role:arch is:waiting'
   render()
@@ -177,16 +189,12 @@ test('role labels, tone, live activity, model and filters work for helpers witho
   assert.equal(item('c').activity,'')
 })
 
-test('saved searches can be applied and forgotten',()=>{
-  v.query='is:working'
+test('quick filter chips search Agents',()=>{
   click('filters')
-  click('save-filter')
-  click('apply-is:working')
+  click('is-working')
   render()
+  assert.equal(v.state.page,'Agents')
   assert.deepEqual(ids(),['a'])
-  click('filters')
-  click('forget-is:working')
-  assert.deepEqual(v.state.filters,[])
 })
 
 test('quiet is an observation, never a failure. Journal is bounded and excludes output',()=>{
@@ -201,8 +209,9 @@ test('quiet is an observation, never a failure. Journal is bounded and excludes 
   assert.ok(!JSON.stringify(v.state.journal).includes('Activity a'))
   v.change('Inbox')
   click('journal')
-  assert.ok(get(render(),'events'))
-  click('clear-log')
+  const d=dialog()
+  assert.ok(d.get('events'))
+  d.click('clear-log')
   assert.equal(v.state.journal.length,0)
 })
 
@@ -232,12 +241,11 @@ test('terminal preview reads only on opt-in, bounds output and excludes remote t
 test('templates persist program keys and labels only and launch through installed agents',async()=>{
   pane.available=[{key:'codex',installed:true,run:['codex']}]
   pane.terminals[0].argv=['codex','secret']
-  action(v.model.tabs.get('t'),'Save team template')
+  action(v.model.tabs.get('t'),'Save as team…')
+  assert.equal(v.state.teams.length,0,'nothing is saved before Save team')
+  dialog().click('save-team')
   assert.ok(!JSON.stringify(v.state.teams).includes('secret'))
-  action(v.model.roots[0],'Start team…')
-  click('Start 1 · Tab 1')
-  await pending
-  render()
+  await startTeam()
   const [kind,args]=calls.at(-1)
   assert.equal(kind,'tab.new')
   assert.deepEqual({...args,name:undefined},{space:'s',name:undefined,argv:['codex']})
@@ -250,6 +258,7 @@ test('templates persist program keys and labels only and launch through installe
   assert.equal(v.state.roles[roleKey(item('d'))].name,'Codex')
   assert.equal(v.launch,null)
   assert.deepEqual(calls.at(-1),['tab.rename',{id:'new',name:'Tab 1'}])
+  assert.ok(!calls.some(([cmd,args])=>cmd==='notify'&&args.title==='Team launch stopped'),'a completed launch is silent')
 })
 
 test('missing interpreter uses PATH and an execution failure is not replayed',async()=>{
@@ -262,10 +271,7 @@ test('the whole team starts in one new tab. Unexpected panes stop further splits
   pane.available=[{key:'codex',installed:true,run:['codex']}]
   const roles=['Coordinator','Architect','Reviewer'].map(name=>({name,key:'codex'}))
   v.state.teams=[{name:'Debate',roles}]
-  action(v.model.roots[0],'Start team…')
-  click('Start 1 · Debate')
-  await pending
-  render()
+  await startTeam()
   pane.spaces[0].tabs[0].active=false
   pane.spaces[0].tabs.push({id:'chat',name:tempName(),active:true})
   for (const id of ['d','e','f']) {
@@ -346,10 +352,7 @@ test('a stale horizontal click cannot reveal an archived tab during a later swit
 test('a competing tab with the same name and command never receives a role, split or launch',async()=>{
   pane.available=[{key:'codex',installed:true,run:['codex']}]
   v.state.teams=[{name:'Review',roles:[{key:'codex',name:'A'},{key:'codex',name:'B'}]}]
-  action(v.model.roots[0],'Start team…')
-  click('Start 1 · Review')
-  await pending
-  render()
+  await startTeam()
   // Someone else opens a tab named like the team, running the same program.
   pane.spaces[0].tabs.push({id:'other',name:'Review',active:true})
   pane.panes.push({tab:'other',terminal:'x',pane:'otherpane'})
@@ -380,10 +383,7 @@ test('a competing tab with the same name and command never receives a role, spli
 test('a program that rewrites its visible arguments still binds through the launch wrapper',async()=>{
   pane.available=[{key:'claude',installed:true,run:['claude']}]
   v.state.teams=[{name:'Pair',roles:[{key:'claude',name:'Lead',instructions:'Plan'}]}]
-  action(v.model.roots[0],'Start team…')
-  click('Start 1 · Pair')
-  await pending
-  render()
+  await startTeam()
   pane.spaces[0].tabs.push({id:'ours',name:tempName(),active:true})
   pane.panes.push({tab:'ours',terminal:'d',pane:'pane-d'})
   pane.terminals.push({...launched('d'),foreground:{argv:['claude']}})
@@ -395,10 +395,7 @@ test('a program that rewrites its visible arguments still binds through the laun
 test('a pane whose program does not match waits, then the launch stops and names the tab left',async()=>{
   pane.available=[{key:'codex',installed:true,run:['codex']}]
   v.state.teams=[{name:'Review',roles:[{key:'codex',name:'A'},{key:'codex',name:'B'}]}]
-  action(v.model.roots[0],'Start team…')
-  click('Start 1 · Review')
-  await pending
-  render()
+  await startTeam()
   pane.spaces[0].tabs.push({id:'ours',name:tempName(),active:true})
   pane.panes.push({tab:'ours',terminal:'d',pane:'pane-d'})
   pane.terminals.push({...agent('d','idle'),argv:['/bin/zsh','-l'],foreground:{argv:['vim']}})
@@ -511,13 +508,11 @@ test('four saved roles receive distinct instructions and a one-off task as a sin
   pane.available=['codex','claude'].map(key=>({key,run:key==='codex'?[key,'--no-daemon']:[key],installed:true}))
   v.state.teams=[{name:'Review',roles}]
   action(v.model.roots[0],'Start team…')
-  click('edit-0')
-  v.teamPicker.edit.fields.forEach((f,n)=>f.set_value('Check '+n))
-  click('save-instructions')
-  v.teamPicker.task.set_value('Review "Cart" & tests')
-  click('Start 1 · Review')
-  await pending
-  render()
+  const d=dialog()
+  d.click('edit-team')
+  d.copy.draft.members.forEach((m,n)=>m.instructions.set_value('Check '+n))
+  d.click('save-team')
+  await startTeam('Review "Cart" & tests')
   pane.spaces[0].tabs[0].active=false
   pane.spaces[0].tabs.push({id:'review',name:tempName(),active:true})
   for (const id of ['d','e','f','g']) {
@@ -534,10 +529,12 @@ test('four saved roles receive distinct instructions and a one-off task as a sin
 test('unsupported prompt programs cannot partially launch a team',async()=>{
   pane.available=[{key:'codex',installed:true,run:['codex']},{key:'other',installed:true,run:['other']}]
   v.state.teams=[{name:'Review',roles:[{key:'codex',name:'A'},{key:'other',name:'B',instructions:'Review'}]}]
-  action(v.model.roots[0],'Start team…')
-  click('Start 1 · Review')
+  await startTeam()
+  assert.ok(!v.launch,'the dialog refuses')
+  // The sidebar checks again: programs can change after the dialog looked.
+  v.command('dialog:'+encodeURIComponent(JSON.stringify({nonce:v.dialog.nonce,start:v.state.teams[0].id,team:v.state.teams[0],space:'s',task:''})),cx)
   await pending
-  render()
+  assert.equal(calls.findLast(([cmd])=>cmd==='notify')[1].title,'Team launch stopped')
   assert.equal(v.launch,null)
   assert.ok(!calls.some(([cmd])=>cmd==='tab.new'))
 })

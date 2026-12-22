@@ -1,5 +1,5 @@
 import { tabLabel } from './model.js'
-import { translate } from './strings.js'
+import { counted } from './strings.js'
 
 // Count each agent in its owning tab, never a second time through a parent link.
 export function missions(model) {
@@ -15,11 +15,11 @@ export function missions(model) {
   return byTab
 }
 
-const labels = { blocked: 'waiting', failed: 'failed', working: 'working', done: 'new', idle: 'idle', unknown: 'unknown' }
+const labels = { blocked: 'waiting', failed: 'failed', working: 'working', done: 'done', idle: 'idle', unknown: 'unknown' }
 
 export function summary(v, team) {
   return Object.entries(labels).filter(([k]) => team.counts[k])
-    .map(([k, label]) => team.counts[k] + ' ' + translate(v, label)).join(' · ')
+    .map(([k, label]) => counted(v, team.counts[k], label, label)).join(' · ')
 }
 
 export function compactMember(options, team) {

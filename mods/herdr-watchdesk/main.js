@@ -1,6 +1,7 @@
 import { translate } from './strings.js'
-import { advanceTeam, teamPicker } from './teams.js'
-import { toolsPanel, inboxBar, rolePanel } from './tools.js'
+import { dialogReply, dialogView, initDialog } from './dialog.js'
+import { advanceTeam } from './teams.js'
+import { toolsPanel, inboxBar, teamsBar } from './tools.js'
 import { View, div } from 'gpui-kit'
 import { v_flex, ScrollHandle, InputState } from 'gpui-base'
 import {
@@ -36,12 +37,11 @@ import { agentPicker, loadAgents } from './discussion.js'
 import { supervise, requests, alertText, selectedProject } from './supervision.js'
 import { snapshot, totals, emptyState } from './model.js'
 import { followTab, restoreSelection, navigationTree } from "./navigation.js"
-import { rows } from './rows.js'
+import { rows, withGuides } from './rows.js'
 import { isPinned } from './projects.js'
-import { menuKey, showMenu, keydown, openItem } from './actions.js'
+import { menuKey, showMenu, keydown, openItem, departed } from './actions.js'
 import { hideTip } from './tips.js'
-import { header, banner, panel, search, row, footer, emptyList, storageNotice, dragBar } from './ui.js'
-import { pickerPanel } from './picker.js'
+import { header, banner, search, row, footer, emptyList, storageNotice, dragBar } from './ui.js'
 import { cancelDrag, endDrag, trackDrag } from './drag.js'
 import { pruneColors, spaceTints } from './colors.js'
 import { visibleProjects } from './projects.js'
@@ -59,6 +59,14 @@ function replySignature(records) {
     signature += id + ':' + r.results.length + ':' + (r.results[0]?.key ?? '') + ':' + !!r.results[0]?.seen + '|'
   }
   return signature
+}
+
+// Folds of closed spaces, tabs and terminals would otherwise stay saved forever.
+function pruneFolds(state, model) {
+  const live = new Set([...model.roots.map(s => s.id), ...model.tabs.keys(), ...model.items.keys()])
+  for (const key of Object.keys(state.folds)) {
+    if (!key.startsWith('group:') && !live.has(key.replace(/^(history|team):/, ''))) delete state.folds[key]
+  }
 }
 
 function readData() {
@@ -93,6 +101,7 @@ export default class Focus extends View {
     if (props()?.closeTarget || props()?.idleReview || props()?.detachedTarget) return initClose(this, cx, dialogLoad)
     if (props()?.history) return loadHistory(this, props().history, cx, dialogLoad)
     if (props()?.review) return loadReview(this, props().review, cx)
+    if (props()?.dialog) return initDialog(this, props().dialog, cx)
     if (props()?.discussionSpace) return loadAgents(this, props().discussionSpace, cx)
     this.menu = this.menuKey = null
     this.list = []
@@ -121,7 +130,6 @@ export default class Focus extends View {
     })
     this.input.on('focus', (_, cx) => {
       hideTip(this)
-      this.picker = null
       this.searching = true
       cx.notify()
     })
@@ -140,13 +148,14 @@ export default class Focus extends View {
     cx.timer.every(30000, (c) => c.notify())
     cx.spawn(async (c) => {
       for (;;) {
-        this.command(await nextCommand())
+        this.command(await nextCommand(), c)
         c.notify()
       }
     })
   }
 
-  command(name) {
+  command(name, cx) {
+    if (name.startsWith('dialog:')) return dialogReply(this, name.slice(7), cx)
     if (name === 'focus') return this.handle.focus()
     if (name === 'idle-review' && this.state) return openIdleReview(this)
     if (name === 'next') return this.nextRequest()
@@ -171,7 +180,7 @@ export default class Focus extends View {
       pendingMoves: this.state.pendingMoves,
       colors,
       roles: this.state.roles, muted: this.state.muted, snoozes: this.state.snoozes,
-      filters: this.state.filters, teams: this.state.teams,
+      teams: this.state.teams,
       journal: this.options.journal === false ? undefined : this.state.journal,
       readAt: this.state.readAt,
       pins,
@@ -216,9 +225,8 @@ export default class Focus extends View {
     this.clear()
     this.menu = null
     this.resetSelection = true
-    this.editor = this.teamPicker = this.picker = null
     cancelDrag(this)
-    this.logOpen = this.tools = false
+    this.tools = false
     this.state.page = page
     this.temporaryTab = null
     this.requestedTab = null
@@ -236,10 +244,12 @@ export default class Focus extends View {
   }
 
   pin(item) {
+    if (departed(this, item)) return
     const pinned = !isPinned(item, this.state)
     for (const id of item.spaceIds ?? [item.id]) this.state.pins[id] = pinned
   }
   toggle(r) {
+    if (this.query) return
     this.state.folds[r.foldKey || r.id] = !r.closed
   }
 
@@ -319,6 +329,7 @@ export default class Focus extends View {
     if (cached?.input === input && cached.records === JSON.stringify(this.state.records)) return cached.model
     const model = snapshot(data, this.state)
     this.counts = totals(model.roots)
+    if (data.ready && !this.state.transferring && !Object.keys(this.state.pendingMoves || {}).length) pruneFolds(this.state, model)
     const replies = replySignature(this.state.records)
     this.modelCache = { input, model, records: JSON.stringify(this.state.records), replies }
     return model
@@ -342,7 +353,7 @@ export default class Focus extends View {
 
   rebuildList() {
     const selected = this.list?.[this.at]
-    this.list = rows(this.model, this.state, this.options, this.query)
+    this.list = withGuides(rows(this.model, this.state, this.options, this.query))
     restoreSelection(this, selected)
     this.resetSelection = false
   }
@@ -351,7 +362,7 @@ export default class Focus extends View {
     this.rebuildList()
     if (this.tip && (this.menu ||
       !this.list.some((r) => r.kind === 'node' && menuKey(r) === this.tip.id))) hideTip(this)
-    if (this.menu && this.menu !== 'settings') {
+    if (this.menu) {
       const index = this.list.findIndex((r) => r.kind === 'node' && r.id === this.menu && menuKey(r) === this.menuKey)
       if (index < 0) this.menu = null
       else this.at = index
@@ -377,6 +388,7 @@ export default class Focus extends View {
     if (props()?.detachedTarget) return detachedDialog(this, props())
     if (props()?.history) return historyDialog(this, props().overlay)
     if (props()?.review) return reviewDialog(this, props())
+    if (props()?.dialog) return dialogView(this, props(), cx)
     if (props()?.discussionSpace) return agentPicker(this, props())
     this.t = /** @type {Record<string, `#${string}`>} */ (theme())
     this.options = layoutOptions()
@@ -438,12 +450,9 @@ export default class Focus extends View {
   panels(box, body) {
     if (this.options.banner && this.counts.blocked + this.counts.failed) box.child(banner(this))
     if (this.storageError) box.child(storageNotice(this))
-    if (this.menu === 'settings') box.child(panel(this))
     box.child(search(this))
-    if (this.editor) box.child(rolePanel(this))
-    if (this.teamPicker) box.child(teamPicker(this))
-    if (this.picker) box.child(pickerPanel(this))
     if (this.tools) box.child(toolsPanel(this))
+    if (this.state.page === 'Teams') box.child(teamsBar(this))
     if (this.state.page === 'Inbox') box.child(inboxBar(this))
     box.child(body)
     if (this.drag) box.child(dragBar(this))

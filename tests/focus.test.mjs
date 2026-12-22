@@ -246,6 +246,7 @@ test('English review controls leave the original title and reply untouched', () 
   r.result.title = 'Titre original'
   view.options.review_rows = true
   assert.ok(!menuActions(view, r.i).some(([name]) => name === 'Mark all as reviewed'))
+  view.handle = { focus() {}, is_focused: () => true } // The dialog has the keyboard.
   const render = () => textOf(reviewDialog(view, { review: r.result, overlay: 'test' }))
   assert.match(render(), /Titre original Close · Esc Codex history · Read-only Searching local Codex history/)
   for (const [error, message] of [['missing', 'No final reply'], ['ambiguous', 'More than one turn'],

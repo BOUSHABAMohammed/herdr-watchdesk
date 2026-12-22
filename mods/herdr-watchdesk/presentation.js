@@ -1,4 +1,4 @@
-import { translate } from './strings.js'
+import { counted, translate } from './strings.js'
 import { endedReply } from './history.js'
 import { statusLabel, tabLabel } from './model.js'
 
@@ -38,6 +38,42 @@ function shorten(raw, limit) {
   return part(0, limit - 7) + '…' + part(-6)
 }
 
+// Shorten a folder so that it still reads differently from the others: show where it first differs.
+function apart(path, others) {
+  const text = short(path, 28)
+  if (!others.some(other => other !== path && short(other, 28) === text)) return text
+  let at = 0
+  for (const other of others) {
+    if (other === path) continue
+    let n = 0
+    while (n < path.length && path[n] === other[n]) n++
+    at = Math.max(at, n)
+  }
+  const from = Math.max(0, at - 12, path.lastIndexOf('/', at - 1))
+  return '…' + path.slice(from, from + 26) + (from + 26 < path.length ? '…' : '')
+}
+
+/**
+ * Destination labels. Same-named spaces get their folder, then the end of their ID.
+ * @param {{id: string, name: string, machine?: string, path?: string}[]} list
+ */
+export function spaceLabels(list) {
+  const labels = list.map(s => s.name + (s.machine ? ' · ' + s.machine : ''))
+  const repeated = all => all.map(label => all.indexOf(label) !== all.lastIndexOf(label))
+  const twins = repeated(labels)
+  const names = labels.slice()
+  list.forEach((s, n) => {
+    if (!twins[n] || !s.path) return
+    const others = list.filter((other, m) => names[m] === names[n] && other.path).map(other => other.path)
+    labels[n] += ' · ' + apart(s.path, others)
+  })
+  repeated(labels).forEach((again, n) => { if (again) labels[n] += ' · ' + list[n].id.slice(-4) })
+  return labels
+}
+
+// The whole path: callers wrap it, so two long paths never read alike.
+export const startsIn = (v, folder) => translate(v, 'Starts in') + ' ' + folder
+
 // A live done report can become idle independently of the saved review queue.
 function activity(i) {
   if (!i.agent) return ''
@@ -73,12 +109,12 @@ function info(i, model) {
 
 // Deduplicate the original fields before composing labels. A breadcrumb or
 // prejoined project string would reintroduce the same space, tab and folder.
-function information(data, space, item) {
+function information(data, space, item, v) {
   const location = space?.location
   const path = data.path || location?.path
   const titles = unique(data.title, item.activity, item.modelName, data.preview, ...(data.titles || []))
   const names = titles.filter((s) => s !== path)
-  const context = [data.kind, data.app, activity(item), location?.machine]
+  const context = [data.kind, data.app, translate(v, activity(item)), location?.machine]
   const meta = join(...context.filter((s) => !titles.includes(s))) + (item.suffix || '')
   const separatePath = path && !names.some((s) => s.endsWith(' ' + path))
   const lines = unique(...names, space?.name, separatePath && path, meta)
@@ -93,23 +129,24 @@ function information(data, space, item) {
 // Supervise() refreshes these on every render. Everything else is fixed for one model.
 const liveFields = (i) => [i.role, i.activity, i.modelName].join('\u0000')
 
-export function describe(i, model) {
-  const key = liveFields(i)
+/** @param {any} [v] whose language the status words are in */
+export function describe(i, model, v = {}) {
+  const key = liveFields(i) + '\u0000' + v.options?.language
   const cached = model.labels?.get(i)
   if (cached?.key === key) return cached.value
-  const value = label(i, model)
+  const value = label(i, model, v)
   model.labels?.set(i, { key, value })
   return value
 }
 
-function label(i, model) {
+function label(i, model, v) {
   const space = i.kind === 'space' ? i : i.space || model.tabs.get(i.tab)?.space
   const data = info(i, model)
   const project = join(space?.name, space?.location?.machine, space?.location?.path)
   const uniqueTitle = i.role || i.agent && i.title && !i.customName
   const title = data.title + (uniqueTitle ? '' : i.suffix || '')
   const type = join(data.kind, data.app)
-  return { ...data, title, type, project, ...information(data, space, i) }
+  return { ...data, title, type, project, ...information(data, space, i, v) }
 }
 
 function relation(model, r) {
@@ -122,7 +159,7 @@ function details(v, r, data, age, limit) {
   const i = r.i, detailed = v.options.density === 'detailed'
   if (i.hidden) {
     const n = i.children.length
-    const tabs = n + (n === 1 ? ' tab' : ' tabs')
+    const tabs = counted(v, n, 'tab', 'tabs')
     const preview = r.previewTab && (v.query || r.previewTab.named) ? tabLabel(r.previewTab) : ''
     return [join(i.machine, short(data.path, limit)), join(tabs, short(preview, limit))]
   }
@@ -138,7 +175,7 @@ function details(v, r, data, age, limit) {
 }
 
 export function rowText(v, r, age) {
-  const data = describe(r.i, v.model)
+  const data = describe(r.i, v.model, v)
   const result = baseText(v, r, data, age)
   if (!r.i.agent) return result
   const { activity, modelName, quiet } = r.i

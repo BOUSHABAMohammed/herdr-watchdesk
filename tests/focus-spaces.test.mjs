@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
-import { calls, pane, reset } from './focus-host.mjs'
+import { calls, mountDialog, pane, reset } from './focus-host.mjs'
 import { emptyState } from '../mods/herdr-watchdesk/model.js'
 
 register('./focus-host.mjs', import.meta.url)
@@ -120,8 +120,9 @@ test('hiding is persisted only in Focus and reversible without closing anything'
   view.state.folds['group:done'] = false
   view.render(cx)
   assert.ok(view.list.some((r) => r.id === 'remote/t'))
-  view.menu = 'settings'
-  find(view.render(cx), 'action-Show all hidden spaces').click({}, cx)
+  find(view.render(cx), 'settings').click({}, cx)
+  mountDialog(Focus, view, cx).click('pick-Show all hidden spaces')
+  calls.length = 0
   assert.ok(find(view.render(cx), 'row1'))
   assert.deepEqual(view.state.hiddenSpaces, [])
   assert.deepEqual(calls, [])
@@ -131,7 +132,7 @@ async function discussionPicker() {
   find(openMenu(true), 'action-New discussion…').click({}, cx)
   assert.equal(view.menu, null)
   assert.equal(calls[0][0], 'overlay')
-  assert.equal(calls[0][1].kind, 'popup')
+  assert.equal(calls[0][1].kind, 'dialog')
   pane.props = { ...calls[0][1].props, overlay: 'choice' }
   pane.available = [
     { key: 'absent', installed: false, run: ['absent'] },

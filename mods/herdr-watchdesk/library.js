@@ -218,6 +218,9 @@ function key(v, e, cx, close) {
   cx.notify()
 }
 
+// Escape closes only while this window has the keyboard, and goes back first from a transcript.
+const closeLabel = v => (v.handle.is_focused() || v.editing) && !(v.page && !v.busy) ? 'Close · Esc' : 'Close'
+
 export function historyDialog(v, overlay) {
   v.t = theme()
   const close = () => closeOverlay(overlay)
@@ -226,7 +229,7 @@ export function historyDialog(v, overlay) {
     .text_size(13).text_color(v.t.foreground).on_key_down((e, cx) => key(v, e, cx, close))
     .child(line().child(div().flex_1().font_semibold().text_size(15).child(title))
       .when(!v.saved && !v.page, b => b.child(button(v, 'refresh', 'Refresh', cx => refresh(v, cx))))
-      .child(button(v, 'exit', 'Close · Esc', close)))
+      .child(button(v, 'exit', closeLabel(v), close)))
   if (v.archivesOnly) box.child(note(v, 'Local conversation access is off. Enable it in Settings → Look for live history.'))
   if (!v.page && !v.tab) box.child(searchBar(v))
   if (!v.page && !v.saved && v.scope !== 'Archived') box.child(outputOption(v))

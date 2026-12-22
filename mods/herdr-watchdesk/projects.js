@@ -1,16 +1,17 @@
 // Compare absolute paths conservatively. Resolving ".." would require knowing
-// about symlinks on the terminal's own machine.
-function folderKey(path) {
+// about symlinks on the terminal's own machine. Roots stay: "/" and "C:/".
+function folderPath(path) {
   if (typeof path !== 'string') return
   if (/^[a-z]:[\\/]/i.test(path) || path.startsWith('\\\\')) path = path.replace(/\\/g, '/')
   if (!path.startsWith('/') && !/^[a-z]:\//i.test(path)) return
   const parts = path.split('/')
   if (parts.includes('..')) return
   const key = parts.filter((part) => part !== '.').join('/').replace(/\/+$/, '')
-  if (key && !/^[a-z]:$/i.test(key)) return key
+  return !key ? '/' : /^[a-z]:$/i.test(key) ? key + '/' : key
 }
 
-export function spaceLocations(spaces, panes) {
+// The folder a space's terminals share, else its own.
+function sharedFolders(spaces, panes) {
   const byTab = new Map()
   const locations = new Map()
   for (const space of spaces) {
@@ -19,14 +20,49 @@ export function spaceLocations(spaces, panes) {
     for (const tab of space.tabs) byTab.set(tab.id, paths)
   }
   for (const pane of panes) {
-    if (pane.terminal && pane.cwd) byTab.get(pane.tab)?.add(folderKey(pane.cwd))
+    if (pane.terminal && pane.cwd) byTab.get(pane.tab)?.add(folderPath(pane.cwd))
   }
   return (space) => {
     const paths = locations.get(space.id)
     if (paths.size > 1) return
-    const path = paths.size ? paths.values().next().value : folderKey(space.folder)
-    if (path) return { path, machine: space.machine ?? null, key: JSON.stringify([space.machine ?? null, path]) }
+    return paths.size ? paths.values().next().value : folderPath(space.folder)
   }
+}
+
+// Grouping: a filesystem root says nothing about a project, so it never groups spaces.
+export function spaceLocations(spaces, panes) {
+  const shared = sharedFolders(spaces, panes)
+  return (space) => {
+    const path = shared(space)
+    if (path && path !== '/' && !/^[a-z]:\/$/i.test(path))
+      return { path, machine: space.machine ?? null, key: JSON.stringify([space.machine ?? null, path]) }
+  }
+}
+
+/**
+ * The folder shown for a destination space ID, and passed to new tabs there, from live data:
+ * the folder its terminals share, else its own, else where the terminal it shows is. Null if unknown.
+ */
+export function shownFolder(spaces, panes) {
+  const shared = sharedFolders(spaces, panes)
+  return id => {
+    const space = spaces.find(s => s.id === id)
+    if (!space) return
+    const tabs = new Set(space.tabs.map(t => t.id))
+    const active = space.tabs.find(t => t.active)?.id
+    const open = panes.filter(p => p.terminal && tabs.has(p.tab))
+    const shown = [...open.filter(p => p.tab === active && p.focused), ...open]
+    return shared(space) || folderPath(space.folder) || shown.map(p => folderPath(p.cwd)).find(Boolean) || null
+  }
+}
+
+/** Every folder a space's terminals are in, to tell whether a Move destination changed. */
+export function folderSet(spaces, panes, id) {
+  const space = spaces.find(s => s.id === id)
+  if (!space) return
+  const tabs = new Set(space.tabs.map(t => t.id))
+  const paths = panes.filter(p => tabs.has(p.tab) && p.terminal && p.cwd).map(p => folderPath(p.cwd))
+  return JSON.stringify(paths.length ? [...new Set(paths)].sort() : [folderPath(space.folder)])
 }
 
 function projectTarget(spaces) {

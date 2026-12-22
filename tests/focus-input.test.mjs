@@ -289,7 +289,7 @@ test('folded space keeps one accessible spinner until the last working agent sto
   report('done')
   checkWorking(0, 'row0')
   pane.options.review_rows = true
-  assert.ok(elements(rendered('row0')).some(e => e.accessible === '1 agent with a new reply'))
+  assert.ok(elements(rendered('row0')).some(e => e.accessible === '1 agent finished · Not read yet'))
   assert.deepEqual(calls, [])
 })
 

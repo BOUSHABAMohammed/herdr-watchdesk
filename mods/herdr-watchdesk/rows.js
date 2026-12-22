@@ -139,8 +139,7 @@ export function rows(model, state, options, query) {
     const closed = folded(id, !inbox && status === 'unknown')
     const waitKind = status === 'blocked' ? commonWaitKind(list) : undefined
     const name = status === 'ended' ? 'Ended' : statusLabel(status, waitKind)
-    const newReplies = status === 'done' ? count : 0
-    out.push({ kind: 'head', name, id, status, waitKind, count, newReplies, closed, depth: 0 })
+    out.push({ kind: 'head', name, id, status, waitKind, count, closed, depth: 0 })
     if (!closed) for (const i of list) out.push({ kind: 'node', i, id: i.id, depth: 0, group: status })
   }
   const detachedIds = new Set((model.detached || []).map(d => d.id))
@@ -152,7 +151,8 @@ export function rows(model, state, options, query) {
     const id = 'group:detached'
     const closed = folded(id)
     const newReplies = list.filter(d => d.unread).length
-    out.push({ kind: 'head', name: 'Detached', id, count: list.length, newReplies, closed, depth: 0 })
+    out.push({ kind: 'head', name: 'Detached', id, count: list.length, newReplies,
+      unread: list.find(d => d.unread), closed, depth: 0 })
     // A filter can match a helper without its parent: show matches flat.
     if (!closed) for (const d of list) out.push({ kind: 'detached', i: d, id: d.id, depth: needle ? 0 : d.depth || 0, group: 'detached' })
   }
@@ -168,4 +168,17 @@ export function rows(model, state, options, query) {
       if (options.empty || space.children.length) visit(space, 0, null, false)
     }
   return out
+}
+
+// Which vertical lines run through each row. guides[l] is true when a row below still
+// belongs to the same parent at depth l, so the line continues past this row.
+export function withGuides(list) {
+  const open = []
+  for (let n = list.length - 1; n >= 0; n--) {
+    const row = list[n], depth = row.depth || 0
+    row.guides = Array.from({ length: depth + 1 }, (_, l) => l > 0 && !!open[l])
+    open.length = depth + 1
+    open[depth] = true
+  }
+  return list
 }

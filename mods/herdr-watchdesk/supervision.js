@@ -5,6 +5,12 @@ const eventKey = i => [i.status, i.waitKind, i.newReply, i.raw?.turn, i.since, i
 const identity = i => [i.id, i.tab, i.raw?.created_ms].join(':')
 export const spaceOf = (v, i) => v.model.tabs.get(i.tab)?.space
 export const roleKey = i => JSON.stringify([i.tab, i.pane || i.id, i.pane ? '' : i.raw?.created_ms])
+// The role a team gave this pane, known before its program reports. Only for that program:
+// a shell left by an exited agent keeps none.
+export const programRole = (state, i) => {
+  const saved = !i.kind && state.roles?.[roleKey(i)]
+  return saved && saved.key && saved.key === i.program?.key ? saved : undefined
+}
 export const projectKey = i => i?.location?.key || i?.id
 export const snoozed = (state, i, now = Date.now()) => {
   const s = state.snoozes?.[i.id]
@@ -40,7 +46,7 @@ function annotate(v, i, now) {
 
 function log(v, i, now) {
   const journal = v.state.journal ??= []
-  const status = i.ended && i.status !== 'failed' ? 'Ended' : i.newReply ? 'New reply' : statusLabel(i.status, i.waitKind)
+  const status = i.ended && i.status !== 'failed' ? 'Ended' : i.newReply ? 'Done' : statusLabel(i.status, i.waitKind)
   const tab = v.model.tabs.get(i.tab)
   const mission = tab ? tab.space.name + ' / ' + tabLabel(tab) : i.crumb
   journal.unshift({ mission, at: now, id: i.id, tab: i.tab, name: i.role || i.name, context: i.crumb, status })
@@ -51,6 +57,13 @@ export function supervise(v, now = Date.now()) {
   const next = new Map(), activity = new Map(), changed = []
   if (v.options.journal === false) delete v.state.journal
   v.activity ??= new Map()
+  // A signed-out or starting agent has no status yet.
+  for (const i of v.model.items.values()) {
+    if (i.agent || i.kind) continue
+    const role = programRole(v.state, i)
+    i.role = role?.name
+    i.tone = role?.tone
+  }
   for (const i of v.model.agents) {
     const id = identity(i)
     activity.set(id, annotate(v, i, now))

@@ -26,8 +26,8 @@ export function followTab(v) {
   const tab = v.model.tabs.get(v.requestedTab)
   if (tab?.active) {
     v.requestedTab = null
-    v.editor = v.teamPicker = v.menu = null
-    v.tools = v.logOpen = false
+    v.menu = null
+    v.tools = false
     if (v.state.hiddenSpaces.includes(tab.space.id)) {
       v.state.page = 'Hidden Spaces'
       v.target = tab.space.id
