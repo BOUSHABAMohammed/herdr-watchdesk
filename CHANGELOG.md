@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.0
+
+- On macOS, Watchdesk asks an eligible idle Pi session to exit and waits for its original shell before closing the terminal. A stale Pi label and reviewed replies no longer cause a false timeout.
+- Graceful close runs in the background. Click Herdr’s progress notification to cancel the remaining steps, or **Close paused** to review a problem. Timeouts never trigger a forced close.
+- **Settings → Look → Confirm safe closes** is off by default. Turn it on to confirm even ordinary shells and verified idle Pi sessions. Working, waiting, unread and uncertain agents still require review.
+- **Review idle agents** now includes Pi. For other known agents, Watchdesk shows manual exit instructions instead of typing into the terminal.
+
 ## v1.3.0
 
 - **Teams** opens as a centered dialog where you create, edit, delete and start teams. Choose a program, role and instructions for each agent, and the space to start in. **Save team template** is now **Save as team…** and opens the editor first.

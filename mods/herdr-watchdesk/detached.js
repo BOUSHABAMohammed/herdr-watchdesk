@@ -2,6 +2,7 @@ import { agents, checking, exec, machines, openOverlay, panes, run, settings, sp
 import { hasUnseenBookmark, recordSeenTurn } from './history.js'
 import { snapshot } from './model.js'
 import { mirrorUnknown } from './storage.js'
+import { shutdownPlan } from './shutdown.js'
 
 const SAMPLE_MS = 30000
 const PINNED = 'herdr.pinned'
@@ -331,7 +332,8 @@ export function inspectDetached(target, load) {
     title: d.name, context: [d.project.name, d.machine, d.cwd].filter(Boolean).join('  /  '),
     reference: [d.id, d.pid && 'PID ' + d.pid].filter(Boolean).join('  /  '),
     warnings: warnings(d, scope, unknown),
-    reason: 'Terminating ends the program and loses unsaved terminal input.' + stopping + ' This cannot be undone.',
+    reason: [shutdownPlan([d, ...scope], false).hint,
+      'Terminating ends the program and loses unsaved terminal input.' + stopping + ' This cannot be undone.'].filter(Boolean).join(' '),
     revision: JSON.stringify([d.id, d.created, d.pid, observed, unknown]),
     // Without the sidebar's state, unread replies and moves cannot be ruled out.
     canTerminate: !unknown,

@@ -2,12 +2,12 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
 
-[Download the 16-second Teams demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.3.0/Herdr-Watchdesk.mp4) to see how to set up a reviewer and tester, choose a space, and track both agents in Teams and Inbox. The demo uses simulated project and agent data.
+[Download the 16-second Teams demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.4.0/Herdr-Watchdesk.mp4) to see how to set up a reviewer and tester, choose a space, and track both agents in Teams and Inbox. The demo uses simulated project and agent data.
 
 **Why Watchdesk**
 
 - **Reusable teams.** Build a team from the programs you have installed, with a role and instructions for each agent. Start the whole team in one new tab and follow it as one mission in the Teams view.
-- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers a question in place. Finished work shows a **Done** badge instead of a button, and clears when Herdr marks it as seen. Each agent appears once, even after several turns. Closing a tab from the sidebar warns about pending work and can offer to archive it first; the horizontal × asks before replacing the last tab.
+- **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers a question in place. Finished work shows a **Done** badge instead of a button, and clears when Herdr marks it as seen. Each agent appears once, even after several turns. Closing a tab from the sidebar or tab strip warns about pending work and can offer to archive it first.
 - **Local and private.** No network. Reading agent conversations is off until you turn it on, and archives stay on your disk.
 
 ![The team editor, Teams and Inbox with a simulated checkout review](preview.png)
@@ -28,13 +28,17 @@ This setting is on by default under **Settings → Look → Keep spaces open**. 
 
 Hiding a space leaves its terminals running. To free memory, open **Watchdesk settings → Review idle agents…** or find **Watchdesk · Review idle agents** in the command palette.
 
-1. Check the space, tab and terminal ID. The oldest eligible local Claude Code and Codex panes appear first. Hidden spaces are labeled.
+1. Check the space, tab and terminal ID. The oldest eligible local Claude Code, Codex and Pi panes appear first. Hidden spaces are labeled.
 2. Click **Review…**, or use ↑ and ↓ followed by Enter. Check the consequences in the confirmation dialog. Press Esc to cancel. Cancel is selected by default.
-3. Choose **Close anyway** only if you are finished with that terminal. Unsaved input is lost and history is not saved automatically. Other split panes stay open. Closing the last pane removes its tab. By default a fresh terminal keeps the space open.
+3. Choose **Close gracefully** when available. Use **Force close** or **Close anyway** only if you are finished with that terminal. Unsaved input is lost and history is not saved automatically. Other split panes stay open. Closing the last pane removes its tab. By default a fresh terminal keeps the space open.
 
-After you confirm or cancel, the list refreshes. The dialog closes when no eligible agents remain. Press Esc from the list to leave early.
+A graceful close dismisses the dialog and runs in the background. Otherwise, after you confirm or cancel, the list refreshes and closes when no eligible agents remain. Press Esc from the list to leave early.
 
-To close an agent pane directly, hover over its row in **Agents** and click **×**, or select it and press X. This works for any agent, local or remote, in any state, including focused, pinned and hidden-space panes. The confirmation lists working, waiting and failed agents, new and unreviewed replies, and pins, including those of helpers that stop with the pane. Cancel is selected by default. If the agent's activity changes while the confirmation is open, Watchdesk asks you to check again before closing.
+To close an agent pane directly, hover over its row in **Agents** and click **×**, or select it and press X. Turn on **Settings → Look → Confirm safe closes** to ask even for safe closes. Working, waiting, unread, pinned or uncertain agents still require a decision. Cancel is selected by default. Watchdesk checks the target and activity again before acting.
+
+On macOS, Watchdesk can ask an idle local Pi to quit when it recognizes the standard empty editor and the Pi process running under its original shell. It uses Python 3 to send Pi a single SIGTERM (Pi’s [session shutdown handler](https://pi.dev/docs/extensions)), observes process exit, then waits for Herdr to report the original shell before closing. You can keep working. Click Herdr’s **Closing gracefully…** notification to cancel the remaining steps. This cannot undo an exit or replacement already requested. Click **Close paused** to review a problem. A timeout never forces a close.
+
+When Watchdesk cannot verify a safe exit, cancel and quit manually at an empty agent prompt. Use `/quit` for Pi, Codex or Gemini CLI, and `/exit` for Claude Code, OpenCode or Copilot CLI (each open session). For detached agents, reattach first. Watchdesk never types into your terminal. **Force close** can interrupt work and lose unsaved input. Native Herdr actions outside Watchdesk are unchanged.
 
 The one-hour cutoff uses the last reported state change. Reading a completed reply can leave that timestamp unchanged. Keyboard activity and memory usage are not measured. Watchdesk never closes a terminal automatically.
 
@@ -42,7 +46,7 @@ In **Review idle agents**, focused, pinned, working, waiting and unreviewed sess
 
 ## Upgrade Watchdesk
 
-Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.3.0 folder, run these commands for an installer-managed copy.
+Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.4.0 folder, run these commands for an installer-managed copy.
 
 ```sh
 python3 install.py --uninstall
@@ -73,12 +77,15 @@ Read this before installing. Herdr mods are trusted code.
 | Programs run | Herdr core commands `hc label`, `hc keep` and `hc get --json` | To place helpers, move local terminals and recover interrupted moves |
 | | `/usr/bin/python3`, then `python3` (Windows: `python3`, `python`, `py -3`) running the bundled `archive.py` | When you open History, to list, read, save or delete your own snapshots in `data/herdr-watchdesk-history/`. With **Local conversations** off it touches nothing else |
 | | The same Python running `transcripts.py` and `codex_answer.py` to read agent histories | Only with **Local conversations** on |
+| | Python 3 running `quit_pi.py`, `/bin/ps` and `/usr/bin/pgrep` to check the foreground process, request shutdown with SIGTERM and observe exit | Only for graceful Pi close on macOS |
 | | `ps -Ao pid=,ppid=,rss=` on the agent's machine | While Agents lists detached agents, at most every 30 seconds |
 | | `/usr/bin/osascript` with the alert text as an argument | Only with **Desktop notifications** on (macOS) |
 | | Herdr's `knownAgents` check of installed agents, then the agents you start | When you open Teams, start a team or open New discussion |
 | Files read | `~/.codex/state_5.sqlite` (read-only), `~/.codex/sessions/**`, `~/.claude/sessions/<pid>.json`, `~/.claude/projects/*/<session>.jsonl`, `~/.copilot/session-state/<session>/events.jsonl` | Only with **Local conversations** on, for the agents involved |
 | | Terminal rows from Herdr (up to 3 hashed rows per bookmark; up to 3 shown lines with **Hover previews**) | Bookmarks always; previews only when enabled |
-| Files written | `data/herdr-watchdesk-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
+| | Up to 128 terminal rows to check for an empty Pi editor, without saving the text | When checking whether a graceful close is safe |
+| Files written | A temporary per-process lock recording the process start time to prevent duplicate signals | During graceful Pi close; a timeout can leave the lock for a retry |
+| | `data/herdr-watchdesk-history/` in the Herdr home: archive snapshots (private permissions) and short-lived `.request` files | Only when you save an archive or search history |
 | | Herdr's localStorage for this mod (bookmarks, roles, pins, teams, folds) | Always |
 | | Herdr's shared state (`shared.json`): reply titles, terminal and tab IDs, saved scroll positions, hidden-space IDs, pins and the terminals being moved, so the close and history dialogs can read them. Other mods can read shared state | Always, while the sidebar runs |
 
@@ -109,7 +116,7 @@ herdr-app status
 
 For removal, switch to another layout and close Herdr. Run `python3 install.py --uninstall` with the same home. It moves the installed files to a timestamped backup and removes only unchanged shortcuts installed by this tool. It preserves history, local preferences and visibility markers. Manual installs require moving the same four paths aside and removing the bindings you added.
 
-On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer stub. History and archives then stay unavailable until you install them (`xcode-select --install`). The sidebar works without Python.
+On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer stub. Graceful Pi close, history and archives then stay unavailable until you install them (`xcode-select --install`). The sidebar works without Python.
 
 ## Moving work
 

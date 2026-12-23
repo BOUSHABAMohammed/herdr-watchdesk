@@ -5,8 +5,8 @@ const french = {
   'Review…': 'Examiner…', 'Hidden space': 'Projet masqué', 'h since status change': ' h depuis le changement d’état',
   'No eligible agents.': 'Aucun agent à examiner.',
   'Session state unavailable. Reopen when Herdr is connected.': 'État indisponible. Réessayez après la reconnexion de Herdr.',
-  'Local Claude and Codex panes idle for at least one hour, including hidden spaces.':
-    'Panneaux locaux Claude et Codex en veille depuis au moins une heure, projets masqués inclus.',
+  'Local Claude, Codex and Pi panes idle for at least one hour, including hidden spaces.':
+    'Panneaux locaux Claude, Codex et Pi en veille depuis au moins une heure, projets masqués inclus.',
   Teams: 'Équipes', failed: 'en échec', idle: 'en veille', unknown: 'inconnus', done: 'terminés',
   'Quick reply': 'Répondre', 'Since last visit': 'Depuis la dernière visite', 'No new changes': 'Aucun changement',
   'Optional task for the whole team': 'Mission facultative pour l’équipe', Start: 'Démarrer', Edit: 'Modifier',

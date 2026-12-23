@@ -1,5 +1,5 @@
 import { hasUnseenBookmark } from './history.js'
-import { agents, run, layoutOptions, machines, openOverlay, panes, settings, spaces, terminals } from 'herdr'
+import { agents, run, layoutOptions, machines, notify, openOverlay, panes, settings, spaces, terminals } from 'herdr'
 import { keepSpaces } from './keepSpace.js'
 import { translate } from './strings.js'
 import { idleGuard } from './idleGuard.js'
@@ -10,6 +10,7 @@ import { describe } from './presentation.js'
 import { hideTip } from './tips.js'
 import { mirrorUnknown } from './storage.js'
 import { programId } from './detached.js'
+import { shutdownPlan } from './shutdown.js'
 
 export function closeKind(item) {
   if (item.kind === 'tab') return 'tab'
@@ -20,7 +21,7 @@ export function closeKind(item) {
 // A replacement terminal can reuse a pane ID, even in the same tab.
 export function identity(model, tab) {
   const members = tab.members.map(p => [
-    p.pane, p.terminal, p.mod, model.items.get(p.terminal)?.raw?.created_ms,
+    p.pane, p.terminal, p.mod, model.items.get(p.terminal)?.raw?.created_ms, model.items.get(p.terminal)?.raw?.pid,
   ]).sort((a, b) => a[0].localeCompare(b[0]))
   return JSON.stringify([tab.space.machine, tab.space.id, tab.id, tab.lastTab, members])
 }
@@ -43,16 +44,37 @@ export function requestClose(view, item, agentGuard = undefined, fromAgents = fa
   if (view.mirrorRev !== undefined) target.mirrorRev = view.mirrorRev
   if (agentGuard || fromAgents) Object.assign(target, { fromAgents: true, mirrorRev: view.mirrorRev ?? -1 })
   if (agentGuard) target.idleGuard = agentGuard
+  target.initial = foregroundGuard(view.model, tab, target)
+  routeClose(target)
+}
+
+function foregroundGuard(model, tab, target) {
+  return JSON.stringify(tab.members.filter(p => !target.pane || p.pane === target.pane).map(p => {
+    const t = model.items.get(p.terminal)?.raw
+    return [p.pane, t?.foreground?.pid, programId(t), t?.status, t?.status_ms, t?.turn]
+  }))
+}
+
+// Send only the bound target and guards, never terminal contents. The layout's
+// always-mounted command listener owns the job, not a temporary dialog.
+export function queueClose(target, approval = undefined) {
+  const payload = encodeURIComponent(JSON.stringify({ target, approval })).replace(/\./g, '%2E')
+  run('herdr-watchdesk.graceful:' + payload)
+}
+
+function routeClose(target) {
+  if (layoutOptions().confirm_safe_close === false && (!target.idleGuard || target.fromAgents))
+    return queueClose(target)
   openClose(target)
 }
 
 /** @param {object} target */
-function openClose(target) {
+export function openClose(target, retry = undefined) {
   const size = globalThis.window?.viewport_size?.()
   const zoom = Number(settings().zoom) || 1
   const width = size ? Math.min(510, Math.max(1, size.width / zoom - 32)) : 510
   const height = size ? Math.min(width < 460 ? 396 : 332, Math.max(1, size.height / zoom - 32)) : 332
-  openOverlay({ mod: 'herdr-watchdesk', kind: 'dialog', modal: true, width, height, props: { closeTarget: target } })
+  openOverlay({ mod: 'herdr-watchdesk', kind: 'dialog', modal: true, width, height, props: { closeTarget: target, ...(retry ? { retry } : {}) } })
 }
 
 // Follow helpers only until their first real pane. Never include a sibling split.
@@ -106,6 +128,17 @@ function consequences(tab, pane) {
   return text + (keepSpaces() ? ' A fresh terminal will keep this space open.' : ' This also closes the space.')
 }
 
+// The model intentionally presents saved replies on returned shells as agents.
+// Keep those records for archiving, but not as live shutdown targets.
+function returnedTerminal(i, infos, pane) {
+  const t = i.raw
+  // The pane label can outlive Pi. A reviewed bookmark makes the sidebar
+  // keep an agent row even when the original shell is back in front.
+  const shell = t?.program?.shell && t.pid > 1 && t.pid === t.foreground?.pid
+  return t?.state === 'live' && !t.program?.agent && !t.parent && !t.status && !t.report?.app &&
+    !infos.has(i.id) && !pane?.status && (shell || (!pane?.program?.agent && !pane?.app))
+}
+
 const busy = s => s === 'working' || s === 'blocked'
 
 // The freshest activity among the model, the core, AgentInfo and the pane. The model can keep
@@ -124,11 +157,17 @@ function activity(i, info, pane) {
 
 // strict: only the pane's own agent and helpers count for warnings and revalidation. The tab's
 // other saved replies (history and orphans that only keep an old tab) still drive archiving.
-function describeClose(model, tab, pane, unknown, agentList = [], strict = false) {
+function describeClose(model, tab, pane, unknown, agentList = [], strict = false, pins = {}) {
   const infos = new Map(agentList.map(a => [a.address, a]))
   const panesOf = new Map(tab.members.filter(p => p.terminal).map(p => [p.terminal, p]))
   const related = relatedAgents(model, tab, pane)
-  const list = (strict && pane ? related.filter(i => descendantOf(model, pane, i)) : related).map(i => {
+  const scoped = strict && pane ? related.filter(i => descendantOf(model, pane, i)) : related
+  const outsideUnread = strict ? related.filter(i => !scoped.includes(i) && unreadWarning(i))
+    .map(i => [i.id, i.raw?.turn, i.results.filter(r => !r.seen).map(r => r.key)]) : []
+  const returned = i => returnedTerminal(i, infos, panesOf.get(i.id))
+  const savedOnly = i => ((i.ended && !i.pane && i.status !== 'failed') || returned(i)) &&
+    !pins[i.id] && i.raw?.labels?.['herdr.pinned'] !== '1' && !unreadWarning(i)
+  const list = scoped.filter(i => !savedOnly(i)).map(i => {
     const status = activity(i, infos.get(i.id), panesOf.get(i.id))
     return status === i.status ? i : { ...i, status, waitKind: status === 'blocked' ? i.waitKind : undefined }
   })
@@ -141,15 +180,30 @@ function describeClose(model, tab, pane, unknown, agentList = [], strict = false
   const state = list.map(i => {
     const info = infos.get(i.id)
     return [i.id, i.status, i.waitKind, i.newReply, i.raw?.turn, i.raw?.status_ms, i.raw?.status, i.raw?.created_ms, i.raw?.pid,
-      i.ended, i.raw?.foreground?.pid, hasUnseenBookmark(i), i.results.length, i.results[0]?.key, info?.seq, info?.since, info?.status,
-      info?.pinned, panesOf.get(i.id)?.status, programId(i.raw), i.raw?.labels?.['herdr.seen'], i.raw?.labels?.['herdr.pinned']]
+      i.ended, returned(i) ? null : i.raw?.foreground?.pid, hasUnseenBookmark(i), i.results.length, i.results[0]?.key, info?.seq, info?.since, info?.status,
+      info?.pinned, panesOf.get(i.id)?.status, returned(i) ? null : programId(i.raw), i.raw?.labels?.['herdr.seen'], i.raw?.labels?.['herdr.pinned']]
   }).sort((a, b) => a[0].localeCompare(b[0]))
+  const members = (pane ? [pane] : tab.members.filter(p => p.terminal).map(p => model.items.get(p.terminal)))
+  const sessions = members.map(i => i?.raw)
+  const safe = !unknown && !space.machine && members.length > 0 && members.length === (pane ? 1 : tab.members.length) && ![space.id, tab.id].some(id => pins[id]) &&
+    sessions.every(t => t?.state === 'live' && t.created_ms && Number.isSafeInteger(t.pid) && t.pid > 1 && !pins[t.address] && t.labels?.['herdr.pinned'] !== '1' &&
+      (list.some(i => i.id === t.address) || (t.program?.shell && !t.report?.app && !t.status && t.pid === t.foreground?.pid))) &&
+    list.every(i => !i.ended && i.status === 'idle' && !unreadWarning(i) && !pins[i.id] &&
+      !infos.get(i.id)?.pinned && infos.get(i.id)?.status === 'idle' && panesOf.get(i.id)?.status === 'idle')
+  const plan = shutdownPlan(list, safe)
+  // An interactive shell loop can rotate child PIDs faster than replacement
+  // startup. Bind its root (identity), not each transient non-agent child,
+  // for explicit closes. Agent process identity is always included in state.
+  const processes = safe ? sessions.map(t => [t?.address, t?.foreground?.pid, programId(t)]) : []
   return {
+    spaceId: space.id, plan, sessions, pending: members.filter(i => panesOf.get(i?.id)?.status).map(i => i.id), verified: safe,
+    outsideUnread: JSON.stringify(outsideUnread), safe: safe && !outsideUnread.length && (!list.length || plan.automatic),
     replacement: keepSpaces() && tab.lastTab && (!pane || tab.members.length === 1) ? space.id : null,
     title, context, reference, reason: consequences(tab, pane),
-    warnings: closeWarnings(list, unknown),
+    warnings: closeWarnings(list, unknown) + (outsideUnread.length ? ' · Closing this tab also removes other unreviewed replies.' : ''),
     review: reviewTarget(list.filter(i => visibleItem(i, options))), archive: related.length > 0 && options.warn !== false && options.conversations === true,
-    revision: JSON.stringify([title, context, state, unknown, keepSpaces()]),
+    processGuard: JSON.stringify([safe, processes]),
+    revision: JSON.stringify([title, context, state, unknown, keepSpaces(), plan.automatic, outsideUnread]),
     agents: list,
   }
 }
@@ -170,6 +224,7 @@ export function inspectClose(target, load, replacing = false) {
   // Missing core timestamps must not turn each inspection into a new completion.
   const state = load()
   const model = snapshot(data, state, 0)
+  if (target.kind === 'space') return inspectSpace(target, model, data, state)
   const tab = model.tabs.get(target.tab)
   if (!tab?.id || !tab.members.length || tab.incomplete || tabLinks(data).get(tab.id)?.hidden) return
   const hidden = state.hiddenSpaces?.includes(tab.space.id)
@@ -180,10 +235,14 @@ export function inspectClose(target, load, replacing = false) {
   if (identity(model, tab) !== target.guard) return
   const unknown = mirrorUnknown(state, target.mirrorRev)
   if (target.idleGuard && target.kind !== 'pane') return
-  if (target.kind === 'tab') return describeClose(model, tab, null, unknown, data.agents)
+  if (target.kind === 'tab') {
+    const info = describeClose(model, tab, null, unknown, data.agents, false, state.pins)
+    if (target.initial !== foregroundGuard(model, tab, target)) info.safe = false
+    return info
+  }
   const item = model.items.get(target.terminal)
   if (target.kind !== 'pane' || !target.pane || item?.pane !== target.pane ||
-      item.tab !== tab.id || item.ended) return
+      item.tab !== tab.id || (item.ended && !target.fromChrome)) return
   if (target.pid !== undefined && item.raw?.pid !== target.pid) return
   // From Agents the pane must still run the same agent program, not the shell it left.
   const t = item.raw
@@ -194,7 +253,8 @@ export function inspectClose(target, load, replacing = false) {
     if (!machines().some(m => !m.name && m.layout === 'ready')) return
     if (unknown || idleGuard(data, state, tab, item, target.fromAgents) !== target.idleGuard) return
   }
-  const info = describeClose(model, tab, item, target.idleGuard ? false : unknown, data.agents, !!target.fromAgents)
+  const info = describeClose(model, tab, item, target.idleGuard ? false : unknown, data.agents, !!(target.fromAgents || target.strict), state.pins)
+  if (target.initial !== foregroundGuard(model, tab, target)) info.safe = false
   if (target.fromAgents) agentNotes(info, item, tab, state, data.agents.find(a => a.address === item.id))
   else if (target.idleGuard) info.reason += ' Unsaved terminal input will be lost.'
   if (hidden && (target.idleGuard || target.fromAgents)) {
@@ -232,13 +292,58 @@ export function closeCommand(command, load) {
   const tabId = pane ? pane.tab : id || spaces().find(s => s.active)?.tabs.find(t => t.active)?.id
   const owner = spaces().find(s => s.tabs.some(t => t.id === tabId))
   if (!owner) return
-  if (!keepSpaces() || owner.tabs.length > 1 || (pane && owner.tabs[0].panes > 1))
-    return pane ? run('pane.close', { pane: pane.pane }) : run('tab.close', { id: tabId })
+  if (pane && !pane.terminal && panes().some(p => p.tab === tabId && p.pane !== pane.pane))
+    return run('pane.close', { pane: pane.pane })
   const state = load()
   const model = snapshot({ spaces: spaces(), panes: panes(), agents: agents(), terminals: terminals(), ready: false }, state, 0)
   const tab = model.tabs.get(tabId)
-  if (!tab?.lastTab || tab.incomplete || !tab.members.length) return
+  if (!tab || tab.incomplete || !tab.members.length) return unavailable()
+  const item = pane && model.items.get(pane.terminal)
+  const replace = keepSpaces() && tab.lastTab && (!pane || tab.members.length === 1)
+  if (!replace && layoutOptions().confirm_safe_close !== true) {
+    const related = relatedAgents(model, tab, item)
+    const info = related.length && describeClose(model, tab, item, mirrorUnknown(state, state.rev ?? -1), agents(), false, state.pins)
+    if (!info || (info.safe && !info.agents.length && !info.archive))
+      return pane ? run('pane.close', { pane: pane.pane }) : run('tab.close', { id: tabId })
+  }
   // A lone mod pane has no terminal. Closing its tab has the same effect.
-  openClose({ kind: pane?.terminal ? 'pane' : 'tab', tab: tabId, pane: pane?.pane, terminal: pane?.terminal,
-    guard: identity(model, tab), mirrorRev: state.rev ?? -1, fromChrome: true })
+  const target = { kind: pane?.terminal ? 'pane' : 'tab', tab: tabId, pane: pane?.pane, terminal: pane?.terminal,
+    guard: identity(model, tab), mirrorRev: state.rev ?? -1, fromChrome: true }
+  routeClose({ ...target, initial: foregroundGuard(model, tab, target) })
+}
+
+function unavailable() {
+  notify({ title: 'Close paused', body: 'Terminal layout unavailable. Try again when it finishes loading.', level: 'warning' })
+}
+
+export function requestSpaceClose(view, id) {
+  const owner = spaces().find(s => s.id === id)
+  if (!owner) return
+  const model = snapshot({ spaces: spaces(), panes: panes(), terminals: terminals(), agents: agents(), ready: false },
+    { ...view.state, records: JSON.parse(JSON.stringify(view.state?.records || {})) }, 0)
+  const tabs = owner.tabs.map(t => model.tabs.get(t.id))
+  if (tabs.some(t => !t || t.incomplete)) return unavailable()
+  const reports = agents()
+  if (!tabs.some(t => describeClose(model, t, null, false, reports, false, view.state?.pins).agents.length))
+    return run('space.close', { id })
+  view.flush?.()
+  openClose({ kind: 'space', space: id, guard: JSON.stringify(tabs.map(t => identity(model, t))), mirrorRev: view.mirrorRev })
+}
+
+function inspectSpace(target, model, data, state) {
+  const owner = data.spaces.find(s => s.id === target.space)
+  if (!owner || machines().some(m => m.name === owner.machine && m.layout !== 'ready')) return
+  const tabs = owner.tabs.map(t => model.tabs.get(t.id))
+  if (tabs.some(t => !t || t.incomplete) || JSON.stringify(tabs.map(t => identity(model, t))) !== target.guard) return
+  const unknown = mirrorUnknown(state, target.mirrorRev)
+  const parts = tabs.map(t => describeClose(model, t, null, unknown, data.agents, false, state.pins))
+  const list = parts.flatMap(p => p.agents)
+  const plan = shutdownPlan(list, parts.every(p => p.safe))
+  return { space: true, spaceId: owner.id, title: owner.name, context: owner.machine || '', reference: owner.id,
+    warnings: closeWarnings(list, unknown), reason: plan.automatic
+      ? 'Quit agents first ends these sessions now. Cancelling Herdr’s subsequent space confirmation will not restore them.'
+      : 'All tabs in this space will close. Herdr will ask for confirmation.',
+    processGuard: JSON.stringify(parts.map(p => p.processGuard)),
+    revision: JSON.stringify(parts.map(p => p.revision)), agents: list, sessions: parts.flatMap(p => p.sessions),
+    plan, pending: parts.flatMap(p => p.pending), verified: parts.every(p => p.verified), safe: false }
 }

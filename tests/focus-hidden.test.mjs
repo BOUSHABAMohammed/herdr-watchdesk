@@ -326,7 +326,9 @@ test('same-folder spaces own separate tabs and close only by explicit native spa
   assert.match(text(get('row0')), /Design · Space 1/)
   click('new-tab-b')
   click('close-space-b')
-  assert.deepEqual(calls, [['tab.new', { space: 'b' }], ['space.close', { id: 'b' }]])
+  assert.deepEqual(calls[0], ['tab.new', { space: 'b' }])
+  assert.equal(calls[1][0], 'overlay')
+  assert.equal(calls[1][1].props.closeTarget.space, 'b') // working agent: review before native confirmation
   const stale = get('close-space-b')
   pane.spaces.splice(1, 1)
   stale.click({ click_count: 1 }, cx)

@@ -5,7 +5,7 @@ import { translate } from './strings.js'
 import { run, panes, spaces, terminalRows, terminals } from 'herdr'
 import { hideTip, showDetails, tipKey } from './tips.js'
 import { splitFromRow } from './split.js'
-import { closeKind, requestClose } from './closing.js'
+import { closeKind, requestClose, requestSpaceClose } from './closing.js'
 import { reattach, requestTerminate, togglePin } from './detached.js'
 import { scrollLines } from './history.js'
 import { offerEndedReview, offerReview } from './reader.js'
@@ -95,7 +95,7 @@ export function closeSpaceFromRow(view, space) {
   const id = space.targetId ?? space.id
   if (!id || !spaces().some(s => s.id === id)) return
   if (departed(view, space)) return
-  run('space.close', { id })
+  requestSpaceClose(view, id)
 }
 
 // A group acts on all its members or on its active one: not once they changed since it was drawn.

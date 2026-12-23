@@ -27,7 +27,7 @@ import { tabLinks } from './archivedTabs.js'
 import { closeCommand, closeKind } from './closing.js'
 import { idleGuard } from './idleGuard.js'
 import { idleReview, openIdleReview } from './idleReview.js'
-import { closeDialog, initClose } from './closeDialog.js'
+import { backgroundClose, closeDialog, initClose } from './closeDialog.js'
 import { detachedAgents, peek, reconcileDetachedReceipts, sampleMemory } from './detached.js'
 import { detachedDialog } from './detachedDialog.js'
 import { loadHistory } from './conversations.js'
@@ -91,14 +91,16 @@ export default class Focus extends View {
   init(_, cx) {
     const dialogLoad = () => load(true)
     // One listener stays mounted even when the sidebar and tab strip are hidden.
-    if (props()?.closeKeys) return cx.spawn(async () => {
+    if (props()?.closeKeys) return cx.spawn(async c => {
+      const jobs = new Map()
       for (;;) {
         const command = await nextCommand()
         if (command.startsWith('close-')) closeCommand(command, dialogLoad)
+        else if (/^(graceful|cancel-close|review-close):/.test(command)) backgroundClose(jobs, command, dialogLoad, c)
       }
     })
     if (props()?.idleReview) this.scroll = ScrollHandle.new()
-    if (props()?.closeTarget || props()?.idleReview || props()?.detachedTarget) return initClose(this, cx, dialogLoad)
+    if (props()?.closeTarget || props()?.idleReview || props()?.detachedTarget) return initClose(this, cx, dialogLoad, props())
     if (props()?.history) return loadHistory(this, props().history, cx, dialogLoad)
     if (props()?.review) return loadReview(this, props().review, cx)
     if (props()?.dialog) return initDialog(this, props().dialog, cx)
@@ -335,7 +337,7 @@ export default class Focus extends View {
     return model
   }
 
-  // Every attached agent pane can be closed after confirmation. Idle local Claude and Codex
+  // Every attached agent pane can request close. Idle local Claude, Codex and Pi
   // panes keep their stricter guard.
   /** @param {ReturnType<typeof readData>} data */
   markCloseRows(data) {

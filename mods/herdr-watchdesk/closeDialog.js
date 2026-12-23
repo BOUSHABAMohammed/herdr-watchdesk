@@ -1,22 +1,26 @@
 import { div } from 'gpui-kit'
 import { h_flex, v_flex } from 'gpui-base'
-import { closeOverlay, notify, run, theme } from 'herdr'
+import { closeOverlay, layoutOptions, notify, panes, run, spaces, theme } from 'herdr'
+import { quitPi } from './shutdown.js'
 import { ensureTerminal, replacementReady } from './keepSpace.js'
-import { inspectClose } from './closing.js'
+import { inspectClose, openClose, queueClose } from './closing.js'
 import { openHistory } from './conversations.js'
 
-export function initClose(v, cx, load) {
+export function initClose(v, cx, load, props) {
   v.handle = cx.focus_handle()
   v.handle.focus()
   v.load = load
   v.choice = 'cancel'
+  v.failure = props?.retry?.failure
+  v.replaced = props?.retry?.replaced
 }
 
 function choices(info) {
   const items = [['cancel', 'Cancel']]
   if (info?.review) items.push(['review', 'Review'])
   if (info?.archive) items.push(['archive-first', 'Archive tab first…'])
-  if (info) items.push(['close', 'Close anyway'])
+  if (info?.plan?.automatic) items.push(['close', info.space ? 'Quit agents first' : 'Close gracefully'], ['force', 'Force close'])
+  else if (info) items.push(['close', info.plan?.hint ? 'Force close' : 'Close anyway'])
   return items
 }
 
@@ -29,7 +33,8 @@ function finish(v, overlay) {
 function returnToList(v, cx) {
   v.starting = null
   v.targetPane = null
-  v.invalidIdle = v.changed = false
+  v.invalidIdle = v.changed = v.replaced = false
+  v.failure = null
   v.revision = null
   v.choice = 'cancel'
   cx.notify()
@@ -41,37 +46,125 @@ function decide(v, props, shown, action, cx) {
   if (v.finished || (idleReview && v.targetPane !== target)) return
   if (action === 'cancel') return idleReview ? returnToList(v, cx) : finish(v, overlay)
   if (v.invalidIdle || v.starting) return
-  const current = inspectClose(target, v.load)
+  const current = inspectClose(target, v.load, !!v.replaced)
   if (!current || current.revision !== shown?.revision || !choices(current).some(([id]) => id === action)) {
     v.choice = 'cancel'
     if (target.idleGuard) v.invalidIdle = true
     v.changed = true
     return cx.notify()
   }
-  if (action === 'close' && current.replacement) return replaceLast(v, props, current, cx)
+  if (action === 'force' || action === 'close') {
+    if (action === 'close' && current.plan.automatic) {
+      queueClose(target, { revision: current.revision, processGuard: current.processGuard, replaced: !!v.replaced })
+      return finish(v, overlay)
+    }
+    if (current.replacement) return startClose(v, props, current, cx)
+    action = 'close'
+  }
   dispatch(v, props, current, action, cx)
 }
 
+// One listener per layout. A toast can cancel only the attempt that posted it.
+export function backgroundClose(jobs, command, load, cx) {
+  if (command.startsWith('cancel-close:')) {
+    const job = jobs.get(command.slice(13))
+    if (job) {
+      job.finished = true
+      notify({ title: 'Close cancelled', body: 'An exit already requested cannot be undone.' })
+    }
+    return
+  }
+  let data
+  try { data = JSON.parse(decodeURIComponent(command.slice(command.indexOf(':') + 1))) } catch { return }
+  const target = data?.target
+  if (!target?.guard || !['tab', 'pane', 'space'].includes(target.kind)) return
+  const approval = data.approval
+  const current = inspectClose(target, load, !!(approval?.replaced || data.retry?.replaced))
+  if (!current) return changedTarget(target)
+  // A sibling disappearing invalidates the pane membership or last-tab guard.
+  // Don't start an irreversible second exit while that layout is changing.
+  for (const job of jobs.values()) if (current.spaceId === job.spaceId) {
+    return notify({ title: job.finished ? 'Cancellation still finishing' : 'Close already in progress',
+      body: 'Try again when this space finishes updating.' })
+  }
+  if (command.startsWith('review-close:')) return openClose(target, data.retry)
+  if (approval ? (!current.plan.automatic || approval.revision !== current.revision || approval.processGuard !== current.processGuard)
+    : (!current.safe || current.archive || layoutOptions().confirm_safe_close !== false || (target.idleGuard && !target.fromAgents)))
+    return openClose(target, approval?.replaced ? { replaced: true } : undefined)
+  if (!current.plan.automatic && !current.replacement) return closeNative(target)
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2)
+  const job = { load, spaceId: current.spaceId }
+  jobs.set(id, job)
+  // Each Pi can take 12s for the helper and 4s for Herdr to catch up.
+  // Dismiss the toast on completion; allow for the entire sequential job.
+  const toast = current.plan.automatic && notify({ title: 'Closing gracefully…', body: 'Click to cancel the terminal close.',
+    timeout: 5000 + 20000 * current.agents.length,
+    action: { name: 'herdr-watchdesk.cancel-close:' + id } })
+  startClose(job, { closeTarget: target }, current, cx, () => {
+    jobs.delete(id)
+    if (toast) closeOverlay(toast)
+  })
+}
+
+function changedTarget(target) {
+  const present = target.kind === 'pane' ? panes().some(p => p.pane === target.pane && p.terminal === target.terminal)
+    : spaces().some(s => target.kind === 'space' ? s.id === target.space : s.tabs.some(t => t.id === target.tab))
+  if (present) notify({ title: 'Close paused', body: 'The layout or program changed. Check the terminal and request close again.', level: 'warning' })
+}
+
+function paused(target, failure, replaced) {
+  const payload = encodeURIComponent(JSON.stringify({ target, retry: { failure, replaced } })).replace(/\./g, '%2E')
+  notify({ title: 'Close paused', body: failure + ' Click to review.', level: 'warning', timeout: 10000,
+    action: { name: 'herdr-watchdesk.review-close:' + payload } })
+}
+
 /** @param {any} v @param {any} props @param {any} shown @param {any} cx */
-function replaceLast(v, props, shown, cx) {
+function startClose(v, props, shown, cx, release = undefined) {
+  const background = !!release
+  const graceful = background && shown.plan.automatic
   const target = props.closeTarget
-  v.starting = target
+  const attempt = {}
+  v.starting = attempt
+  v.failure = null
+  v.progress = 'Opening a replacement terminal…'
   cx.spawn(async (/** @type {any} */ c) => {
     try {
-      await ensureTerminal(shown.replacement, target.tab, c)
-      if (v.finished || v.starting !== target) return
-      const current = inspectClose(target, v.load, true)
-      if (!current || current.revision !== shown.revision || !replacementReady(shown.replacement, target.tab))
-        throw Error('The original session changed.')
-      dispatch(v, props, current, 'close', c)
+      if (shown.replacement) await ensureTerminal(shown.replacement, target.tab, c)
+      const active = () => !v.finished && v.starting === attempt
+      if (!active()) return
+      const read = (subject = target) => {
+        if (shown.replacement && !replacementReady(shown.replacement, target.tab)) return
+        return inspectClose(subject, v.load, !!shown.replacement)
+      }
+      const matches = (value, expected) => value && value.revision === expected.revision &&
+        (!background || value.processGuard === expected.processGuard)
+      let current = read()
+      if (!matches(current, shown)) throw Error('The original session changed.')
+      if (graceful) current = await shutdownAll(current, target, read, active, c)
+      if (!active()) return
+      // Check again after yielding, including any siblings and replacement.
+      const final = read(graceful ? shellTarget(target) : target)
+      if (!matches(final, current)) throw Error('The original session changed.')
+      if (background) closeNative(target)
+      else dispatch(v, props, final, 'close', c)
     } catch (error) {
-      if (!v.finished && v.starting === target) notify({title: 'Nothing closed', body: String(error), level: 'warning'})
+      if (!v.finished && v.starting === attempt) {
+        v.failure = String(error)
+        v.choice = 'cancel'
+        if (shown.replacement && replacementReady(shown.replacement, target.tab)) v.replaced = true
+        if (background && !inspectClose(target, v.load, !!v.replaced)) changedTarget(target)
+        else if (background) paused(target, v.failure, v.replaced)
+        else notify({title: 'Close paused', body: v.failure, level: 'warning'})
+      }
     } finally {
-      v.starting = null
-      c.notify()
+      if (release) release()
+      else if (v.starting === attempt) {
+        v.starting = null
+        c.notify()
+      }
     }
   })
-  cx.notify()
+  if (!background) cx.notify()
 }
 
 /** @param {any} v @param {any} props @param {any} current @param {string} action @param {any} cx */
@@ -84,9 +177,57 @@ function dispatch(v, props, current, action, cx) {
   finish(v, overlay)
   if (action === 'review') return run('herdr-watchdesk.review:' + current.review.group + ':' + current.review.id)
   if (action === 'archive-first') return openHistory(target.tab)
-  if (action !== 'close') return
-  if (target.kind === 'pane') run('pane.close', { pane: target.pane })
+  if (action === 'close') closeNative(target)
+}
+
+function closeNative(target) {
+  if (target.kind === 'space') run('space.close', { id: target.space })
+  else if (target.kind === 'pane') run('pane.close', { pane: target.pane })
   else run('tab.close', { id: target.tab })
+}
+
+// Only after confirmed exit may the original foreground guard be relaxed.
+// The pane, terminal, creation time and shell PID remain bound throughout.
+function shellTarget(target) {
+  return { ...target, strict: target.fromAgents, fromAgents: false, foreground: undefined, program: undefined,
+    idleGuard: undefined, fromChrome: true }
+}
+
+async function shutdownAll(initial, target, read, active, cx) {
+  let current = initial
+  const fingerprint = i => JSON.stringify([i.id, i.raw.foreground?.pid, i.raw.turn, i.raw.status_ms, i.raw.report?.app])
+  const remaining = new Map(initial.agents.map(i => [i.id, fingerprint(i)]))
+  for (const item of initial.agents) {
+    const before = current.agents.find(i => i.id === item.id)
+    if (!active() || !current.plan.automatic || !before || fingerprint(before) !== remaining.get(item.id))
+      throw Error('Agent changed.')
+    await quitPi(before.raw)
+    const deadline = Date.now() + 4000
+    for (;;) {
+      if (!active()) throw Error('Cancelled.')
+      const next = read(shellTarget(target))
+      if (!next || next.outsideUnread !== initial.outsideUnread) throw Error('Terminal or saved replies changed.')
+      const shell = next.sessions.find(t => t?.address === item.id)
+      if (next.agents.some(i => i.id !== item.id && fingerprint(i) !== remaining.get(i.id)))
+        throw Error('Another session changed.')
+      if (shell?.program?.shell && shell.pid === shell.foreground?.pid && !shell.report?.app &&
+          !shell.status && !next.pending.includes(item.id) && !next.agents.some(i => i.id === item.id)) {
+        remaining.delete(item.id)
+        if (!next.verified || next.agents.length !== remaining.size ||
+          next.agents.some(i => fingerprint(i) !== remaining.get(i.id)) || (remaining.size && !next.plan.automatic))
+          throw Error('Another session changed.')
+        current = next
+        break
+      }
+      if (Date.now() >= deadline) {
+        if (shell?.program?.shell && shell.pid === shell.foreground?.pid)
+          throw Error('Pi exited, but Herdr still shows agent activity or replies to review.')
+        throw Error('Waiting for the original shell timed out.')
+      }
+      await cx.sleep(80)
+    }
+  }
+  return current
 }
 
 export function keyboard(v, items, act, e, cx) {
@@ -106,10 +247,10 @@ export function keyboard(v, items, act, e, cx) {
 
 function control(v, item, act) {
   const [id, label] = item
-  const t = v.t, selected = id === v.choice, danger = id === 'close'
+  const t = v.t, selected = id === v.choice, danger = id === 'close' || id === 'force'
   const hint = id === 'archive-first' ? 'Archive tab first · Preview the whole tab. Terminals stay open.'
     : id === 'review' ? 'Review · Show the affected agent without closing its terminal.'
-    : id === 'cancel' ? 'Cancel · Esc' : 'Close anyway'
+    : id === 'cancel' ? 'Cancel · Esc' : label
   return div().id(id).role('button').accessibility_label(hint).tooltip(hint).flex_none().cursor_pointer()
     .px(11).py(7).rounded(7).font_semibold().border_1().border_color(selected ? t.accent : t.border)
     .bg(selected ? t.selected : t.surface).text_color(danger ? t.ansi1 : t.foreground)
@@ -123,7 +264,9 @@ function control(v, item, act) {
 function details(v, info) {
   const t = v.t
   const body = v_flex().id('close-details').min_h(0).flex_1().gap(10).overflow_y_scrollbar()
-  if (v.starting) return body.child(div().child('Opening a replacement terminal…'))
+  if (v.starting) return body.child(div().child(v.progress))
+  if (v.failure) body.child(div().whitespace_normal().text_color(t.ansi3).child(v.failure))
+  if (info?.plan?.hint && !info.plan.automatic) body.child(div().whitespace_normal().child(info.plan.hint))
   if (!info) return body.child(div().whitespace_normal().child(
     'The original target changed or is unavailable. Nothing was closed. Cancel and try again.'))
   const card = v_flex().flex_none().rounded(8).p(10).gap(3).bg(t.surface)
@@ -138,16 +281,17 @@ function details(v, info) {
 }
 
 export function closeDialog(v, props) {
-  const info = v.starting || v.invalidIdle ? undefined : inspectClose(props.closeTarget, v.load)
+  const info = v.starting || v.invalidIdle ? undefined : inspectClose(props.closeTarget, v.load, !!v.replaced)
   if (!v.starting && props.closeTarget.idleGuard && !info) v.invalidIdle = true
   const items = choices(info)
+  if (v.failure && info?.plan.automatic) items.find(([id]) => id === 'close')[1] = 'Retry'
   if (v.revision !== info?.revision) v.choice = 'cancel'
   v.revision = info?.revision
   const act = (id, cx) => decide(v, props, info, id, cx)
   const t = v.t = /** @type {Record<string, `#${string}`>} */ (theme())
-  const title = 'Close ' + props.closeTarget.kind + '?'
-  const label = [title, info?.title, info?.context, info?.reference, info?.warnings, info?.reason,
-    info ? 'History is not saved automatically.' : 'Target unavailable. Nothing was closed.'].filter(Boolean).join(' · ')
+  const title = v.starting ? v.progress : 'Close ' + props.closeTarget.kind + '?'
+  const label = [title, v.failure, info?.plan?.automatic ? '' : info?.plan?.hint, info?.title, info?.context, info?.reference, info?.warnings, info?.reason,
+    v.starting ? '' : info ? 'History is not saved automatically.' : 'Target unavailable. Nothing was closed.'].filter(Boolean).join(' · ')
   return v_flex().id('confirm-close').role('alert_dialog').accessibility_label(label)
     .track_focus(v.handle).size_full().p(18).gap(14).bg(t.popover).text_color(t.foreground).text_size(13)
     .on_key_down((e, cx) => keyboard(v, items, act, e, cx))

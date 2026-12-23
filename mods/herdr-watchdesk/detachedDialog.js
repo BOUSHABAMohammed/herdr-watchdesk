@@ -7,13 +7,13 @@ import { inspectDetached } from './detached.js'
 const hints = {
   cancel: 'Cancel · Esc',
   review: 'Review · Peek at the agent without terminating it.',
-  terminate: 'Terminate · End the program and its sub-agents.',
+  terminate: 'Force close · End the program and its sub-agents.',
 }
 
 function choices(info) {
   const items = [['cancel', 'Cancel']]
   if (info) items.push(['review', 'Review'])
-  if (info?.canTerminate) items.push(['terminate', 'Terminate anyway'])
+  if (info?.canTerminate) items.push(['terminate', 'Force close'])
   return items
 }
 

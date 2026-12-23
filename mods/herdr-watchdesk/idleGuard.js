@@ -14,7 +14,7 @@ export function idleSince(agentSince, terminalSince) {
 /** @param {string} app */
 function provider(app) {
   if (app === 'claude-code' || app === 'claude') return 'claude'
-  if (app === 'codex') return app
+  if (app === 'codex' || app === 'pi') return app
 }
 
 /** @param {import('herdr').AgentInfo} a @param {import('herdr').PaneInfo} p @param {Entry} item */

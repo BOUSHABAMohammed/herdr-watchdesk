@@ -133,7 +133,7 @@ export function idleReview(view, props, cx) {
     .track_focus(view.handle).size_full().p(18).gap(12).bg(t.popover).text_color(t.foreground).text_size(13)
     .on_key_down((e, cx) => navigate(view, list || [], cancel, e, cx))
     .child(div().font_semibold().text_size(18).child(title))
-    .child(div().whitespace_normal().child(translate(view, 'Local Claude and Codex panes idle for at least one hour, including hidden spaces.')))
+    .child(div().whitespace_normal().child(translate(view, 'Local Claude, Codex and Pi panes idle for at least one hour, including hidden spaces.')))
     .child(reviewList(view, list))
     .child(h_flex().justify_end().flex_none().child(div().id('dismiss-idle').role('button')
       .accessibility_label(label).cursor_pointer().px(12).py(7).rounded(7).bg(t.surface)
