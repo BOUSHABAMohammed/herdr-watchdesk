@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
 
-[Download the 16-second Teams demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.4.0/Herdr-Watchdesk.mp4) to see how to set up a reviewer and tester, choose a space, and track both agents in Teams and Inbox. The demo uses simulated project and agent data.
+[Download the 16-second Teams demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.4.1/Herdr-Watchdesk.mp4) to see how to set up a reviewer and tester, choose a space, and track both agents in Teams and Inbox. The demo uses simulated project and agent data.
 
 **Why Watchdesk**
 
@@ -46,7 +46,7 @@ In **Review idle agents**, focused, pinned, working, waiting and unreviewed sess
 
 ## Upgrade Watchdesk
 
-Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.4.0 folder, run these commands for an installer-managed copy.
+Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.4.1 folder, run these commands for an installer-managed copy.
 
 ```sh
 python3 install.py --uninstall

@@ -2,7 +2,7 @@
 
 See which coding agents need you across all your projects. Reply from **Inbox** without switching tabs, then return to the work you were watching.
 
-[Download v1.4.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.4.0/Herdr-Watchdesk.zip) · [Download the Teams demo (MP4)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.4.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
+[Download v1.4.1](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.4.1/Herdr-Watchdesk.zip) · [Download the Teams demo (MP4)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.4.1/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
 
 ![Set up a reviewer and tester, launch them together, and find Quick reply in Inbox](demo.gif)
 

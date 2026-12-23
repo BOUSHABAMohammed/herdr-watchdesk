@@ -130,6 +130,25 @@ test('arrow keys retain hierarchy and Shift+F10 navigates actions without activa
   assert.deepEqual(calls, [])
 })
 
+test('working Pi pane shows its task only once', () => {
+  const task = 'Find Local Coding Models for Ollama'
+  delete pane.panes[0].name
+  pane.options.density = 'watchdesk'
+  Object.assign(pane.terminals[0], { program: { key: 'pi', name: 'Pi', agent: true },
+    report: { state: 'working', msg: task } })
+  for (const suffix of ['', ' - checkout']) {
+    pane.terminals[0].title = 'π - ' + task + suffix
+    const row = line('a')
+    assert.match(text(row), /π - Find Local.*Working/)
+    assert.equal(text(row).split(task).length - 1, 1, text(row))
+    assert.equal(row.accessible.split(task).length - 1, 1)
+  }
+  pane.options.density = 'detailed'
+  assert.equal(text(line('a')).split(task).length - 1, 1)
+  pane.terminals[0].report.msg = task + ': checking memory'
+  assert.match(text(line('a')), /checking memory/)
+})
+
 test('automatic numbers, custom names, mod tabs and long paths keep full metadata', () => {
   const original = structuredClone(pane)
   assert.match(text(line('t')), /Tab 2.*Codex · Payments/)

@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.1
+
+- The sidebar no longer repeats a working Pi agent’s task below its title, even when the title includes the project folder. Distinct activity updates still appear.
+
 ## v1.4.0
 
 - On macOS, Watchdesk asks an eligible idle Pi session to exit and waits for its original shell before closing the terminal. A stale Pi label and reviewed replies no longer cause a false timeout.

@@ -112,7 +112,7 @@ function info(i, model) {
 function information(data, space, item, v) {
   const location = space?.location
   const path = data.path || location?.path
-  const titles = unique(data.title, item.activity, item.modelName, data.preview, ...(data.titles || []))
+  const titles = unique(data.title, data.activity, item.modelName, data.preview, ...(data.titles || []))
   const names = titles.filter((s) => s !== path)
   const context = [data.kind, data.app, translate(v, activity(item)), location?.machine]
   const meta = join(...context.filter((s) => !titles.includes(s))) + (item.suffix || '')
@@ -142,6 +142,13 @@ export function describe(i, model, v = {}) {
 function label(i, model, v) {
   const space = i.kind === 'space' ? i : i.space || model.tabs.get(i.tab)?.space
   const data = info(i, model)
+  // Pi reports the task alone but may append the working folder to the title.
+  data.activity = i.activity
+  if (i.activity && data.title.startsWith('π - ')) {
+    const task = 'π - ' + i.activity
+    const folder = i.cwd?.split(/[\\/]/).filter(Boolean).pop()
+    if (data.title === task || (folder && data.title === task + ' - ' + folder)) data.activity = ''
+  }
   const project = join(space?.name, space?.location?.machine, space?.location?.path)
   const uniqueTitle = i.role || i.agent && i.title && !i.customName
   const title = data.title + (uniqueTitle ? '' : i.suffix || '')
@@ -178,7 +185,8 @@ export function rowText(v, r, age) {
   const data = describe(r.i, v.model, v)
   const result = baseText(v, r, data, age)
   if (!r.i.agent) return result
-  const { activity, modelName, quiet } = r.i
+  const { activity } = data
+  const { modelName, quiet } = r.i
   if (activity && activity !== data.title && !result.details.includes(activity) && v.options.density !== 'compact')
     result.details.splice(1, 0, activity)
   if (r.i.postponed) result.details.push('Snoozed')
@@ -200,7 +208,9 @@ function baseText(v, r, data, age) {
   }
   const limit = v.wide ? 48 : v.narrow ? 18 : 30
   const lines = details(v, r, data, age, limit).filter(Boolean)
-  let title = short(data.title, limit) + relation(v.model, r)
+  // Let the row truncate a Pi title at the edge rather than cutting the task in half.
+  const keepTask = r.i.activity && !data.activity
+  let title = (keepTask ? data.title : short(data.title, limit)) + relation(v.model, r)
   if (r.i.kind === 'tab' && !v.narrow && v.options.density !== 'detailed' && !v.query)
     title = join(title, lines.shift())
   return { title, details: lines, info: data, elapsed: undefined }
