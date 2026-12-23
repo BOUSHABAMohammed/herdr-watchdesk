@@ -125,12 +125,12 @@ def summary(tab, agent, query):
 
 def archive_tab(folder, home, request):
     if len(request["tabs"]) != 1:
-        return {"error": "Tab no longer available."}
+        return {"error": "Task no longer available."}
     tab = live_tab(home, request["tabs"][0])
     digest = fingerprint(tab)
     if request["op"] == "save":
         if not any(a["messages"] for a in tab["agents"]) or digest != request.get("digest"):
-            return {"error": "Tab or messages changed. Refresh before saving."}
+            return {"error": "Task or messages changed. Refresh before saving."}
         tab = save(folder, tab)
     return {"digest": digest, "saved": tab.get("archive"),
             "entries": [summary(tab, a, "") for a in tab["agents"]]}

@@ -249,7 +249,7 @@ test('templates persist program keys and labels only and launch through installe
   const [kind,args]=calls.at(-1)
   assert.equal(kind,'tab.new')
   assert.deepEqual({...args,name:undefined},{space:'s',name:undefined,argv:['codex']})
-  assert.match(args.name,/^Tab 1 · starting [0-9a-f]{5}$/)
+  assert.match(args.name,/^Task 1 · starting [0-9a-f]{5}$/)
   pane.spaces[0].tabs[0].active=false
   pane.spaces[0].tabs.push({id:'new',name:tempName(),active:true})
   pane.panes.push({tab:'new',terminal:'d',pane:'newpane'})
@@ -257,7 +257,7 @@ test('templates persist program keys and labels only and launch through installe
   render()
   assert.equal(v.state.roles[roleKey(item('d'))].name,'Codex')
   assert.equal(v.launch,null)
-  assert.deepEqual(calls.at(-1),['tab.rename',{id:'new',name:'Tab 1'}])
+  assert.deepEqual(calls.at(-1),['tab.rename',{id:'new',name:'Task 1'}])
   assert.ok(!calls.some(([cmd,args])=>cmd==='notify'&&args.title==='Team launch stopped'),'a completed launch is silent')
 })
 
@@ -495,7 +495,7 @@ test('activity recap keeps the latest transition per person per team since openi
   v.change('Inbox')
   click('journal')
   assert.equal(v.recap.length,2)
-  assert.match(v.recap.join(' '),/Store \/ Tab 1.*Working/)
+  assert.match(v.recap.join(' '),/Store \/ Task 1.*Working/)
   assert.doesNotMatch(v.recap.join(' '),/Idle/)
   click('journal')
   click('journal')

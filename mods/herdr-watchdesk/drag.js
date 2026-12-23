@@ -50,7 +50,7 @@ export function trackDrag(v, e, cx) {
   if (!v.drag) {
     const p = v.press
     if (Math.hypot(e.position.x - p.x, e.position.y - p.y) < THRESHOLD) return
-    v.drag = { source: p.row, index: p.index, expect: sourceSnapshot(v, p.row.i) }
+    v.drag = { source: p.row, index: p.index, expect: sourceSnapshot(v, p.row.task || p.row.i) }
     v.press = null
     v.menu = null
     v.handle.focus()
@@ -115,7 +115,8 @@ export const recentlyDragged = (v) => !!v.drag || Date.now() - (v.dragEnded || 0
 // Only space headers and tab rows are targets. Without `run` the drop is refused.
 export function dropPlan(v, source, target, after) {
   if (!target || target.kind !== 'node' || !target.i || target.i.hidden || target.alias) return null
-  const s = source.i, t = target.i
+  // A compact task is still a sibling for reordering and a drop target for splits.
+  const s = source.task || source.i, t = target.task || target.i
   if (t.kind !== 'space' && t.kind !== 'tab') return null
   if (target === source || (t.id === s.id && t.kind === s.kind)) return null
   if (s.kind === 'space') return t.kind === 'space' ? spaceDrop(v, s, t, after) : null
@@ -140,7 +141,7 @@ function tabDrop(v, s, t, after) {
     const why = tabProblem(s.id)
     if (why) return { label: why, kind: 'refused' }
     return {
-      label: 'Move ' + tabLabel(s) + ' to a new tab in ' + space.name, kind: 'into',
+      label: 'Move ' + tabLabel(s) + ' to a new task in ' + space.name, kind: 'into',
       warning: moveWarning('tab', s.id, false),
       run: (cx) => spawnTransfer(v, cx, { destSpace: space.id, wholeTab: s.id, focus: 'tab', expect }),
     }
@@ -152,8 +153,8 @@ function tabDrop(v, s, t, after) {
     return space?.machine ? { label: 'Only spaces on this computer', kind: 'refused' } : space && toSpace(space)
   }
   if (t.space.id === s.space.id) {
-    if (!reorderable(v)) return { label: 'Clear the filter to reorder tabs', kind: 'refused' }
-    if (!canReorderTabs(v.state, s, t)) return { label: 'Tabs reorder within their pin group', kind: 'refused' }
+    if (!reorderable(v)) return { label: 'Clear the filter to reorder tasks', kind: 'refused' }
+    if (!canReorderTabs(v.state, s, t)) return { label: 'Tasks reorder within their pin group', kind: 'refused' }
     return {
       label: 'Move ' + tabLabel(s) + (after ? ' after ' : ' before ') + tabLabel(t), kind: after ? 'after' : 'before',
       run: () => {
@@ -183,7 +184,7 @@ function paneDrop(v, s, t) {
     if (!space) return null
     if (why || space.machine) return { label: why || 'Only spaces on this computer', kind: 'refused' }
     return {
-      label: 'Move ' + s.name + ' to a new tab in ' + space.name, kind: 'into',
+      label: 'Move ' + s.name + ' to a new task in ' + space.name, kind: 'into',
       warning: moveWarning('pane', s.tab, false),
       run: (cx) => spawnTransfer(v, cx, { addresses: [s.id], destSpace: space.id, expect }),
     }

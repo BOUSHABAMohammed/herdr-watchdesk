@@ -39,9 +39,9 @@ function items(p) {
     }
     case "tab":
       return [
-        ["Rename", "tab.rename", { id: tg.id }],
-        ["New tab", "tab.new", { space: tg.space }],
-        ["Close", "tab.close", { id: tg.id }],
+        ["Rename task", "tab.rename", { id: tg.id }],
+        ["New task", "tab.new", { space: tg.space }],
+        ["Close task", "tab.close", { id: tg.id }],
       ];
     default: return [];
   }

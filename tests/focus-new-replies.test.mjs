@@ -59,7 +59,10 @@ function badge(id, expected) {
   const row = line(id)
   const badges = elements(row).filter(el => el.elementId === 'new-reply-' + id)
   assert.equal(badges.length, expected ? 1 : 0, id)
-  if (!expected) return
+  if (!expected) {
+    assert.doesNotMatch(text(row), /\b\d+ done\b/)
+    return
+  }
   const label = expected === true ? 'Finished · Not read yet' : expected === 1 ? '1 agent finished · Not read yet' : expected + ' agents finished · Not read yet'
   assert.equal(text(badges[0]), expected === true ? 'Done' : expected + ' done')
   assert.equal(badges[0].accessible, label)
@@ -77,11 +80,13 @@ test('one badge per agent across tabs, folds and native consultation of one spli
   badge('home', 0)
   assert.doesNotMatch(text(render()), /to review|Mark all|Reply ·|success/i)
   view.toggle(view.list.find(r => r.id === 's'))
-  badge('s', 3)
+  badge('s', 0)
   badge('t', 2)
   badge('u', 1)
   view.toggle(view.list.find(r => r.id === 't'))
-  badge('t', 2)
+  badge('s', 0)
+  badge('t', 0)
+  badge('u', 1)
   badge('a', true)
   badge('b', true)
   const records = structuredClone(view.state.records)
@@ -90,23 +95,27 @@ test('one badge per agent across tabs, folds and native consultation of one spli
   pane.spaces[1].active = true
   pane.panes[0].focused = false
   pane.panes[2].focused = true
-  badge('s', 3)
+  badge('s', 0)
   assert.deepEqual(view.state.records, records)
   // AgentInfo changes on consultation. The core can still say done at the same timestamp.
   agent('b').status = 'idle'
   badge('b', false)
   badge('a', true)
-  badge('t', 1)
-  badge('s', 2)
+  badge('t', 0)
+  badge('s', 0)
   badge('u', 1)
   assert.deepEqual(view.state.records.b.results, records.b.results)
   report('b', 'done')
   badge('b', true)
-  badge('s', 3)
+  badge('s', 0)
+  badge('t', 0)
+  view.toggle(view.list.find(r => r.id === 't'))
   badge('t', 2)
   assert.equal(view.state.records.b.results.length, 2)
   agent('b').status = agent('a').status = 'idle'
   badge('t', 0)
+  badge('s', 0)
+  view.toggle(view.list.find(r => r.id === 's'))
   badge('s', 1)
   agent('c').status = 'idle'
   badge('s', 0)
@@ -159,6 +168,7 @@ test('grouped project sums native owners once, ignores hidden members and separa
   badge('x', 1)
   report('e', 'done')
   badge('distinct', 1)
+  view.state.folds.s = true
   view.state.hiddenSpaces = ['same']
   badge('s', 1)
   agent('a').status = 'idle'
@@ -171,15 +181,72 @@ test('unlisted helper uses the native seen turn and can signal again without a n
   const helper = { address: 'h', parent: 'a', status: 'done', turn: 7, labels: { 'herdr.seen': '6' } }
   pane.terminals.push(helper)
   badge('h', true)
-  badge('t', 1)
+  badge('t', 0)
   helper.labels['herdr.seen'] = '7'
   render()
   assert.ok(!view.list.some(r => r.id === 'h'))
   badge('s', 0)
   helper.turn++
   badge('h', true)
-  badge('s', 1)
+  badge('s', 0)
+  view.state.folds.a = true
+  badge('a', 1)
+  elements(line('a')).find(el => el.elementId === 'new-reply-a').click({ click_count: 1 }, cx)
+  assert.deepEqual(calls, [['terminal.peek', { terminal: 'h' }]])
+  badge('t', 0)
+  report('a', 'done')
+  badge('a', 2)
+  view.query = 'h'
+  badge('h', true)
+  badge('a', true)
+  badge('t', 0)
   assert.equal(view.state.records.h.results.length, 2)
+})
+
+test('a folded helper does not replace the compact parent status or count an alias', () => {
+  pane.options.team_density = 'compact'
+  view.state.folds = { s: false, t: false, a: true, u: true }
+  terminal('c').parent = 'a'
+  report('c', 'done')
+  report('a', 'working')
+  badge('a', 0)
+  badge('u', 1)
+  pane.terminals.push({ address: 'h', parent: 'a', status: 'done', turn: 1 })
+  badge('a', 1)
+  assert.match(text(line('a')), /Working/)
+  report('a', 'blocked', 'question')
+  badge('a', 1)
+  assert.match(text(line('a')), /Needs input/)
+})
+
+test('compact cross-task aliases show plain completion status without a duplicate badge', () => {
+  pane.options.team_density = 'compact'
+  view.state.folds = { s: false, t: false, a: false, u: false }
+  terminal('c').parent = 'a'
+  report('c', 'done')
+  const tree = elements(render())
+  const index = view.list.findIndex(r => r.alias && r.id === 'c')
+  const alias = tree.find(e => e.elementId === 'row' + index)
+  assert.match(text(alias), /Done/)
+  assert.equal(tree.filter(e => e.elementId === 'new-reply-c').length, 1)
+})
+
+test('expanded Teams keep working status without repeating a member completion', () => {
+  view.state.page = 'Teams'
+  view.state.folds['team:t'] = false
+  report('a', 'done')
+  report('b', 'working')
+  badge('t', 0)
+  badge('a', true)
+  assert.match(text(line('t')), /1 working/)
+  view.state.folds['team:t'] = true
+  badge('t', 1)
+  assert.equal(text(line('t')).match(/1 done/g).length, 1)
+  pane.options.counts = false
+  assert.match(text(line('t')), /1 done/)
+  view.state.folds['team:t'] = false
+  badge('t', 0)
+  badge('a', true)
 })
 
 test('legacy settings never re-enable the queue and only native consultation clears the badge', () => {
@@ -189,12 +256,12 @@ test('legacy settings never re-enable the queue and only native consultation cle
   render()
   report('a', 'done')
   report('b', 'done')
-  badge('t', 2)
+  badge('t', 0)
   assert.doesNotMatch(text(line('a')), /to review/)
   badge('a', true)
   agent('a').status = 'idle'
   badge('a', false)
-  badge('t', 1)
+  badge('t', 0)
   badge('b', true)
   const stored = JSON.stringify(view.state)
   start()
@@ -202,7 +269,7 @@ test('legacy settings never re-enable the queue and only native consultation cle
   badge('a', false)
   report('a', 'done')
   badge('a', true)
-  badge('t', 2)
+  badge('t', 0)
 })
 
 test('212 px preserves working, waiting, controls and review preferences independently', () => {
@@ -245,14 +312,14 @@ test('native read receipts survive refresh with a stale raw done and several sav
   render()
   report('b', 'done')
   terminal('b').labels = { 'herdr.seen': String(terminal('b').turn - 1) }
-  badge('t', 2)
+  badge('t', 0)
   const previous = structuredClone(view.state)
   agent('a').status = 'idle'
   start()
   view.state = structuredClone(previous)
   badge('a', false)
   badge('b', true)
-  badge('s', 1)
+  badge('s', 0)
   assert.equal(terminal('a').status, 'done')
   assert.deepEqual(view.state.records.a.results, previous.records.a.results)
   assert.equal(view.state.records.a.results.length, 2)

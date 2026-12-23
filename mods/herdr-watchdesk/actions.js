@@ -15,7 +15,7 @@ import { isPinned, isCurrentProject } from './projects.js'
 import { cancelDrag, orderedProjects, reorderable } from './drag.js'
 import { openDialog } from './dialog.js'
 import { openColorPicker, openMovePicker, openPicker } from './picker.js'
-import { neighbourProject, neighbourTab, reorderProjects, reorderTab, canReorderProjects, canReorderTabs } from './transfer.js'
+import { neighbourProject, neighbourTab, reorderProjects, reorderTab, canReorderProjects, canReorderTabs, tabProblem } from './transfer.js'
 
 function jump(item, result) {
   // Output and wheel movement can change these numbers without a Watchdesk render.
@@ -120,15 +120,15 @@ export function menuActions(view, i) {
   if (i.kind) list.push(['Rename', () => renameItem(view, i)])
   if (i.kind === 'space') {
     list.unshift(['New discussion…', whileCurrent(view, i, () => chooseAgent(id, view.options?.language))],
-      ['New tab', whileCurrent(view, i, () => newTab(i))])
+      ['New task', whileCurrent(view, i, () => newTab(i))])
     list.push(['Color…', () => openColorPicker(view, i)])
     if (view.state.page === 'Spaces' && !view.query) list.push([foldLabel(view, i), () => toggleTabFolds(view, [i])])
     list.push(closeSpace, visibilityAction(view, i))
   }
   if (movableRow(view, i)) list.push(['Move to…', () => openMovePicker(view, i)])
   if (i.kind === 'tab' && view.temporaryTab !== i.id) {
-    if (view.options?.conversations === true) list.push(['Archive tab…', () => openHistory(i.id, view)])
-    list.push(['Close tab', () => requestClose(view, i)])
+    if (view.options?.conversations === true) list.push(['Archive task…', () => openHistory(i.id, view)])
+    list.push(['Close task', () => requestClose(view, i)])
   }
   if (i.ended && i.status === 'failed')
     list.push([
@@ -143,6 +143,25 @@ export function menuActions(view, i) {
   if (!i.kind && !i.pane && !i.ended)
     list.push(['Keep in pane', () => keepHelper(i)])
   list.splice(i.kind === 'space' ? 2 : list.length, 0, ...extraActions(view, i))
+  const row = view.list?.[view.at]
+  if (row?.i === i && row.task && view.temporaryTab !== row.task.id) {
+    const task = row.task
+    const current = fn => () => {
+      if (view.list[view.at] === row && occupies(i) && panes().filter(p => p.tab === task.id).length === 1) fn()
+    }
+    // X and the single Close action keep the pane's guarded last-pane flow.
+    list[0][0] = isPinned(i, view.state) ? 'Unpin pane' : 'Pin pane'
+    const taskActions = [
+      ['Rename task', current(() => renameItem(view, task))],
+      ['Split right', current(() => splitFromRow(view, row, view.at))],
+      ['Split down', current(() => splitFromRow(view, row, view.at, 'down'))],
+      [isPinned(task, view.state) ? 'Unpin task' : 'Pin task', current(() => view.pin(task))],
+      ...(!tabProblem(task.id) ? [['Move task to…', current(() => openMovePicker(view, task))]] : []),
+      ...extraActions(view, task).map(([title, fn]) => [title, current(fn)]),
+    ]
+    if (view.options?.conversations === true) taskActions.push(['Archive task…', current(() => openHistory(task.id, view))])
+    list.unshift(...taskActions)
+  }
   list.push(details)
   return list
 }
@@ -166,7 +185,7 @@ export function settingsActions(view) {
     ['Keyboard shortcuts', () => openDialog(view, 'shortcuts', {})],
     ['Hidden Spaces', () => view.change('Hidden Spaces')],
     ['Conversation history', () => openHistory(undefined, view)],
-    ['Reveal active tab', () => view.command('reveal')],
+    ['Reveal active task', () => view.command('reveal')],
     ...(view.state.page === 'Spaces' && !view.query ? [['Fold or unfold all spaces', () => toggleTabFolds(view, visibleProjects(view))]] : []),
     ['Switch to Herdr (default)', () => run('layout.switch', { name: 'main' })],
   ]
@@ -174,13 +193,14 @@ export function settingsActions(view) {
 
 // Shortcut hints shown beside row menu actions.
 const actionKeys = {
-  Rename: 'R', 'Rename pane': 'R', 'Move to…': 'M', 'Fold space': 'Z', 'Unfold space and tabs': 'Z',
-  'New tab': 'T', 'Close tab': 'X', 'Close pane': 'X',
+  Rename: 'R', 'Rename pane': 'R', 'Move to…': 'M', 'Fold space': 'Z', 'Unfold space and tasks': 'Z',
+  'New task': 'T', 'Split right': 'V', 'Close task': 'X', 'Close pane': 'X',
 }
 const everywhere = { Pin: 'P', Unpin: 'P', 'Show details': 'I' }
 
 // The key that does this action from the current page, as keydown handles it.
 export function actionKey(view, title) {
+  if (title === 'Pin task' || title === 'Unpin task') return 'P'
   if (everywhere[title]) return everywhere[title]
   if (view.state.page === 'Spaces') return actionKeys[title]
   if (view.state.page === 'Hidden Spaces' && title === 'Rename') return 'R'
@@ -203,7 +223,7 @@ export function spaceExpanded(view, project) {
   return !view.list.some((r) => r.kind === 'node' && r.i?.kind === 'tab' && ids.has(r.i.id) && r.branch && r.closed)
 }
 
-export const foldLabel = (view, project) => spaceExpanded(view, project) ? 'Fold space' : 'Unfold space and tabs'
+export const foldLabel = (view, project) => spaceExpanded(view, project) ? 'Fold space' : 'Unfold space and tasks'
 
 // One space: fold it when fully open, else open it and all its tabs.
 // Several (Shift+Z): fold them all when any is fully open, else open everything.
@@ -239,7 +259,7 @@ function containingProject(view, index) {
 
 // Alt+Up / Alt+Down: one step within the pin group, never wrapping.
 function reorderKey(view, row, step) {
-  const i = row.i
+  const i = row.task || row.i
   if (!reorderable(view) || row.kind !== 'node' || row.alias || i.hidden) return
   if (i.kind === 'space') {
     const list = orderedProjects(view)
@@ -256,7 +276,7 @@ function reorderKey(view, row, step) {
 // A single terminal can appear in two agent groups or under a second tab.
 export function menuKey(row) {
   const i = row.i
-  return JSON.stringify([row.id, i.hidden, row.group, !!row.alias, i.tab, i.pane, i.targetId, i.spaceIds])
+  return JSON.stringify([row.id, i.hidden, row.group, !!row.alias, i.tab, i.pane, i.targetId, i.spaceIds, row.task?.id])
 }
 
 export function showMenu(view, row, index, keyboard = false) {
@@ -337,7 +357,7 @@ export function keydown(view, e, cx) {
   else if (row.kind === 'detached' && ['k', 'x', 'p'].includes(k) && plainKey(e) && !e.modifiers?.shift) {
     if (!e.is_held) detachedKey(view, row.i, k)
   }
-  else if (k === 'v' && info && !e.modifiers?.shift && view.state.page === 'Spaces' && i.kind === 'tab') {
+  else if (k === 'v' && info && !e.modifiers?.shift && view.state.page === 'Spaces' && (row.task || i.kind === 'tab')) {
     if (!e.is_held) splitFromRow(view, row, view.at)
   } else if (k === 'x' && info && !e.modifiers?.shift && (view.state.page === 'Spaces' || row.idleGuard || row.closable) && closeKind(i)) {
     if (!e.is_held) closeFromRow(view, row, view.at)
@@ -348,7 +368,7 @@ export function keydown(view, e, cx) {
     if (!e.is_held) view.activate(row, cx)
   }
   else if (k === 'p' && info && !e.modifiers?.shift && !i.hidden) {
-    if (!e.is_held) view.pin(i)
+    if (!e.is_held) view.pin(row.task || i)
   }
   else if (k === 'z' && plainKey(e) && view.state.page === 'Spaces') {
     const project = !e.is_held && containingProject(view, view.at)

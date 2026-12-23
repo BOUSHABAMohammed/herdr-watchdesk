@@ -109,11 +109,11 @@ function teamReply(v, data, shown, cx) {
 }
 
 /** `defer` moves the reopening out of the current call, for a cancel during render. */
-function cancel(v, body = 'Check installed programs and the target tab. Existing panes were left open.',
+function cancel(v, body = 'Check installed programs and the target task. Existing panes were left open.',
   defer = fn => fn()) {
   const job = v.launch
   v.launch = null
-  if (job?.tab) body += ' Started panes stay in the tab named “' + job.tempName + '”.'
+  if (job?.tab) body += ' Started panes stay in the task named “' + job.tempName + '”.'
   notify({ title: 'Team launch stopped', body })
   // Only while no tab was asked for: after that, a second Start could run the task twice.
   if (job && !job.sent) defer(() => reopen(v, job.space, job.team, job.taskText, job.folder))

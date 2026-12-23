@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.0
+
+- Watchdesk now calls tabs **Tasks**. In Spaces, an unnamed task with one live pane normally takes one row. A chat title changes what you see, not the task name. Split the pane or name the task to show the group.
+- On a compact row, **V** splits the pane, **P** pins the task and **X** closes the pane with the usual safeguards. Right-click to pin or rename the pane separately.
+- Space colors now carry through task labels, tree guides and the active pane. A tinted row and side bar stay visible when you hover over another pane.
+- **Done** appears beside the agent with an unread reply. Fold the task or space to see the count on the nearest visible group instead of repeated badges.
+
 ## v1.4.1
 
 - The sidebar no longer repeats a working Pi agent’s task below its title, even when the title includes the project folder. Distinct activity updates still appear.

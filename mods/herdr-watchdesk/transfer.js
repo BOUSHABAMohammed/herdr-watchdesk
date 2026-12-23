@@ -132,13 +132,13 @@ function localSpace(id) {
 // Check a whole tab before anything is parked.
 export function tabProblem(tabId) {
   const owner = nativeSpaceOf(tabId)
-  if (!owner) return 'The tab is gone.'
-  if (owner.machine) return 'Only tabs on this computer can move.'
+  if (!owner) return 'The task is gone.'
+  if (owner.machine) return 'Only tasks on this computer can move.'
   const tab = owner.tabs.find((t) => t.id === tabId)
   const members = panes().filter((p) => p.tab === tabId)
-  if (!members.length || tab.panes !== members.length) return 'The tab is still loading.'
-  if (members.some((p) => !p.terminal)) return 'This tab has a panel pane. Only terminals can move.'
-  if (!members.every((p) => movable(p.terminal))) return 'A terminal in this tab is not live.'
+  if (!members.length || tab.panes !== members.length) return 'The task is still loading.'
+  if (members.some((p) => !p.terminal)) return 'This task has a panel pane. Only terminals can move.'
+  if (!members.every((p) => movable(p.terminal))) return 'A terminal in this task is not live.'
 }
 
 export function paneProblem(item) {
@@ -344,7 +344,7 @@ export async function transfer(v, cx, { addresses = [], destSpace, destTab = nul
   const destination = () => {
     const space = localSpace(destSpace)
     if (!space || v.state.hiddenSpaces?.includes(destSpace)) return 'The destination space is gone, hidden or on another machine.'
-    if ((destTab || dest?.existing) && !space.tabs.some((t) => t.id === (destTab || dest.tab))) return 'The destination tab is gone.'
+    if ((destTab || dest?.existing) && !space.tabs.some((t) => t.id === (destTab || dest.tab))) return 'The destination task is gone.'
   }
   let dest = null
   const early = destination()
@@ -373,7 +373,7 @@ export async function transfer(v, cx, { addresses = [], destSpace, destTab = nul
     const gone = new Set(done.map((m) => m.address))
     if (parked) gone.add(current?.address)
     const expected = chosen.filter((x) => !gone.has(x.split(',')[1]))
-    if (!sameSet(left, expected)) return 'The source tab changed.'
+    if (!sameSet(left, expected)) return 'The source task changed.'
   }
   let current = null
   v.moving = true

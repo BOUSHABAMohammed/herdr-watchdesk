@@ -64,7 +64,7 @@ export const setShared = (key, value) => {
   pane.shared[key] = structuredClone(value)
 }
 // Graphite-like tokens. The mod must read status colors from the theme.
-export const theme = () => ({ working: '#38b77b', blocked: '#e5484d', ansi3: '#ea9138', ansi1: '#e66566' })
+export const theme = () => ({ working: '#38b77b', blocked: '#e5484d', ansi3: '#ea9138', ansi1: '#e66566', ...pane?.theme })
 export const props = () => pane.props
 export const spaces = () => pane.spaces ?? []
 export const knownAgents = async (options) => {
@@ -135,6 +135,10 @@ export function div() {
       if (key === 'max_h') element.maxHeight = args[0]
       if (key === 'spin') element.spinMs = args[0]
       if (key === 'text_color') element.tint = args[0]
+      if (key === 'bg') element.fillColor = args[0]
+      if (key === 'hover') element.hoverStyle = args[0]
+      if (key === 'font_semibold') element.semibold = true
+      if (key === 'border_2') element.borderWidth = 2
       if (key === 'flex_wrap') element.wraps = true
       if (key === 'truncate') element.truncated = true
       if (key === 'whitespace_normal') element.wrapped = true

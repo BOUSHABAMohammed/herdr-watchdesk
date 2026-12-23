@@ -25,6 +25,8 @@ beforeEach(() => {
     panes: [
       { pane: 'p', terminal: 'a', tab: 't', cwd: path, focused: true, name: 'Payments' },
       { pane: 'q', terminal: 'z', tab: 'log', cwd: path, title: path },
+      // Keep a real group for the expanded parent/child navigation tests.
+      { pane: 'panel', mod: 'files', tab: 't', cwd: path },
     ],
     terminals: [
       { address: 'a', title, status: 'working', program: { name: 'Codex', agent: true } },
@@ -66,7 +68,7 @@ function complete() {
 
 test('tab and pane actions overlay their own row with title, type, project and real target', () => {
   const count = render().childNodes.length
-  for (const [id, kind, expected] of [['t', 'tab', /Tab 2.*Tab · Codex.*Payments.*Store/],
+  for (const [id, kind, expected] of [['t', 'tab', /Task 2.*Task · Codex.*Payments.*Store/],
     ['a', 'pane', /Payments.*Pane · Codex.*Validate order.*Store/]]) {
     line(id).rightDown({}, cx)
     const root = render()
@@ -79,7 +81,7 @@ test('tab and pane actions overlay their own row with title, type, project and r
     const panel = find(popup, kind + '-actions-' + id)
     assert.match(text(panel), expected)
     assert.ok(find(panel, 'action-Pin'))
-    if (id === 't') assert.ok(find(panel, 'action-Close tab'))
+    if (id === 't') assert.ok(find(panel, 'action-Close task'))
     find(panel, id === 'a' ? 'action-Rename pane' : 'action-Rename').click({}, cx)
     assert.equal(view.menu, null)
   }
@@ -151,7 +153,7 @@ test('working Pi pane shows its task only once', () => {
 
 test('automatic numbers, custom names, mod tabs and long paths keep full metadata', () => {
   const original = structuredClone(pane)
-  assert.match(text(line('t')), /Tab 2.*Codex · Payments/)
+  assert.match(text(line('t')), /Task 2.*Codex · Payments/)
   assert.match(text(line('a')), /Payments.*Working.*Codex.*Validate order/)
   assert.ok(line('a').accessible.includes(title))
   assert.ok(line('a').accessible.includes(path))
@@ -161,10 +163,10 @@ test('automatic numbers, custom names, mod tabs and long paths keep full metadat
   assert.ok(line('z').accessible.includes(path))
   assert.deepEqual(pane, original)
   pane.spaces[0].tabs[0].named = true
-  assert.doesNotMatch(text(line('t')), /Tab 2/)
+  assert.doesNotMatch(text(line('t')), /Task 2/)
   pane.spaces[0].tabs.push({ id: 'm', name: '3' })
   pane.panes.push({ tab: 'm', mod: 'files', title: 'Files' })
-  assert.match(text(line('m')), /Tab 3.*Panel · Files/)
+  assert.match(text(line('m')), /Task 3.*Panel · Files/)
 })
 
 test('instant filtering unfolds ancestors temporarily, explains scope and clears by button or Escape', () => {
@@ -172,7 +174,7 @@ test('instant filtering unfolds ancestors temporarily, explains scope and clears
   pane.terminals[0].output = 'secret-marker'
   const tree = filter('tAx')
   assert.deepEqual(view.list.map((r) => [r.id, r.depth]), [['s', 0], ['t', 1], ['a', 2], ['h', 3]])
-  assert.match(text(tree), /Spaces · Tabs · Panes · Agents/)
+  assert.match(text(tree), /Spaces · Tasks · Panes · Agents/)
   assert.match(find(tree, 'filter').hint, /No message or output search/)
   assert.match(text(filter('secret-marker')), /No matches/)
   find(render(), 'clear').click({}, cx)
@@ -181,7 +183,7 @@ test('instant filtering unfolds ancestors temporarily, explains scope and clears
   assert.deepEqual(view.list.map((r) => r.id), ['s'])
   view.state.page = 'Agents'
   view.state.hiddenSpaces = ['s']
-  assert.match(text(filter('checkout')), /Agents across all spaces.*Store \/ Tab 2/)
+  assert.match(text(filter('checkout')), /Agents across all spaces.*Store \/ Task 2/)
   assert.ok(!view.list.some((r) => r.id === 'z'))
   key('escape')
   assert.equal(view.query, '')
@@ -243,7 +245,7 @@ test('Look explains switches, resets are scoped, and New tab targets the active 
   for (const option of Object.values(options)) assert.ok(option.description, option.label)
   view.state.hiddenSpaces = ['s']
   const tab = find(render(), 'new-tab')
-  assert.match(tab.accessible, /New tab in Store.*checkout/)
+  assert.match(tab.accessible, /New task in Store.*checkout/)
   tab.click({}, cx)
   find(render(), 'settings').click({}, cx)
   const settings = mountDialog(Watchdesk, view, cx)
@@ -275,8 +277,8 @@ test('compact tabs retain the preview and filters handle aliases, full paths and
   pane.options.group_spaces = true
   pane.options.density = 'compact'
   pane.spaces.push({ id: 's2', name: 'Same folder', folder: path, tabs: [{ id: 't2', name: '2' }] })
-  assert.match(text(line('t')), /Tab 2 · Space 1 · Codex · Payments/)
-  assert.match(text(line('t2')), /Tab 2 · Space 2/)
+  assert.match(text(line('t')), /Task 2 · Space 1 · Codex · Payments/)
+  assert.match(text(line('t2')), /Task 2 · Space 2/)
   assert.equal(view.list.filter((r) => r.i?.kind === 'space').length, 1)
   assert.match(text(filter('same folder')), /Store/)
   assert.match(text(filter('client/features')), /checkout/)

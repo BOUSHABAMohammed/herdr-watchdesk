@@ -86,7 +86,7 @@ for (const [id, scope] of [['first', '/one/store'], ['second', '/one/store'], ['
     const root = open('tab-' + id)
     assert.ok(text(root).includes(scope))
     assert.ok(root.accessible.includes(id))
-    assert.match(text(root), /Close tab\?.*Cancel Review Archive tab first… Close anyway/)
+    assert.match(text(root), /Close task\?.*Cancel Review Archive task first… Close anyway/)
     assert.match(text(root), /History is not saved automatically/)
     if (id === 'fourth' || id === 'third') assert.match(text(root), /also closes the space/)
     // A change of active tab must not redirect a pending action.
@@ -100,7 +100,7 @@ for (const [id, scope] of [['first', '/one/store'], ['second', '/one/store'], ['
 
 test('pane close stays local to the split, with the right helper but no sibling warnings', () => {
   const root = open('pane-p1')
-  assert.match(text(root), /Close pane\?.*Build.*Store.*Tab 2.*1 working · 1 waiting · 0 failed/)
+  assert.match(text(root), /Close pane\?.*Build.*Store.*Task 2.*1 working · 1 waiting · 0 failed/)
   assert.match(text(root), /Other panes will stay open/)
   assert.doesNotMatch(text(root), /new reply|Unreviewed replies|last pane/)
   click(root, 'close')
@@ -121,7 +121,7 @@ test('unread pane keeps warnings and data even when review rows or counters are 
 
 test('last pane warns about real tab and last native space, never escalates to tab.close', () => {
   const root = open('pane-p4')
-  assert.match(text(root), /1 failed.*last pane.*closes the tab.*also closes the space/)
+  assert.match(text(root), /1 failed.*last pane.*closes the task.*also closes the space/)
   click(root, 'close')
   assert.deepEqual(calls.slice(1), [['close', 'confirm'], ['pane.close', { pane: 'p4' }]])
 })
@@ -131,7 +131,7 @@ test('mod panes count as surviving splits and disabled archive prompt still requ
   pane.options.warn = false
   const root = open('pane-p0')
   assert.match(text(root), /Other panes will stay open/)
-  assert.doesNotMatch(text(root), /last pane|Archive tab first/)
+  assert.doesNotMatch(text(root), /last pane|Archive task first/)
   press(root, 'enter')
   assert.deepEqual(calls.slice(1), [['close', 'confirm']])
 })
@@ -169,9 +169,9 @@ test('row actions do not select, toggle, or propagate, even when narrow', () => 
   assert.equal(row.childNodes.at(-1).elementId, 'new-reply-second')
   assert.equal(close.semanticRole, 'button')
   assert.equal(close.width, 26)
-  assert.match(close.accessible, /Close tab.*Tab 2.*Store/)
+  assert.match(close.accessible, /Close task.*Task 2.*Store/)
   assert.doesNotMatch(close.accessible, / · X$/, 'this row does not have the keyboard')
-  assert.match(close.hint, /Close tab/)
+  assert.match(close.hint, /Close task/)
   assert.ok(find(row, 'new-reply-second'))
   assert.ok(all(row).some(el => el.spinMs === 900))
   assert.ok(!find(root, 'close-pane-helper'))
@@ -183,7 +183,7 @@ test('row actions do not select, toggle, or propagate, even when narrow', () => 
   assert.equal(sidebar.state.folds.second, true)
   sidebar.handle.focus()
   sidebar.at = sidebar.list.findIndex(r => r.id === 'second')
-  assert.match(find(draw(), 'close-tab-second').accessible, /Close tab.*Tab 2.*Store.* · X$/)
+  assert.match(find(draw(), 'close-tab-second').accessible, /Close task.*Task 2.*Store.* · X$/)
   mount()
 })
 
@@ -259,7 +259,7 @@ test('waiting reasons, label and reference distinguish a last pane in another ch
   assert.match(root.accessible, /Other.*two\/store.*p3.*Needs approval.*last pane/)
   assert.doesNotMatch(root.accessible, /Needs input/)
   assert.match(find(root, 'review').accessible, /^Review/)
-  assert.match(find(root, 'archive-first').accessible, /^Archive tab first/)
+  assert.match(find(root, 'archive-first').accessible, /^Archive task first/)
   assert.equal(find(root, 'close').semanticRole, 'button')
 })
 
@@ -399,7 +399,7 @@ test('hidden helpers still warn, Review targets a visible agent, and pane tools 
   const at = sidebar.list.findIndex(r => r.id === 'y')
   const row = find(root, 'row' + at)
   const button = find(row, 'close-pane-p1')
-  assert.match(button.accessible, /Build.*Tab 2.*p1/)
+  assert.match(button.accessible, /Build.*Task 2.*p1/)
   assert.ok(!find(find(row, 'row-title-' + at), 'close-pane-p1'))
   assert.ok(!sidebar.list.some(r => r.id === 'helper'))
   button.click({}, cx)

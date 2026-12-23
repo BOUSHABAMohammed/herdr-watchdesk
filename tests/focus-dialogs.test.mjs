@@ -65,6 +65,7 @@ test('tree lines continue through nested rows to the last sibling and stop at th
 })
 
 test('hovering adds buttons before the badge, never after it or in place of it', () => {
+  v.state.folds.s = true
   const ids = () => row('s').childNodes.map(el => el.elementId).filter(Boolean)
   focused = false
   const before = ids()
@@ -76,6 +77,7 @@ test('hovering adds buttons before the badge, never after it or in place of it',
 })
 
 test('a badge opens the unread agent once and does not activate the row', () => {
+  v.state.folds.s = true
   get('new-reply-s').click({ click_count: 1 }, cx)
   get('new-reply-s').click({ click_count: 2 }, cx)
   assert.deepEqual(calls, [['pane.focus', { pane: 'q' }]])
@@ -406,6 +408,7 @@ test('a role is not given to a terminal that replaced the agent', () => {
 })
 
 test('a badge ignores a pane that changed occupants since it was drawn', () => {
+  v.state.folds.s = true
   for (const replace of [
     () => { pane.panes[1] = { tab: 'u', pane: 'q', terminal: 'z' } },
     () => { pane.panes[1] = { tab: 'u', pane: 'q', terminal: 'b' }; pane.terminals[1] = { ...pane.terminals[1], created_ms: 999 } },
@@ -692,7 +695,7 @@ test('a space lost before the first tab reopens after render. A later failure do
 
 test('menu actions of a grouped space ignore a member that left since it was drawn', () => {
   pane.options.group_spaces = true
-  for (const [title, press] of [['New tab', true], ['New tab'], ['New discussion…'], ['Start team…']]) {
+  for (const [title, press] of [['New task', true], ['New task'], ['New discussion…'], ['Start team…']]) {
     movable()
     pane.panes = [{ tab: 't', pane: 'p', terminal: 'a', cwd: '/app' }]
     pane.spaces = [
@@ -829,7 +832,7 @@ test('Move tells same-named destinations apart and refuses one that changed fold
   picker('u', 'm')
   const d = dialog()
   assert.deepEqual(d.spec.props.dialog.choices.map(c => c.label),
-    ['New tab in app · /clientA/app', 'New tab in app · /clientB/app'])
+    ['New task in app · /clientA/app', 'New task in app · /clientB/app'])
   pane.spaces[1].folder = '/elsewhere'
   calls.length = 0
   d.click('pick-new-one')
@@ -999,7 +1002,7 @@ const drag = () => {
   }
 }
 const groupActions = {
-  'New discussion…': menu('New discussion…'), 'New tab': menu('New tab'), Pin: menu('Pin'), Rename: menu('Rename'),
+  'New discussion…': menu('New discussion…'), 'New task': menu('New task'), Pin: menu('Pin'), Rename: menu('Rename'),
   'Close space…': menu('Close space…'), 'Hide from Spaces': menu('Hide from Spaces'),
   'Mute notifications': menu('Mute notifications'), 'Start team…': menu('Start team…'), 'Color…': color,
   'T key': letter('t'), 'R key': letter('r'), 'P key': letter('p'), 'Alt Down': letter('down', { alt: true }),
@@ -1319,22 +1322,22 @@ test('sidebar keys are named only where they work: terminal, search, row menu, s
     v.tip = null
     v.drag = { source: v.list[v.at], tree: { x: 0, y: 0, width: 10, height: 10 } }
     v.drop = null
-    seen[name].drag = texts(render()).find(t => t.startsWith('Drop on a space or tab'))
+    seen[name].drag = texts(render()).find(t => t.startsWith('Drop on a space or task'))
     v.drag = null
   }
   const has = (name, pattern) => seen[name].list.some(t => pattern.test(t))
   assert.deepEqual(seen.terminal.list, [])
   assert.deepEqual(seen.terminal.overlays, [])
   assert.equal(seen.terminal.footer, 'Click outside to close')
-  assert.equal(seen.terminal.drag, 'Drop on a space or tab')
+  assert.equal(seen.terminal.drag, 'Drop on a space or task')
   // The search field passes Escape on, and nothing else.
   assert.deepEqual([...new Set(seen.search.list)], ['Clear filter · Esc'])
   assert.equal(seen.search.footer, 'Click outside to close')
-  assert.equal(seen.search.drag, 'Drop on a space or tab · Esc to cancel')
+  assert.equal(seen.search.drag, 'Drop on a space or task · Esc to cancel')
   // In a menu Escape closes the menu, and the printed letters act.
   assert.ok(has('menu', /^Close menu · Esc$/) && has('menu', /^R$/))
   assert.ok(!has('menu', /\[ \/ \]|Clear filter · Esc|Next · N|I details/))
-  assert.ok(has('sidebar', /\[ \/ \] to switch tabs/) && has('sidebar', /^Clear filter · Esc$/))
+  assert.ok(has('sidebar', /\[ \/ \] to switch views/) && has('sidebar', /^Clear filter · Esc$/))
   assert.ok(has('sidebar', / · X\b|X to close/))
   assert.equal(seen.sidebar.footer, 'PgUp / PgDn · Esc to close')
   assert.ok(seen.sidebar.overlays.includes('Close · Esc'))
@@ -1374,7 +1377,7 @@ test('a filter folds nothing, offers no folding and leaves hidden folds alone', 
   const same = why => assert.deepEqual(v.state.folds, before, why)
   row('s').rightDown({}, cx)
   render()
-  for (const title of ['Fold space', 'Unfold space and tabs']) assert.equal(get('action-' + title), undefined)
+  for (const title of ['Fold space', 'Unfold space and tasks']) assert.equal(get('action-' + title), undefined)
   for (const k of ['z', 'escape']) key(k)
   v.query = 'zebra'
   for (const id of ['s', 't']) {
@@ -1621,7 +1624,7 @@ test('a number always agrees with its translated word, for none, one and two', a
     ['idle', 'idle', ['0 idle', '1 idle', '2 idle'], ['0 en veille', '1 en veille', '2 en veille']],
     ['unknown', 'unknown', ['0 unknown', '1 unknown', '2 unknown'], ['0 inconnu', '1 inconnu', '2 inconnus']],
     ['unread', 'unread', ['0 unread', '1 unread', '2 unread'], ['0 non lu', '1 non lu', '2 non lus']],
-    ['tab', 'tabs', ['0 tabs', '1 tab', '2 tabs'], ['0 onglet', '1 onglet', '2 onglets']],
+    ['task', 'tasks', ['0 tasks', '1 task', '2 tasks'], ['0 tâche', '1 tâche', '2 tâches']],
   ]) {
     for (const [language, expected] of [['en', en], ['fr', fr]])
       assert.deepEqual([0, 1, 2].map(n => counted(at(language), n, one, many)), expected, language + ' ' + many)

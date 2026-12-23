@@ -117,7 +117,7 @@ function chip(view, id, text, selected, action, enabled = true) {
 
 function overview(view, cx) {
   const body = v_flex().id('teams').flex_1().min_h(0).gap(9).overflow_y_scrollbar()
-  if (!view.teams.length) body.child(note(view, 'A team is a set of agents that start together in one new tab. Create one, then start it in any space.'))
+  if (!view.teams.length) body.child(note(view, 'A team is a set of agents that start together in one new task. Create one, then start it in any space.'))
   for (const team of view.teams) body.child(card(view, team))
   body.child(note(view, translate(view, 'Start in'), view.t.foreground)).child(spaceChips(view))
   const space = target(view)

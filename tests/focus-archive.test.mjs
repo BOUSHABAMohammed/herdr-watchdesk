@@ -60,8 +60,8 @@ test('History and tab menu open a dialog, close prompts to archive without endin
   v.change('Spaces')
   v.render(cx).keydown({key:'h'}, cx)
   const actions = new Map(menuActions(v, v.model.tabs.get('a')))
-  actions.get('Archive tab…')()
-  actions.get('Close tab')()
+  actions.get('Archive task…')()
+  actions.get('Close task')()
   const spec = calls.at(-1)[1]
   assert.equal(spec.props.closeTarget.tab, 'a')
   assert.equal(spec.kind, 'dialog')
@@ -87,7 +87,7 @@ test('only the actual tab and helper are included, screen excerpts are opt-in an
     ]}
   }
   const [tab] = historyTabs(v.model, 'a', false)
-  assert.equal(tab.name, 'Tab 1')
+  assert.equal(tab.name, 'Task 1')
   assert.deepEqual(tab.agents.map(a => a.id), ['one', 'helper'])
   assert.equal(tab.agents[0].session, sid)
   assert.equal(tab.agents[1].parent, 'one')
@@ -234,8 +234,8 @@ test('save hides only the target in Spaces and persists across views, unarchive 
   await pending
   assert.equal(pane.shared, undefined)
   await click(view,'save')
-  assert.match(text(view.render(cx)), /Unarchive tab/)
-  assert.equal(text(view.render(cx)).match(/Unarchive tab/g).length,1)
+  assert.match(text(view.render(cx)), /Unarchive task/)
+  assert.equal(text(view.render(cx)).match(/Unarchive task/g).length,1)
   const file = join(pane.home,'data/herdr-watchdesk-history', view.saved + '.json')
   const snapshot = readFileSync(file,'utf8')
   pane.shared = JSON.parse(JSON.stringify(pane.shared))
@@ -255,7 +255,7 @@ test('save hides only the target in Spaces and persists across views, unarchive 
   pane.shared = JSON.parse(JSON.stringify(pane.shared))
   assert.deepEqual(ids(sidebar()),ids(before))
   assert.equal(readFileSync(file,'utf8'),snapshot)
-  assert.match(text(library.render(cx)),/Hide tab from Spaces/)
+  assert.match(text(library.render(cx)),/Hide task from Spaces/)
   noCommands()
 })
 
@@ -283,10 +283,10 @@ test('older duplicate snapshots never auto-hide a tab and have one reversible ac
   assert.equal(view.list.total,4)
   assert.equal(pane.shared,undefined)
   assert.ok(ids(sidebar()).includes('a'))
-  assert.equal(text(view.render(cx)).match(/Hide tab from Spaces/g).length,1)
+  assert.equal(text(view.render(cx)).match(/Hide task from Spaces/g).length,1)
   await click(view,'visibility-a')
   assert.ok(!ids(sidebar()).includes('a'))
-  assert.equal(text(view.render(cx)).match(/Unarchive tab/g).length,1)
+  assert.equal(text(view.render(cx)).match(/Unarchive task/g).length,1)
   await click(view,'visibility-a')
   assert.ok(ids(sidebar()).includes('a'))
   assert.deepEqual(readdirSync(folder).map(name => readFileSync(join(folder,name),'utf8')),before)
@@ -317,7 +317,7 @@ test('failed save or changed messages leave the live tab visible and retry is sa
   await click(view,'refresh')
   pane.sharedError = true
   await click(view,'save')
-  assert.match(text(view.render(cx)), /Could not update tab visibility/)
+  assert.match(text(view.render(cx)), /Could not update task visibility/)
   assert.ok(ids(sidebar()).includes('a'))
   pane.sharedError = false
   await click(view,'visibility-a')

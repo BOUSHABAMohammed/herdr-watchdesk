@@ -47,7 +47,7 @@ function openMenu(right = false) {
   assert.equal(list.childNodes[1].childNodes[1], menu)
   assert.equal(list.childNodes.length, view.list.length)
   assert.equal(scrolled, 1)
-  assert.ok(!root.childNodes.some((child) => child !== list && find(child, 'action-New tab')))
+  assert.ok(!root.childNodes.some((child) => child !== list && find(child, 'action-New task')))
   return menu
 }
 
@@ -56,10 +56,10 @@ test('a single click selects, a double click only opens the anchored menu for th
   assert.deepEqual(calls, [['space.select', { id: target }]])
   const menu = openMenu()
   assert.equal(calls.length, 1)
-  find(menu, 'action-New tab').click({}, cx)
+  find(menu, 'action-New task').click({}, cx)
   assert.equal(view.menu, null)
   assert.deepEqual(calls[1], ['tab.new', { space: target }])
-  assert.ok(!find(view.render(cx), 'action-New tab'))
+  assert.ok(!find(view.render(cx), 'action-New task'))
 })
 
 test('right click keeps Pin, Unpin and Rename tied to the space while the active space differs', () => {
@@ -84,7 +84,7 @@ test('Escape, outside press, dismiss and target removal close the menu without c
   assert.equal(view.menu, null)
   openMenu()
   pane.spaces.pop()
-  assert.ok(!find(view.render(cx), 'action-New tab'))
+  assert.ok(!find(view.render(cx), 'action-New task'))
   assert.equal(view.menu, null)
   assert.deepEqual(calls, [])
 })

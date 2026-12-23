@@ -15,13 +15,13 @@
     "keep_spaces": {
       "kind": "switch",
       "label": "Keep spaces open",
-      "description": "Start a fresh terminal when the last tab or pane closes in Watchdesk.",
+      "description": "Start a fresh terminal when the last task or pane closes in Watchdesk.",
       "default": true
     },
     "density": {
       "kind": "choice",
       "label": "Watchdesk profile",
-      "description": "Minimal keeps the tree simple. Watchdesk adds live activity and summaries. Detailed shows full status, paths and tab previews.",
+      "description": "Minimal keeps the tree simple. Watchdesk adds live activity and summaries. Detailed shows full status, paths and task previews.",
       "default": "watchdesk",
       "choices": [
         {
@@ -40,8 +40,8 @@
     },
     "horizontal": {
       "kind": "switch",
-      "label": "Horizontal tabs",
-      "description": "Show the tab bar above the workspace as well as the Watchdesk tree.",
+      "label": "Horizontal tasks",
+      "description": "Show the task bar above the workspace as well as the Watchdesk tree.",
       "default": true,
       "set": {
         "on": {
@@ -79,7 +79,7 @@
     "guides": {
       "kind": "switch",
       "label": "Tree guides",
-      "description": "Draw lines beside nested tabs, panes and helpers.",
+      "description": "Draw lines beside nested tasks, panes and helpers.",
       "default": true
     },
     "counts": {
@@ -153,7 +153,7 @@
     "reveal": {
       "kind": "switch",
       "label": "Reveal active terminal",
-      "description": "Select and scroll to the active pane when switching tabs. Clicking the current tab again reopens its folded branch.",
+      "description": "Select and scroll to the active pane when switching tasks. Clicking the current task again reopens its folded branch.",
       "default": true
     },
     "remember": {
@@ -164,8 +164,8 @@
     },
     "resume": {
       "kind": "switch",
-      "label": "Remember sidebar tab",
-      "description": "Reopen Watchdesk on the last tab used (Spaces, Teams, Agents, Inbox or Hidden Spaces).",
+      "label": "Remember sidebar view",
+      "description": "Reopen Watchdesk on the last view used (Spaces, Teams, Agents, Inbox or Hidden Spaces).",
       "default": true
     },
     "banner": {
@@ -182,8 +182,8 @@
     },
     "warn": {
       "kind": "switch",
-      "label": "Warn before closing tabs from Watchdesk",
-      "description": "With Local conversations on, offer to archive before closing a tab with agents or unreviewed replies.",
+      "label": "Warn before closing tasks from Watchdesk",
+      "description": "With Local conversations on, offer to archive before closing a task with agents or unreviewed replies.",
       "default": true
     },
     "quiet_minutes": {

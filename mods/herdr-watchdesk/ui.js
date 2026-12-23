@@ -14,7 +14,7 @@ import {
   pages, visibilityAction, menuKey, menuActions, showMenu, selectAction, openItem, openSettings,
   newTab, newTabFromRow, closeFromRow, closeSpaceFromRow, actionKey, occupies,
 } from './actions.js'
-import { projectColor } from './colors.js'
+import { paneSelection, projectColor, sidebarInk } from './colors.js'
 import { dropPlan, hoverDrop, press, recentlyDragged } from './drag.js'
 import { detachedRow } from './detachedRows.js'
 import { peek } from './detached.js'
@@ -67,7 +67,7 @@ function pageTabs(v) {
     const current = v.state.page === page
     const title = translate(v, page) + (page === 'Inbox' && n ? '  ' + n : '')
     const tint = current ? v.t.foreground : v.t.muted
-    tabs.child(button(v, page, title, () => v.change(page), tint, page + (lettersWork(v) ? ' · [ / ] to switch tabs' : ''))
+    tabs.child(button(v, page, title, () => v.change(page), tint, page + (lettersWork(v) ? ' · [ / ] to switch views' : ''))
       .role('tab').aria_selected(current).accessibility_label(title)
       .px(v.narrow ? 3 : 4).font_medium().when(current, (b) => b.bg(v.t.selected)))
   }
@@ -129,12 +129,12 @@ export function banner(v) {
 
 function filterLabels(v) {
   if (v.state.page === 'Hidden Spaces') return {
-    scope: 'Hidden Spaces · Names, tabs, paths',
-    hint: 'Filter hidden spaces by name, machine, path or tab title',
+    scope: 'Hidden Spaces · Names, tasks, paths',
+    hint: 'Filter hidden spaces by name, machine, path or task title',
   }
   if (v.state.page === 'Teams') return { scope: translate(v, 'Teams'), hint: 'Search visible projects, teams or roles' }
   const agents = ['Agents', 'Inbox'].includes(v.state.page)
-  const scope = agents ? 'Agents across all spaces' : 'Spaces · Tabs · Panes · Agents'
+  const scope = agents ? 'Agents across all spaces' : 'Spaces · Tasks · Panes · Agents'
   const source = agents ? 'Agents, including hidden spaces' : 'Visible space tree'
   const hint = source + ' · Filter names, programs, titles, paths. No message or output search.'
   return { scope, hint }
@@ -265,8 +265,8 @@ function spaceTabButton(v, r, index, info) {
   const member = i.spaceIds ? ' · Space ' + (i.spaceIds.indexOf(i.targetId) + 1) + ' of ' + i.spaceIds.length : ''
   const destination = i.machine || info.path
   const context = member || (destination ? ' · ' + short(destination, 22) : '')
-  const tip = 'New tab in ' + short(i.name, 20) + context + keyTag(v, index, 'T')
-  return addButton(v, 'new-tab-' + i.id, tip, 'New tab in ' + info.project + member + keyTag(v, index, 'T'),
+  const tip = 'New task in ' + short(i.name, 20) + context + keyTag(v, index, 'T')
+  return addButton(v, 'new-tab-' + i.id, tip, 'New task in ' + info.project + member + keyTag(v, index, 'T'),
     () => newTabFromRow(v, r, index))
 }
 
@@ -298,17 +298,18 @@ function restoreButton(v, i, index, info) {
 
 function splitButton(v, r, index, info) {
   const action = 'Split ' + splitDirection
-  const target = r.i.preview
+  const task = r.task || r.i
+  const target = task.preview
   const name = target?.name || target?.title || target?.mod || target?.pane
-  const ready = !!r.source?.pane && !r.i.incomplete
+  const ready = !!r.source?.pane && !task.incomplete
   const summary = [action, short(info.title, 20), name && short(name, 18), keysWork(v, index) && 'V'].filter(Boolean)
-  const hint = ready ? summary.join(' · ') : 'New pane unavailable · Check the tab'
+  const hint = ready ? summary.join(' · ') : 'New pane unavailable · Check the task'
   const context = [ready ? action : hint, info.title, info.project, name, keysWork(v, index) && 'V'].filter(Boolean).join(' · ')
-  return addButton(v, 'new-pane-' + r.id, hint, context, () => splitFromRow(v, r, index), ready)
+  return addButton(v, 'new-pane-' + task.id, hint, context, () => splitFromRow(v, r, index), ready)
 }
 
 function closeButton(v, r, index, kind, info) {
-  const action = 'Close ' + kind
+  const action = kind === 'tab' ? 'Close task' : 'Close pane'
   const tab = kind === 'pane' && v.model.tabs.get(r.i.tab)
   const context = [info.title, tab && tabLabel(tab), info.project, r.i.pane, keysWork(v, index) && 'X'].filter(Boolean).join(' · ')
   const id = 'close-' + kind + '-' + (r.i.pane || r.id) + (r.alias ? '-alias' : '')
@@ -331,11 +332,32 @@ function unreadCount(v, n) {
     hint: counted(v, n, 'agent with unreviewed replies', 'agents with unreviewed replies') }
 }
 
+// Only helpers from this native tab disappear under the fold, not aliases.
+function foldedReplies(v, parent) {
+  let count = 0, target
+  function collect(item) {
+    if (item.tab !== parent.tab) return
+    if (item.newReply) {
+      count++
+      if (!target || item.since < target.since) target = item
+    }
+    item.children.forEach(collect)
+  }
+  collect(parent)
+  if (!count || (count === 1 && parent.newReply)) return
+  return { ...newReplyCount(v, count), target }
+}
+
 function replyNotice(v, r) {
   const i = r.i
-  if (i.newReply && !r.alias) return { text: translate(v, 'Done'), hint: translate(v, 'Finished · Not read yet') }
-  if (v.options.counts === false || i.hidden) return
-  // Use only the visible native tabs of this project, including when expanded.
+  if (r.alias) return
+  if (r.closed && !i.kind && r.counts?.done && v.options.counts !== false) {
+    const notice = foldedReplies(v, i)
+    if (notice) return notice
+  }
+  if (i.newReply) return { text: translate(v, 'Done'), hint: translate(v, 'Finished · Not read yet') }
+  if (!r.closed || v.options.counts === false || i.hidden) return
+  // Expanded branches delegate each completion to their visible children.
   const n = i.kind === 'space' ? i.children.reduce((sum, tab) => sum + tab.newReplies, 0) : i.newReplies
   return newReplyCount(v, n)
 }
@@ -347,8 +369,8 @@ function unreadAgents(v, i) {
   return v.model.agents.filter(a => a.newReply && tabs.has(a.tab)).sort((a, b) => a.since - b.since)
 }
 
-function openUnread(v, r, cx) {
-  const [agent] = unreadAgents(v, r.i)
+function openUnread(v, r, cx, target) {
+  const agent = target ?? unreadAgents(v, r.i)[0]
   // The pane can change occupants before the sidebar redraws.
   if (!agent || !occupies(agent)) return
   hideTip(v)
@@ -370,12 +392,21 @@ export function replyPill(v, id, notice, open = undefined) {
     })
 }
 
-function nodeText(v, r, title, details) {
+function nodeText(v, r, title, details, selection) {
   const i = r.i
   const text = v_flex().flex_1().min_w(0).gap(1)
   if (i.tone && v.t[i.tone]) text.text_color(v.t[i.tone])
-  const name = (isPinned(i, v.state) ? '★ ' : '') + title
-  text.child(div().truncate().child(name))
+  const name = (isPinned(r.task || i, v.state) ? '★ ' : '') + title
+  const label = div().truncate().child(name)
+  if (selection) label.font_semibold().text_color(selection.title)
+  if (v.state.page === 'Spaces' && i.kind) {
+    const token = i.kind === 'space' ? projectColor(v.state, i) : guideTint(v, r)
+    const current = i.active && !r.alias
+    const ink = v.t[token] || (current ? v.t.accent : null)
+    if (ink) label.text_color(sidebarInk(ink, v.t.chrome, v.t.hover))
+    if (current) label.font_semibold()
+  }
+  text.child(label)
   for (const [n, detail] of details.entries()) {
     const tint = i.agent && !n && !i.ended && i.status !== 'idle' ? color(v.t, i.status, i.waitKind) : v.t.muted
     text.child(div().text_size(11).text_color(tint).truncate().child(detail))
@@ -383,26 +414,29 @@ function nodeText(v, r, title, details) {
   return text
 }
 
-function teamSummary(v, text, team) {
+function teamSummary(v, text, team, showDone = false) {
   const { blocked, failed } = team.counts
   const tint = blocked ? color(v.t, 'blocked') : failed ? color(v.t, 'failed') : v.t.muted
-  text.child(div().text_size(11).whitespace_normal().text_color(tint).child(summary(v, team)))
+  // Done already has a dedicated badge on the folded tab or its members.
+  const details = summary(v, showDone ? team : { counts: { ...team.counts, done: 0 } })
+  if (details) text.child(div().text_size(11).whitespace_normal().text_color(tint).child(details))
 }
 
 function compactStatus(v, b, i) {
+  // Aliases get plain status text, never a second actionable Done badge.
   const status = i.newReply ? 'done' : i.status
   const word = translate(v, i.newReply ? 'Done' : statusLabel(status, i.waitKind))
   b.child(div().flex_none().text_size(11).text_color(color(v.t, status, i.waitKind)).child(word))
 }
 
-function node(v, b, r, index) {
+function node(v, b, r, index, selection) {
   const i = r.i, t = v.t
   const { title, details, info, elapsed } = rowText(v, r, age(i.since))
   if (v.temporaryTab === i.id) details.unshift(translate(v, 'Archived · temporary view'))
   const notice = replyNotice(v, r)
-  const text = nodeText(v, r, r.mission || title, r.compact || r.mission ? [] : details)
+  const text = nodeText(v, r, r.mission || title, r.compact || r.mission ? [] : details, selection)
   if (r.mission)
-    teamSummary(v, text, r.team)
+    teamSummary(v, text, r.team, r.closed && !notice)
   else if (r.team && !r.counts && v.options.counts && r.team.members.length > 1) teamSummary(v, text, r.team)
   if (!i.kind && (!v.narrow || v.state.page === 'Spaces')) b.child(nodeIcon(i, t))
   if (v.state.page === 'Spaces' && !i.kind && !i.active && (!i.tone || i.tone === 'default')) text.text_color(t.muted)
@@ -419,14 +453,16 @@ function node(v, b, r, index) {
   if (r.branch && !i.kind) b.child(foldButton(v, r, index))
   // Hover buttons come before anything permanent: the title gives way, nothing else moves.
   rowActions(v, b, r, index, info, space, close)
-  if (r.compact && !notice) compactStatus(v, b, i)
-  if (!r.compact && elapsed && !v.narrow && !notice)
+  if (r.compact && (!i.newReply || r.alias)) compactStatus(v, b, i)
+  if (!r.compact && elapsed && !v.narrow && !i.newReply)
     b.child(div().flex_none().text_size(11).text_color(t.dim).child(elapsed))
   if (!stacked && r.counts && v.options.counts) branchCounts(v, b, r, false)
-  if (notice) b.child(replyPill(v, i.id, notice, cx => openUnread(v, r, cx)))
+  if (notice) b.child(replyPill(v, i.id, notice, cx => openUnread(v, r, cx, notice.target)))
   describeActions(v, b, r, index, info, space, close, notice)
-  if (i.active && !r.alias) i.kind ? b.text_color(t.accent) : b.bg(t.selected)
-  if (i.kind) b.font_medium()
+  if (v.state.page !== 'Spaces') {
+    if (i.active && !r.alias) i.kind ? b.text_color(t.accent) : b.bg(t.selected)
+    if (i.kind) b.font_medium()
+  }
 }
 
 function spaceDot(v, b, i) {
@@ -464,7 +500,7 @@ function rowActions(v, b, r, index, info, space, close) {
   if (show && canAdd) b.child(spaceTabButton(v, r, index, info))
   if (show && space && i.hidden) b.child(restoreButton(v, i, index, info))
   if (show && canAdd && !v.narrow && !i.spaceIds) b.child(closeSpaceButton(v, r, index, info))
-  if (show && close === 'tab') b.child(splitButton(v, r, index, info))
+  if (show && (close === 'tab' || close && r.task)) b.child(splitButton(v, r, index, info))
   if (show && close) b.child(closeButton(v, r, index, close, info))
 }
 
@@ -472,8 +508,8 @@ function describeActions(v, b, r, index, info, space, close, notice) {
   const i = r.i
   const canAdd = space && !i.hidden && v.state.page === 'Spaces'
   const hint = i.hidden ? translate(v, 'Hidden space') + ' · ' + info.hint : [info.hint, notice?.hint].filter(Boolean).join(' · ')
-  const split = close === 'tab' ? ' · V to split ' + splitDirection : ''
-  const key = canAdd ? ' · T for new tab' : close ? split + ' · X to close ' + close : ''
+  const split = close === 'tab' || r.task ? ' · V to split ' + splitDirection : ''
+  const key = canAdd ? ' · T for new task' : close ? split + ' · X to close ' + (close === 'tab' ? 'task' : close) : ''
   b.role('button').accessibility_label(hint + (keysWork(v, index) ? key : ''))
     .when((canAdd || close || i.ended) && v.at === index && !v.menu && !v.searching, el => el.aria_active_descendant())
     .on_mouse_down('right', (_, cx) => openRowMenu(v, r, index, cx))
@@ -533,7 +569,7 @@ function dragLook(v, b, r, index) {
 // The drop preview under the tree: what releasing here does.
 export function dragBar(v) {
   const plan = v.drop && dropPlan(v, v.drag.source, v.list[v.drop.index], v.drop.after)
-  const text = plan ? plan.label : 'Drop on a space or tab' + (escTag(v) && escTag(v) + ' to cancel')
+  const text = plan ? plan.label : 'Drop on a space or task' + (escTag(v) && escTag(v) + ' to cancel')
   const box = v_flex().flex_none().mx(8).my(4).px(8).py(5).rounded(6).bg(v.t.surface).border_1()
     .border_color(plan?.run ? v.t.accent : v.t.border).text_size(11)
     .child(div().truncate().text_color(plan && !plan.run ? v.t.ansi1 : v.t.foreground).child(text))
@@ -544,6 +580,9 @@ export function dragBar(v) {
 export function row(v, r, index) {
   const t = v.t,
     i = r.i
+  const inTree = v.state.page === 'Spaces' && r.kind === 'node'
+  const currentPane = inTree && !i.kind && !r.alias && i.active && v.model.tabs.get(i.tab)?.active
+  const selection = currentPane ? paneSelection(t, guideTint(v, r)) : null
   const b = line()
     .id('row' + index)
     .min_h(29)
@@ -552,7 +591,7 @@ export function row(v, r, index) {
     .gap(5)
     .rounded(5)
     .cursor_pointer()
-    .hover((s) => s.bg(t.hover))
+    .when(!selection, el => el.hover(s => s.bg(t.hover)))
     .on_mouse_down('left', (e) => press(v, r, index, e))
     .on_click((e, cx) => {
       if (recentlyDragged(v)) return
@@ -562,9 +601,19 @@ export function row(v, r, index) {
       v.activate(r, cx)
       cx.notify()
     })
-  // The active pane has the same background. The outline says letters act on this row.
-  if (ownsKeys(v, index)) b.bg(t.selected).text_color(t.accent).relative()
-    .child(div().absolute().inset_0().rounded(5).border_1().border_color(t.accent))
+  // Absolute decorations never shift labels or take space from badges. Keyboard
+  // navigation can target a different row without moving the current pane marker.
+  if (selection) b.bg(selection.fill).relative()
+    .child(div().absolute().left(3).top(4).bottom(4).w(3).rounded(2).bg(selection.bar))
+  if (ownsKeys(v, index)) {
+    const ring = div().absolute().inset_0().rounded(5)
+    if (inTree) ring.border_2().border_color(sidebarInk(t.muted || t.foreground, selection?.fill || t.chrome, t.hover, 3))
+    else {
+      b.bg(t.selected).text_color(t.accent)
+      ring.border_1().border_color(t.accent)
+    }
+    b.relative().child(ring)
+  }
   if (v.drag) dragLook(v, b, r, index)
   treeIndent(v, b, r)
   if (r.kind === 'head') {
@@ -586,7 +635,7 @@ export function row(v, r, index) {
   if (r.branch && i?.kind) b.child(foldButton(v, r, index))
   else if (!r.branch && !r.group && !v.narrow && !i?.hidden && (!r.depth || i?.kind))
     b.child(div().w(17))
-  if (r.kind === 'node') node(v, b, r, index)
+  if (r.kind === 'node') node(v, b, r, index, selection)
   if (r.kind === 'past')
     b.text_size(12)
       .text_color(t.dim)
@@ -606,9 +655,9 @@ export function footer(v) {
   }), v.t.foreground, 'New space in your local home folder')
     .bg(v.t.hover).font_medium())
   if (space) {
-    const hint = 'New tab in ' + describe(space, v.model).project
-    const tip = 'New tab in ' + short(space.name, 28)
-    bar.child(button(v, 'new-tab', translate(v, '+ Tab'), () => newTab(space), v.t.foreground, tip)
+    const hint = 'New task in ' + describe(space, v.model).project
+    const tip = 'New task in ' + short(space.name, 28)
+    bar.child(button(v, 'new-tab', translate(v, '+ Task'), () => newTab(space), v.t.foreground, tip)
       .accessibility_label(hint).bg(v.t.hover).font_medium())
     bar.child(label('in ' + space.name).text_size(11).text_color(v.t.muted).tooltip(tip).accessibility_label(hint))
   } else bar.child(div().flex_1())

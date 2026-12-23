@@ -355,7 +355,7 @@ export default class Focus extends View {
 
   rebuildList() {
     const selected = this.list?.[this.at]
-    this.list = withGuides(rows(this.model, this.state, this.options, this.query))
+    this.list = withGuides(rows(this.model, this.state, this.options, this.query, this.temporaryTab))
     restoreSelection(this, selected)
     this.resetSelection = false
   }
@@ -371,9 +371,9 @@ export default class Focus extends View {
     }
     if (this.target) {
       const agent = this.list.findIndex(r => r.id === this.reviewTarget && r.group && 'group:' + r.group === this.target)
-      const index = agent >= 0 ? agent : this.list.findIndex(r => r.id === this.target && !r.alias)
+      const index = agent >= 0 ? agent : this.list.findIndex(r => (r.id === this.target || r.task?.id === this.target) && !r.alias)
       if (index >= 0) this.move(index)
-      else if (this.state.page === 'Spaces') this.move(this.list.findIndex(r => r.i?.kind === 'tab' && r.i.active))
+      else if (this.state.page === 'Spaces') this.move(this.list.findIndex(r => r.task?.active || r.i?.kind === 'tab' && r.i.active))
       this.reviewTarget = null
       this.target = null
     }

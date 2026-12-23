@@ -213,15 +213,15 @@ function activityView(view, data) {
 // --- Keyboard reference.
 const shortcuts = [
   ['↑ ↓ ← → Space', 'Move, fold and expand'], ['Enter', 'Open'], ['/', 'Filter'], ['[ ]', 'Previous or next view'],
-  ['N', 'Next agent that needs you'], ['T', 'New tab in the space'], ['V', 'Split the tab'],
-  ['R', 'Rename'], ['M', 'Move to another space'], ['P', 'Pin or unpin'], ['X', 'Close the tab or pane'],
+  ['N', 'Next agent that needs you'], ['T', 'New task in the space'], ['V', 'Split the task'],
+  ['R', 'Rename'], ['M', 'Move to another space'], ['P', 'Pin or unpin'], ['X', 'Close the task or pane'],
   ['Z / ⇧Z', 'Fold this space / all spaces'], ['⌥↑ ⌥↓', 'Reorder'], ['I', 'Details'], ['PgUp PgDn', 'Scroll the details'],
   ['H', 'Conversation history'], ['⇧F10', 'Row menu'], ['?', 'This list'],
   ['Esc', 'Close, clear the filter or return to the terminal'],
 ]
 // A detached agent has no pane, so these keys act on its terminal instead.
 const detachedShortcuts = [
-  ['Enter', 'Peek'], ['K', 'Keep in pane: reattach in a new tab'], ['X', 'Review before terminating'],
+  ['Enter', 'Peek'], ['K', 'Keep in pane: reattach in a new task'], ['X', 'Review before terminating'],
   ['P', 'Pin or unpin in Herdr'],
 ]
 

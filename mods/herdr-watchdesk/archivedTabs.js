@@ -54,12 +54,12 @@ export function changeVisibility(entry, hide, expected) {
   if (checking()) return
   const live = linkedTab(entry, tabLinks())
   if (!live || JSON.stringify(live.anchors) !== JSON.stringify(expected))
-    return 'The original tab changed or is unavailable. Visibility was not changed.'
+    return 'The original task changed or is unavailable. Visibility was not changed.'
   if (live.hidden === hide) return
   try {
     setShared(live.key, hide ? { archive: entry.archive, anchors: live.anchors } : null)
   } catch {
-    return 'Could not update tab visibility. The snapshot is still available.'
+    return 'Could not update task visibility. The snapshot is still available.'
   }
 }
 

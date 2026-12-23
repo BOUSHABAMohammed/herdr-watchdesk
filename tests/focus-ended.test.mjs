@@ -175,16 +175,17 @@ test('when an exited helper is hidden its live child stays under the same tab an
   assert.match(text(row('child')), /Done/)
   assert.equal(locate('parent'), -1)
   assert.equal(view.list[locate('child')].depth, view.list[locate('one')].depth + 1)
-  assert.match(text(row('a')), /1 done/)
+  assert.doesNotMatch(text(row('a')), /1 done/)
   pane.terminals.splice(4, 1)
   assert.match(text(row('child')), /Done/)
   view.query = 'child'
-  assert.match(text(list()), /Store.*Tab 2.*one.*child/)
+  assert.match(text(list()), /Store.*Task 2.*one.*child/)
   assert.equal(locate('parent'), -1)
   view.query = ''
   pane.options.show_ended = true
   assert.match(text(row('parent')), /Ended/)
   assert.equal(locate('child'), -1)
+  assert.match(text(row('parent')), /1 done/)
   assert.equal(view.state.folds.parent, true)
 })
 
@@ -333,5 +334,6 @@ test('exit without pending replies does not suppress a real pane or create an un
   assert.equal(view.model.items.get('one').history, false)
   assert.ok(!find(row('one'), 'new-reply-one'))
   assert.ok(!find(row('a'), 'new-reply-a'))
-  assert.ok(find(row('b'), 'new-reply-b'))
+  assert.ok(!find(row('b'), 'new-reply-b'))
+  assert.ok(find(row('two'), 'new-reply-two'))
 })

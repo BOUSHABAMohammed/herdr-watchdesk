@@ -196,7 +196,7 @@ function restore(records, items, tabs, ready, moving, live) {
 }
 
 export function tabLabel(tab) {
-  return !tab.named && /^\d+$/.test(tab.name) ? 'Tab ' + tab.name : tab.name
+  return !tab.named && /^\d+$/.test(tab.name) ? 'Task ' + tab.name : tab.name
 }
 
 function attach(item, items, tabs) {

@@ -122,8 +122,8 @@ export function closeWarnings(list, unknown = false) {
 function consequences(tab, pane) {
   const n = tab.members.length
   if (pane && n > 1) return 'Only this terminal will stop. Other panes will stay open.'
-  const text = pane ? 'This is the last pane. Closing it stops its terminal and closes the tab.'
-    : 'All terminals in this tab will stop. ' + n + (n === 1 ? ' pane will close.' : ' panes will close.')
+  const text = pane ? 'This is the last pane. Closing it stops its terminal and closes the task.'
+    : 'All terminals in this task will stop. ' + n + (n === 1 ? ' pane will close.' : ' panes will close.')
   if (!tab.lastTab) return text
   return text + (keepSpaces() ? ' A fresh terminal will keep this space open.' : ' This also closes the space.')
 }
@@ -200,7 +200,7 @@ function describeClose(model, tab, pane, unknown, agentList = [], strict = false
     outsideUnread: JSON.stringify(outsideUnread), safe: safe && !outsideUnread.length && (!list.length || plan.automatic),
     replacement: keepSpaces() && tab.lastTab && (!pane || tab.members.length === 1) ? space.id : null,
     title, context, reference, reason: consequences(tab, pane),
-    warnings: closeWarnings(list, unknown) + (outsideUnread.length ? ' · Closing this tab also removes other unreviewed replies.' : ''),
+    warnings: closeWarnings(list, unknown) + (outsideUnread.length ? ' · Closing this task also removes other unreviewed replies.' : ''),
     review: reviewTarget(list.filter(i => visibleItem(i, options))), archive: related.length > 0 && options.warn !== false && options.conversations === true,
     processGuard: JSON.stringify([safe, processes]),
     revision: JSON.stringify([title, context, state, unknown, keepSpaces(), plan.automatic, outsideUnread]),
@@ -342,7 +342,7 @@ function inspectSpace(target, model, data, state) {
   return { space: true, spaceId: owner.id, title: owner.name, context: owner.machine || '', reference: owner.id,
     warnings: closeWarnings(list, unknown), reason: plan.automatic
       ? 'Quit agents first ends these sessions now. Cancelling Herdr’s subsequent space confirmation will not restore them.'
-      : 'All tabs in this space will close. Herdr will ask for confirmation.',
+      : 'All tasks in this space will close. Herdr will ask for confirmation.',
     processGuard: JSON.stringify(parts.map(p => p.processGuard)),
     revision: JSON.stringify(parts.map(p => p.revision)), agents: list, sessions: parts.flatMap(p => p.sessions),
     plan, pending: parts.flatMap(p => p.pending), verified: parts.every(p => p.verified), safe: false }

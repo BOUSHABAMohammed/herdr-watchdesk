@@ -46,7 +46,7 @@ function actions(v, b, r, index) {
     fn()
   }
   b.child(button(v, 'reattach-' + d.id, '↗', guard(() => reattach(d, v.state)), v.t.muted,
-    translate(v, 'Reattach in a new tab') + keyTag(v, index, 'K')).w(26).h(23).flex_none().justify_center()
+    translate(v, 'Reattach in a new task') + keyTag(v, index, 'K')).w(26).h(23).flex_none().justify_center()
     .on_mouse_down('left', (_, cx) => cx.stop_propagation()))
   b.child(button(v, 'terminate-' + d.id, '×', guard(() => requestTerminate(v, d)), v.t.muted,
     translate(v, 'Terminate…') + keyTag(v, index, 'X')).w(26).h(23).flex_none().justify_center().text_size(16)

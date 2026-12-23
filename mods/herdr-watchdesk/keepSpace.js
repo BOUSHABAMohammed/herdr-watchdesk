@@ -16,7 +16,7 @@ export function replacementReady(space, tab) {
 /** @param {string} space @param {string} tab @param {{sleep: Function}} cx */
 export async function ensureTerminal(space, tab, cx) {
   const owner = spaces().find(s => s.id === space)
-  if (!owner?.tabs.some(t => t.id === tab)) throw Error('The original tab is gone.')
+  if (!owner?.tabs.some(t => t.id === tab)) throw Error('The original task is gone.')
   if (owner.tabs.length > 1) return
   run('tab.new', { space, focus: false })
   for (let attempt = 0; attempt < 50; attempt++) {

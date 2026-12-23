@@ -40,7 +40,7 @@ function searchBar(v) {
   const scopes = line()
   for (const scope of v.archivesOnly ? ['Archived'] : ['All', 'Active', 'Archived'])
     scopes.child(button(v, scope, scope, cx => browse(v, cx, scope), v.scope === scope))
-  if (v.archive) scopes.child(button(v, 'all-tabs', 'Show all tabs', cx => browse(v, cx, 'Archived')))
+  if (v.archive) scopes.child(button(v, 'all-tabs', 'Show all tasks', cx => browse(v, cx, 'Archived')))
   return v_flex().flex_none().gap(8).child(scopes)
     .child(line().rounded(6).bg(v.t.surface).px(8).h(34)
       .child(Input.new(v.input).min_w(0).flex_1().h_full())
@@ -64,19 +64,19 @@ function preview(v, entries) {
   const box = v_flex().flex_none().gap(6)
   if (v.saved) return box
     .child(div().font_semibold().child((partial ? 'Partial snapshot saved' : 'Snapshot saved') + ' · ' + status))
-    .child(note(v, 'This copy does not update. Hiding or showing the tab in Watchdesk leaves its terminals untouched.'))
+    .child(note(v, 'This copy does not update. Hiding or showing the task in Watchdesk leaves its terminals untouched.'))
     .child(line().child(button(v, 'archives', 'View archives', cx => browse(v, cx, 'Archived'))))
-  box.child(note(v, 'Saving hides this tab from Watchdesk Spaces. Terminals stay open. Local, unencrypted text only. No session restore.'))
+  box.child(note(v, 'Saving hides this task from Watchdesk Spaces. Terminals stay open. Local, unencrypted text only. No session restore.'))
   const bar = line().child(note(v, status).flex_1())
-  if (available) bar.child(button(v, 'save', partial ? 'Save partial snapshot & hide tab' : 'Archive & hide tab',
+  if (available) bar.child(button(v, 'save', partial ? 'Save partial snapshot & hide task' : 'Archive & hide task',
     cx => refresh(v, cx, 0, true), true))
-  else box.child(note(v, 'No messages to archive. Keep the tab open if you need its contents.'))
+  else box.child(note(v, 'No messages to archive. Keep the task open if you need its contents.'))
   return box.child(bar)
 }
 
 function details(v, entry) {
   const a = entry.agent
-  const ref = [entry.saved ? 'Archived ' + date(entry.saved) : 'Open tab', entry.space, entry.id, a.session]
+  const ref = [entry.saved ? 'Archived ' + date(entry.saved) : 'Open task', entry.space, entry.id, a.session]
   const box = v_flex().flex_none().gap(3)
     .child(div().font_semibold().whitespace_normal().child(location(entry)))
     .child(note(v, identity(entry))).child(note(v, ref.filter(Boolean).join(' · ')))
@@ -89,7 +89,7 @@ function details(v, entry) {
 
 function card(v, e, n) {
   const a = e.agent
-  const status = [e.saved ? 'Archived ' + date(e.saved) : 'Open tab', a.source, a.warning,
+  const status = [e.saved ? 'Archived ' + date(e.saved) : 'Open task', a.source, a.warning,
     e.count && e.count + (e.count === 1 ? ' message' : ' messages'), e.hits && e.hits + ' matched'].filter(Boolean).join(' · ')
   const box = v_flex().id('conversation-' + n).flex_none().gap(3).rounded(7).p(10)
     .bg(n === v.at ? v.t.selected : v.t.surface)
@@ -108,8 +108,8 @@ function card(v, e, n) {
 }
 
 function visibilityBar(v, entry, live) {
-  const title = live.hidden ? 'Unarchive tab' : 'Hide tab from Spaces'
-  const hint = live.hidden ? 'Hidden from Spaces' : 'Open tab'
+  const title = live.hidden ? 'Unarchive task' : 'Hide task from Spaces'
+  const hint = live.hidden ? 'Hidden from Spaces' : 'Open task'
   return line().mt(4)
     .child(div().flex_1().min_w(0).truncate().font_medium().child(live.title + ' · ' + hint))
     .child(button(v, 'visibility-' + live.id, title, () => {
@@ -134,7 +134,7 @@ function conversations(v, list, entries) {
     if (key && !shown.has(key)) {
       shown.add(key)
       item.child(live ? visibilityBar(v, e, live)
-        : note(v, 'Snapshot only · No matching open tab. This copy cannot restore a session.'))
+        : note(v, 'Snapshot only · No matching open task. This copy cannot restore a session.'))
     }
     list.child(item.child(card(v, e, n)))
   })
@@ -148,7 +148,7 @@ function results(v) {
   if (broken) list.child(note(v, broken + ' unreadable archives skipped.'))
   if (missing) list.child(note(v, missing + ' agents with limited or unavailable history.'))
   if (!entries.length) list.child(note(v, v.query ? 'No matches in available history.' :
-    v.tab ? 'No agents in this tab.' : v.scope === 'Archived' ? 'No archived conversations.' : 'No conversations available.'))
+    v.tab ? 'No agents in this task.' : v.scope === 'Archived' ? 'No archived conversations.' : 'No conversations available.'))
   conversations(v, list, entries)
   const box = v_flex().flex_1().min_h(0).gap(8)
   if (v.tab) box.child(preview(v, entries))
@@ -174,7 +174,7 @@ function navigation(v) {
   if (prevHit != null) go('Previous match', prevHit)
   if (nextHit != null) go('Next match', nextHit)
   if (entry.archive && !v.tab && !v.archive)
-    bar.child(button(v, 'whole-tab', 'Whole tab', cx => browse(v, cx, 'Archived', entry.archive)))
+    bar.child(button(v, 'whole-tab', 'Whole task', cx => browse(v, cx, 'Archived', entry.archive)))
   return bar
 }
 
@@ -182,7 +182,7 @@ function deletion(v, entry) {
   if (v.confirmDelete !== entry.archive)
     return button(v, 'delete-snapshot', 'Delete snapshot…', () => { v.confirmDelete = entry.archive })
   return v_flex().flex_none().gap(4)
-    .child(note(v, 'Permanently delete this entire tab snapshot, including all agents? Live tabs and original transcripts are unaffected.'))
+    .child(note(v, 'Permanently delete this entire task snapshot, including all agents? Live tasks and original transcripts are unaffected.'))
     .child(line().child(button(v, 'cancel-delete', 'Cancel', () => { v.confirmDelete = null }))
       .child(button(v, 'confirm-delete', 'Delete permanently', cx => deleteArchive(v, cx, entry))))
 }
@@ -224,7 +224,7 @@ const closeLabel = v => (v.handle.is_focused() || v.editing) && !(v.page && !v.b
 export function historyDialog(v, overlay) {
   v.t = theme()
   const close = () => closeOverlay(overlay)
-  const title = v.tab ? 'Archive tab' : v.archive ? 'Archived tab' : 'Conversation history'
+  const title = v.tab ? 'Archive task' : v.archive ? 'Archived task' : 'Conversation history'
   const box = v_flex().id('library').size_full().track_focus(v.handle).bg(v.t.popover).p(16).gap(10)
     .text_size(13).text_color(v.t.foreground).on_key_down((e, cx) => key(v, e, cx, close))
     .child(line().child(div().flex_1().font_semibold().text_size(15).child(title))

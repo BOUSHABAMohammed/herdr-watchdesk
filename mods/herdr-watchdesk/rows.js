@@ -1,6 +1,6 @@
 import { missions, teamRows, compactMember } from './missions.js'
 import { priority, snoozed, matchesFilter, projectKey } from './supervision.js'
-import { commonWaitKind, groups, statusLabel, totals } from './model.js'
+import { commonWaitKind, groups, statusLabel, tabLabel, totals } from './model.js'
 import { describe } from './presentation.js'
 import { isPinned, visibleProjects } from './projects.js'
 
@@ -33,7 +33,7 @@ function hiddenRows(roots, state, query) {
   for (const s of spaces) names.set(s.name, (names.get(s.name) || 0) + 1)
   const needle = query.toLowerCase()
   return spaces.flatMap((space, index) => {
-    const tab = space.children.find((t) => t.name?.toLowerCase().includes(needle))
+    const tab = space.children.find((t) => tabLabel(t)?.toLowerCase().includes(needle))
     const fields = [space.name, space.location?.path, space.machine]
     if (needle && !tab && !fields.some((s) => s?.toLowerCase().includes(needle))) return []
     const suffix = names.get(space.name) > 1 ? ' · Space ' + (index + 1) : ''
@@ -62,7 +62,7 @@ function splitSource(tab, model) {
   return { pane: p.pane, terminal: p.terminal, mod: p.mod, created }
 }
 
-export function rows(model, state, options, query) {
+export function rows(model, state, options, query, temporaryTab = undefined) {
   if (state.page === 'Hidden Spaces') return hiddenRows(model.roots, state, query)
   const out = []
   const pinned = (i) => Number(isPinned(i, state))
@@ -85,14 +85,28 @@ export function rows(model, state, options, query) {
     out.push({ kind: 'head', id, name: 'History', count: items.length, depth, closed: folded(id, true) })
     if (!folded(id, true)) for (const i of items) out.push({ kind: 'past', i, depth: depth + 1 })
   }
-  function visit(i, depth, owner, showAll) {
+  // A removed split may leave a history record. Only ignore records the tree
+  // itself would omit; a pending reply, failure or visible child keeps its row.
+  const omittedHistory = child => child.history && !child.children.length && !(options.show_ended && options.history)
+  function visit(i, depth, owner, showAll, task = undefined) {
+    // Presentation only. Keep native ownership, task ordering and pane identity intact.
+    // Do not collapse based on filtered children or an incomplete native snapshot.
+    if (state.page === 'Spaces' && i.kind === 'tab' && i.named === false && /^\d+$/.test(i.name) &&
+        i.id !== temporaryTab && !i.incomplete && i.members?.length === 1) {
+      const member = i.members[0], child = i.children.find(c => c.id === member.terminal)
+      if (child?.pane && child.pane === member.pane && child.tab === i.id && !child.ended && visible(child) &&
+          i.children.every(c => c === child || omittedHistory(c))) {
+        return visit(child, depth, i, showAll || match(i), i)
+      }
+    }
     const start = out.length
     const shown = visible(i)
     const own = shown && (showAll || match(i))
     const alias = owner && !owner.kind && i.tab !== owner.tab
-    /** @type {{kind:string,id:string,i:object,depth:number,alias:boolean,closed:boolean,source?:object,branch?:boolean,counts?:object,team?:object,compact?:boolean}} */
+    /** @type {{kind:string,id:string,i:object,depth:number,alias:boolean,closed:boolean,source?:object,task?:object,branch?:boolean,counts?:object,team?:object,compact?:boolean}} */
     const row = { kind: 'node', id: i.id, i, depth, alias, closed: folded(i.id, i.kind && !i.active) }
-    if (i.kind === 'tab') row.source = splitSource(i, model)
+    if (task) row.task = task
+    if (task || i.kind === 'tab') row.source = splitSource(task || i, model)
     if (i.kind === 'tab') row.team = teams.get(i.id)
     if (i.agent && !i.ended && !query) row.compact = compactMember(options, teams.get(i.tab))
     if (shown) out.push(row)

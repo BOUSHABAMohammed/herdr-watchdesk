@@ -31,19 +31,21 @@ function available(view, tab, source) {
   return sameTab(tab, data) && samePane(source, tab, data) && !tabLinks(data).get(tab.id)?.hidden
 }
 
-export function splitFromRow(view, row, index) {
-  if (view.state.page !== 'Spaces' || view.list[index] !== row || row.i?.kind !== 'tab') return
+export function splitFromRow(view, row, index, direction = splitDirection) {
+  const task = row.task || row.i
+  if (view.state.page !== 'Spaces' || view.list[index] !== row || task?.kind !== 'tab') return
   hideTip(view)
   view.menu = view.choice = null
   view.at = index
   try {
-    if (!available(view, row.i, row.source)) {
-      notify({ title: 'Cannot add pane', body: 'The target changed or is unavailable. Check the tab and try again.', level: 'warning' })
+    if (!available(view, task, row.source)) {
+      notify({ title: 'Cannot add pane', body: 'The target changed or is unavailable. Check the task and try again.', level: 'warning' })
       return
     }
     // An omitted pane targets global focus. Never select a tab or retry implicitly.
-    run('pane.split', { direction: splitDirection, pane: row.source.pane })
+    run('pane.split', { direction, pane: row.source.pane })
+    if (row.task) view.state.folds[task.id] = false
   } catch {
-    notify({ title: 'Could not split pane', body: 'Check the tab and its connection before trying again.', level: 'error' })
+    notify({ title: 'Could not split pane', body: 'Check the task and its connection before trying again.', level: 'error' })
   }
 }

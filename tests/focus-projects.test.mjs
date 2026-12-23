@@ -142,7 +142,7 @@ test('actions target the active member and original tabs, and reveal expands the
   assert.equal(reveal(view.model, view.state, view.options), 'b-tab')
   assert.equal(view.state.folds.a, false)
   openItem(group)
-  action(group, 'New tab')
+  action(group, 'New task')
   action(group, 'New discussion…')
   action(group, 'Rename')
   openItem(group.children[0])

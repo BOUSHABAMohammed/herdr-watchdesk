@@ -57,7 +57,7 @@ export function restoreSelection(v, selected) {
   if (index < 0 && selected.i) {
     const ids = [selected.i.id, selected.i.parent, selected.i.tab, selected.i.space?.id].filter(Boolean)
     for (const id of ids) {
-      index = v.list.findIndex(r => r.id === id && !r.alias)
+      index = v.list.findIndex(r => (r.id === id || r.task?.id === id) && !r.alias)
       if (index >= 0) break
     }
   }

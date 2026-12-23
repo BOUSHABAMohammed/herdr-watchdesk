@@ -18,7 +18,7 @@ export function initClose(v, cx, load, props) {
 function choices(info) {
   const items = [['cancel', 'Cancel']]
   if (info?.review) items.push(['review', 'Review'])
-  if (info?.archive) items.push(['archive-first', 'Archive tab first…'])
+  if (info?.archive) items.push(['archive-first', 'Archive task first…'])
   if (info?.plan?.automatic) items.push(['close', info.space ? 'Quit agents first' : 'Close gracefully'], ['force', 'Force close'])
   else if (info) items.push(['close', info.plan?.hint ? 'Force close' : 'Close anyway'])
   return items
@@ -248,7 +248,7 @@ export function keyboard(v, items, act, e, cx) {
 function control(v, item, act) {
   const [id, label] = item
   const t = v.t, selected = id === v.choice, danger = id === 'close' || id === 'force'
-  const hint = id === 'archive-first' ? 'Archive tab first · Preview the whole tab. Terminals stay open.'
+  const hint = id === 'archive-first' ? 'Archive task first · Preview the whole task. Terminals stay open.'
     : id === 'review' ? 'Review · Show the affected agent without closing its terminal.'
     : id === 'cancel' ? 'Cancel · Esc' : label
   return div().id(id).role('button').accessibility_label(hint).tooltip(hint).flex_none().cursor_pointer()
@@ -289,7 +289,7 @@ export function closeDialog(v, props) {
   v.revision = info?.revision
   const act = (id, cx) => decide(v, props, info, id, cx)
   const t = v.t = /** @type {Record<string, `#${string}`>} */ (theme())
-  const title = v.starting ? v.progress : 'Close ' + props.closeTarget.kind + '?'
+  const title = v.starting ? v.progress : 'Close ' + (props.closeTarget.kind === 'tab' ? 'task' : props.closeTarget.kind) + '?'
   const label = [title, v.failure, info?.plan?.automatic ? '' : info?.plan?.hint, info?.title, info?.context, info?.reference, info?.warnings, info?.reason,
     v.starting ? '' : info ? 'History is not saved automatically.' : 'Target unavailable. Nothing was closed.'].filter(Boolean).join(' · ')
   return v_flex().id('confirm-close').role('alert_dialog').accessibility_label(label)

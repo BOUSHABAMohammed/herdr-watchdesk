@@ -134,7 +134,7 @@ function send(v, cx, request, done) {
         return
       }
       if (request.op === 'save' && !verified(request, tabs[0], data)) {
-        v.error = 'Could not verify the snapshot. Tab visibility was not changed.'
+        v.error = 'Could not verify the snapshot. Task visibility was not changed.'
         return
       }
       if (request.op === 'save') v.error = changeVisibility(data.entries[0], true, tabs[0].anchors)
@@ -190,7 +190,7 @@ export function loadHistory(v, { tab }, cx, load) {
   v.archivesOnly = layoutOptions().conversations !== true
   v.scope = v.archivesOnly ? 'Archived' : 'All'
   v.historyScroll = ScrollHandle.new()
-  v.input = InputState.new({ placeholder: 'Search messages, projects, tabs or agents' })
+  v.input = InputState.new({ placeholder: 'Search messages, projects, tasks or agents' })
   v.input.on('submit', (_, c) => { if (!v.busy) { v.handle.focus(); refresh(v, c) } })
   v.input.on('focus', () => { v.editing = true })
   v.input.on('blur', () => { v.editing = false })

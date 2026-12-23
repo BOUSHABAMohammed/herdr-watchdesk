@@ -51,7 +51,7 @@ export function openMovePicker(v, i) {
     }
     const hint = moveWarning(isTab ? 'tab' : 'pane', sourceTab, false)
     choices.push({
-      id: 'new-' + space.id, label: 'New tab in ' + label,
+      id: 'new-' + space.id, label: 'New task in ' + label,
       hint, warn: true,
       run: (cx) => into(cx, hint, false, isTab
         ? { destSpace: space.id, wholeTab: i.id, focus: 'tab', expect }

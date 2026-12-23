@@ -89,7 +89,7 @@ function tabInfo(i, model) {
   const app = pane?.mod ? 'Panel' : item?.app || (item?.agent ? 'Agent' : pane?.terminal && 'Terminal')
   const preview = item?.customName || pane?.name || item?.title || pane?.title || item?.cwd || pane?.mod
   return {
-    title: tabLabel(i), kind: 'Tab', preview, app,
+    title: tabLabel(i), kind: 'Task', preview, app,
     path: pane?.cwd, titles: [item?.title, pane?.title],
   }
 }
@@ -166,7 +166,7 @@ function details(v, r, data, age, limit) {
   const i = r.i, detailed = v.options.density === 'detailed'
   if (i.hidden) {
     const n = i.children.length
-    const tabs = counted(v, n, 'tab', 'tabs')
+    const tabs = counted(v, n, 'task', 'tasks')
     const preview = r.previewTab && (v.query || r.previewTab.named) ? tabLabel(r.previewTab) : ''
     return [join(i.machine, short(data.path, limit)), join(tabs, short(preview, limit))]
   }
@@ -184,6 +184,13 @@ function details(v, r, data, age, limit) {
 export function rowText(v, r, age) {
   const data = describe(r.i, v.model, v)
   const result = baseText(v, r, data, age)
+  if (r.task) {
+    // An ordinary shell has no conversation yet. Never save its title as the task name.
+    const i = r.i, title = i.title?.trim()
+    const meaningful = i.agent && title && title !== i.id && title !== i.app && title !== i.cwd
+    if (!i.customName && !i.role && !meaningful) result.title = tabLabel(r.task)
+    result.info = { ...data, hint: join(tabLabel(r.task), data.hint) }
+  }
   if (!r.i.agent) return result
   const { activity } = data
   const { modelName, quiet } = r.i

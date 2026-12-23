@@ -33,7 +33,7 @@ test('without an explicit opt-in no live provider history is read', async () => 
     assert.ok(!calls.some(([k]) => k === 'exec'))
     const tab = { kind: 'tab', id: 't', name: '1', space: { id: 's' }, members: [] }
     const titles = menuActions({ options, state: { pins: {}, folds: {} }, model: { items: new Map() } }, tab).map(a => a[0])
-    assert.ok(!titles.includes('Archive tab…'))
+    assert.ok(!titles.includes('Archive task…'))
   }
 })
 

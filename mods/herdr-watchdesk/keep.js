@@ -30,6 +30,6 @@ export async function keepHelper(item) {
     const result = await hc(['label', item.id, 'herdr.space=' + space, 'herdr.tab=' + tab])
     if (result.code !== 0) throw Error()
   } catch {
-    notify({ title: 'Cannot keep helper', body: 'Check the parent discussion and its tab.', level: 'warning' })
+    notify({ title: 'Cannot keep helper', body: 'Check the parent discussion and its task.', level: 'warning' })
   }
 }
