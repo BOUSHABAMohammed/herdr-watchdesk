@@ -88,9 +88,8 @@ test('expanded diff docks real finding buttons, preserves decisions locally and 
   const accept = control('Accept');
   assert.equal(accept.borderWidth, 1);
   assert.match(accept.childNodes[0].asset, /icons\/check.svg$/);
-  accept.keydown({ key: 'enter', is_held: true }, cx);
-  assert.equal(shared[key].findings[0].decision, undefined);
-  accept.keydown({ key: 'enter' }, cx);
+  assert.equal(Object.hasOwn(accept, 'keydown'), false, 'native activation must not have a second keyboard handler');
+  accept.click({ click_count: 1 }, cx);
   assert.equal(shared[key].findings[0].decision, 'accepted');
   assert.equal(shared[key].attempt, undefined);
   assert.equal(control('Undo acceptance').elementId, accept.elementId);

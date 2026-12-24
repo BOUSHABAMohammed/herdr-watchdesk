@@ -1,5 +1,5 @@
 import { div, svg } from 'gpui-kit';
-import { h_flex } from 'gpui-base';
+import { Button } from 'gpui-base';
 
 export const note = text => div().whitespace_normal().child(text);
 export const section = (text, t) => note(text).text_size(12).text_color(t.muted);
@@ -15,7 +15,8 @@ const icons = new Map(Object.entries({
 export function button(id, title, fn, t, { kind = 'secondary', enabled = true, selected = false, tip = title, icon = icons.get(title) } = {}) {
   const primary = kind === 'primary', segment = kind === 'segment';
   const ink = selected ? t.accent : primary ? t.solid_foreground : t.foreground;
-  return h_flex().id(id).role('button').accessibility_label(tip).tooltip(tip)
+  // Let Base handle keyboard and pointer activation through the same callback.
+  return Button.new(id).flex().flex_row().selected(selected).accessibility_label(tip).tooltip(tip)
     .h(segment ? 28 : 30).min_w(0).max_w_full().truncate().flex_none().items_center().justify_center()
     .px(segment ? 6 : 9).gap(5).rounded(6).border_1().border_color(selected ? t.accent : primary ? t.solid : t.border)
     .bg(selected ? t.selected : primary ? t.solid : t.raised).text_color(ink)
@@ -24,11 +25,7 @@ export function button(id, title, fn, t, { kind = 'secondary', enabled = true, s
     .when(enabled, el => el.tab_index(0).cursor_pointer().shadow_sm()
       .focus(s => s.border_color(t.accent)).active(s => s.opacity(0.7))
       .hover(s => primary || selected ? s.opacity(0.85) : s.bg(t.hover).border_color(t.muted))
-      .on_key_down((event, cx) => {
-        if (!['enter', 'space'].includes(event.key) || event.modifiers?.platform || event.modifiers?.control || event.modifiers?.alt) return;
-        cx.stop_propagation();
-        if (!event.is_held) fn(cx, event);
-      }).on_click((event, cx) => fn(cx, event)))
+      .on_click((event, cx) => fn(cx, event)))
     .when(Boolean(icon), el => el.child(svg(`mods/herdr-watchdesk-git/icons/${icon}.svg`).size(14).flex_none().text_color(ink)))
     .child(title);
 }

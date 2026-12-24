@@ -388,7 +388,7 @@ export class Jobs {
             .child(div().flex_1().min_w(0).truncate().cursor_pointer().tooltip(label(item.path) + ' · ' + f.title)
               .text_color(f.decision ? t.muted : colors[f.severity]).on_click(() => inspectFinding(data, f))
               .child(`#${f.id + 1} ${f.request ? 'requested' : f.decision ?? f.severity} · ${visibleText(f.title)}`))
-            .when(Boolean(file && !job.outdated), row => row.child(action('Diff', cx => view.open(file, cx, f.id, job), t).id('diff-' + f.id)))];
+            .when(Boolean(file && !job.outdated), row => row.child(button('diff-' + f.id, 'Diff', cx => view.open(file, cx, f.id, job), t)))];
         }), 3)));
   }
 }
