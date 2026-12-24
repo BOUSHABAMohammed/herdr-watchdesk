@@ -81,6 +81,29 @@ if (Path.home() / 'slow-close').exists(): time.sleep(5)
                                 dict(model='trusted/model-v2', levels=['minimal', 'low', 'medium', 'high', 'max'])])
         self.assertFalse((self.home / 'calls').exists())
 
+    def test_gui_path_uses_nvm_default_for_catalog_and_review(self):
+        # Exclude the host's node even on systems that ship /usr/bin/node.
+        self.env['PATH'] = str(self.home / 'empty-bin')
+        pi = self.home / '.pi/agent/bin/pi'
+        pi.write_text(pi.read_text().replace('/usr/bin/env python3', '/usr/bin/env node'))
+        nvm = self.home / '.nvm'
+        (nvm / 'alias').mkdir(parents=True)
+        (nvm / 'alias/default').write_text('26.15.1\n')
+        node = nvm / 'versions/node/v26.15.1/bin/node'
+        node.parent.mkdir(parents=True)
+        node.symlink_to(sys.executable)
+        self.assertIn('trusted/model-v2', self.call('models').stdout)
+        (self.home / 'reply').write_text('{"reviewed":[0],"findings":[]}')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'complete')
+
+    def test_catalog_distinguishes_missing_launcher_from_failed_rpc(self):
+        pi = self.home / '.pi/agent/bin/pi'
+        pi.write_text('#!/bin/sh\nexit 127\n')
+        self.assertEqual(self.call('models', check=False).returncode, 21)
+        pi.unlink()
+        self.assertEqual(self.call('models', check=False).returncode, 20)
+
     def check_refused(self, marker):
         (self.home / marker).touch()
         self.call('run', self.token)

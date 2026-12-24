@@ -46,10 +46,14 @@ export class ReviewerSettings {
       try {
         const dir = `${appHome()}/mods/herdr-watchdesk-git`;
         const r = await exec('/usr/bin/python3', ['-I', '-B', `${dir}/review_task.py`, 'models'], { cwd: dir, on: null, timeout: 25000 });
+        if (r.code === 20) { this.error = 'Pi launcher not found at ~/.pi/agent/bin/pi.'; return; }
+        if (r.code === 21) { this.error = 'Pi did not return a model list. Check that Herdr can run Node.js and Pi 1.11.'; return; }
         if (r.code !== 0) throw new Error();
-        this.models = JSON.parse(r.stdout);
-        if (!this.models.length) throw new Error();
-      } catch { this.error = 'No Pi models available. Check Pi 1.11 and your provider login.'; }
+        const models = JSON.parse(r.stdout);
+        if (!Array.isArray(models)) throw new Error();
+        this.models = models;
+        if (!models.length) this.error = 'Pi returned no models. Check provider logins in Pi. Running agents are not reviewer models.';
+      } catch { this.error = 'Could not load the Pi model list. Try Reload models.'; }
       finally { this.loading = false; cx.notify(); }
     });
   }
@@ -98,7 +102,7 @@ export class ReviewerSettings {
       .child(row().child('Effort').children(levels.map(level => button('effort-' + level, level, cx => {
         this.effort = level; this.change(cx);
       }, this.effort === level))))
-      .when(!this.loading && !levels.includes(this.effort), el => el.child(note('Unavailable model or effort. Choose another.')))
+      .when(!this.loading && this.models.length > 0 && !levels.includes(this.effort), el => el.child(note('Unavailable model or effort. Choose another.')))
       .child(note(`Review instructions · ${this.instructions.value().length}/2000`))
       .child(Textarea.new(this.instructions).w_full().p(8).rounded(6).bg(t.raised))
       .child(note('Stored locally in plain text and sent with reviews and follow-ups. Do not include secrets.').text_color(t.muted))

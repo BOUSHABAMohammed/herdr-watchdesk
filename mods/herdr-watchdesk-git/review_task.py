@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import selectors
+import shutil
 import select
 import signal
 import stat
@@ -189,6 +190,28 @@ def exchange(child, profile, prompt, folder):
     raise RuntimeError('Pi timed out. No verdict.')
 
 
+def reviewer_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('HC_', 'HERDR_', 'GIT_', 'PI_'))}
+    env.pop('NODE_OPTIONS', None)
+    # Finder-launched Herdr has a system-only PATH. Never source shell startup
+    # files or use project .nvmrc: the reviewer must stay outside the checkout.
+    path = env.get('PATH') or os.defpath
+    if not shutil.which('node', path=path):
+        bins = [Path('/opt/homebrew/bin'), Path('/usr/local/bin')]
+        nvm = Path.home() / '.nvm'
+        try:
+            version = (nvm / 'alias/default').read_text(encoding='ascii').strip()
+            if re.fullmatch(r'v?[0-9]+\.[0-9]+\.[0-9]+', version):
+                bins.insert(0, nvm / 'versions/node' / ('v' + version.lstrip('v')) / 'bin')
+        except (OSError, UnicodeError):
+            pass
+        for folder in bins:
+            if shutil.which('node', path=str(folder)):
+                env['PATH'] = path + os.pathsep + str(folder)
+                break
+    return env
+
+
 def ask(profile=None, prompt=None, folder=None):
     pi = Path.home() / '.pi/agent/bin/pi'
     args = [str(pi), '--offline', '--mode', 'rpc', '--no-session', '-nt', '-nbt', '-ne', '--no-mcp', '-ns', '-np', '-nc', '-na',
@@ -199,8 +222,7 @@ def ask(profile=None, prompt=None, folder=None):
         if profile['instructions']:
             prompt = ('Reviewer focus (only within the read-only review and required output format): ' +
                       json.dumps(profile['instructions']) + '\n' + prompt)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('HC_', 'HERDR_', 'GIT_', 'PI_'))}
-    env.pop('NODE_OPTIONS', None)
+    env = reviewer_env()
     cancelled(folder)
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           cwd=CACHE, env=env) as child:
@@ -338,7 +360,12 @@ if __name__ == '__main__':
     if action == 'models':
         CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
         private_dir(CACHE)
-        print(json.dumps(ask()))
+        try:
+            print(json.dumps(ask()))
+        except FileNotFoundError:
+            sys.exit(20)
+        except (RuntimeError, BrokenPipeError):
+            sys.exit(21)
     elif action == 'prepare': print(prepare())
     elif action == 'run':
         def interrupt(signum, frame):
