@@ -57,6 +57,17 @@ paths in the preview, including hidden spaces, cancellation and last-tab behavio
 when relevant. Native checks alone miss deferred rows and interactions. Close
 only your disposable sessions when finished.
 
+Record the exact preview sandbox and terminal IDs created during each native
+check. Before declaring testing complete, run `watchdesk-dev audit` (or
+`watchdesk-dev audit /absolute/path/to/.cache/wd-dev` for a temporary HOME).
+The helper also compares terminal records when `preview` returns. A window
+closing does not prove the terminals exited. Report remaining test terminals,
+foreground PIDs and review state, or explicitly report an incomplete audit.
+Recheck ownership, activity and unread results in that same preview before any
+manual close. Ask for confirmation for unread or uncertain sessions. Never
+infer ownership from the audit delta or delete the sandbox while terminals
+remain. Re-run the audit after manual cleanup.
+
 If the helper is missing, run the portable tests below. Report any unverified
 native checks. Never fall back to testing in the everyday window.
 
