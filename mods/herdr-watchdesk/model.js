@@ -78,11 +78,48 @@ function codexFolder(t, pane, agent, program) {
   if (typeof app === 'string' && app.toLowerCase() === 'codex') return pane.cwd || t.cwd
 }
 
+const liveTitle = (t, agent, pane) => t.title || agent?.title || pane?.title || ''
+
+// Only top-level terminal and agent titles are presentation updates. Keep pane
+// titles (also used by tab previews), reports, receipts and all other fields.
+export function modelInput(data) {
+  const withoutTitle = x => ({ ...x, title: undefined })
+  return JSON.stringify([data.spaces, data.panes, data.agents.map(withoutTitle), data.terminals.map(withoutTitle), data.ready])
+}
+
+// The structural key includes addresses and array order. Bind the same last
+// occurrence as collect(), including pane-only items with a synthetic raw.
+export function titleSources(model, data) {
+  const index = (list, key) => new Map(list.map((x, i) => [x[key], i]))
+  const terminals = index(data.terminals, 'address'), agents = index(data.agents, 'address')
+  const panes = index(data.panes, 'terminal')
+  const sources = []
+  for (const item of model.items.values()) {
+    if (!item.raw) continue
+    sources.push({ item, terminal: terminals.get(item.id), agent: agents.get(item.id), pane: panes.get(item.id) })
+  }
+  return sources
+}
+
+export function refreshTitles(cache, data) {
+  for (const { item, terminal, agent, pane } of cache.sources) {
+    const t = data.terminals[terminal] ?? item.raw
+    item.raw = t
+    const title = liveTitle(t, data.agents[agent], data.panes[pane])
+    if (item.terminalTitle === title) continue
+    item.terminalTitle = title
+    item.title = String(t.report?.task || title)
+    cache.model.labels.delete(item)
+    const tab = cache.model.tabs.get(item.tab)
+    if (tab?.preview?.terminal === item.id) cache.model.labels.delete(tab)
+  }
+}
+
 function entry(t, pane, agent) {
   const program = t.program ?? pane?.program ?? agent?.program
   const customName = pane?.name || agent?.pane_name || t.name
   const name = customName || t.template || program?.name || agent?.app || t.address
-  const terminalTitle = t.title || agent?.title || pane?.title || ''
+  const terminalTitle = liveTitle(t, agent, pane)
   const title = t.report?.task || terminalTitle
   const { status: liveStatus, since } = liveState(t, agent, pane)
   const status = statusOf(t, liveStatus)

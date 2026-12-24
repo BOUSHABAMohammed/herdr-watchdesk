@@ -62,7 +62,118 @@ test('snapshot reaches a fixed point, so a cached model matches a fresh one', ()
   assert.equal(state.records.a.results.length, 1)
 })
 
-test('identical data reuses the model, and any data change rebuilds it with fresh statuses', () => {
+test('title-only changes reuse structure but refresh live labels, tab previews and quiet activity', () => {
+  pane.options.quiet_minutes = 1
+  pane.panes[0].title = 'Pane fallback'
+  render()
+  const model = view.modelCache.model, a = model.items.get('a'), tab = model.tabs.get('t')
+  const first = describe(a, model), preview = describe(tab, model)
+  for (const old of view.activity.values()) old.since -= 120000
+  pane.agents[0].title = 'Masked by terminal'
+  render()
+  assert.equal(view.modelCache.model, model)
+  assert.equal(describe(a, model), first)
+  assert.equal(a.quiet, true)
+  pane.terminals[0] = { ...pane.terminals[0], title: 'New task' }
+  assert.match(text(render()), /New task/)
+  assert.equal(view.modelCache.model, model)
+  assert.equal(a.raw, pane.terminals[0])
+  assert.equal(a.quiet, false)
+  assert.equal(describe(a, model).title, 'New task')
+  assert.notEqual(describe(tab, model), preview)
+  assert.equal(describe(tab, model).preview, 'New task')
+  pane.terminals[0].title = ''
+  render()
+  assert.equal(a.title, 'Masked by terminal')
+  delete pane.agents[0].title
+  render()
+  assert.equal(a.title, 'Pane fallback')
+  assert.equal(view.modelCache.model, model)
+  pane.terminals[0].report = { task: 'Reported', title: 'nested' }
+  render()
+  const reported = view.modelCache.model
+  assert.notEqual(reported, model)
+  pane.terminals[0].title = 'Live'
+  render()
+  assert.equal(view.modelCache.model, reported)
+  assert.equal(reported.items.get('a').title, 'Reported')
+  assert.equal(reported.items.get('a').terminalTitle, 'Live')
+  pane.terminals[0].report.title = 'another'
+  render()
+  assert.notEqual(view.modelCache.model, reported)
+})
+
+test('title bindings follow pane-only fallbacks and the last duplicate address just like snapshot', () => {
+  pane.terminals.pop()
+  pane.terminals.push({ ...pane.terminals[0], title: 'Last terminal' })
+  pane.agents.push({ ...pane.agents[1], title: 'Last agent' })
+  render()
+  const model = view.modelCache.model
+  pane.terminals[0].title = 'Not used'
+  pane.agents[1].title = 'Not used'
+  pane.terminals[1].title = 'Changed terminal'
+  pane.agents[2].title = 'Changed agent'
+  render()
+  assert.equal(view.modelCache.model, model)
+  assert.equal(model.items.get('a').title, 'Changed terminal')
+  assert.equal(model.items.get('b').title, 'Changed agent')
+  assert.equal(model.items.get('b').raw.address, 'b')
+})
+
+test('hidden title churn never suppresses a transition, notification or immediate reply persistence', () => {
+  pane.checking = false
+  pane.options.alerts = true
+  view.state.hiddenSpaces = ['s']
+  render()
+  const model = view.modelCache.model
+  for (let n = 0; n < 25; n++) {
+    pane.terminals[0].title = `Phase ${n}`
+    pane.agents[0].title = `Agent ${n}`
+    render()
+    assert.equal(view.modelCache.model, model)
+  }
+  assert.equal(view.list.some(r => r.i?.id === 'a'), false)
+  const alerts = []
+  view.alert = changed => alerts.push(...changed.map(i => i.id))
+  pane.agents[0].status = pane.terminals[0].status = 'blocked'
+  render()
+  pane.terminals[0].title = 'Waiting'
+  render()
+  assert.deepEqual(alerts, ['a'])
+  assert.equal(view.counts.blocked, 1)
+  finishTurn()
+  assert.equal(view.counts.done, 1)
+  assert.equal(JSON.parse(stored.get(STORE)).records.a.results[0].title, 'Waiting')
+  pane.terminals[0].title = 'After completion'
+  render()
+  assert.equal(view.model.items.get('a').results[0].title, 'Waiting')
+  assert.equal(view.model.items.get('a').title, 'After completion')
+})
+
+test('model cache does not traverse old history; older receipts stay live and new arrays rebind', () => {
+  finishTurn()
+  const record = view.state.records.a
+  const older = { key: 'old', seen: false, toJSON() { assert.fail('model cache serialized older history') } }
+  record.results.push(older)
+  const data = { spaces: pane.spaces, panes: pane.panes, agents: pane.agents, terminals: pane.terminals, ready: true }
+  const model = view.modelFor(data)
+  older.seen = true
+  assert.equal(view.modelFor(data), model)
+  assert.equal(model.items.get('a').results[1].seen, true)
+  record.results = record.results.slice()
+  const rebound = view.modelFor(data)
+  assert.notEqual(rebound, model)
+  assert.equal(rebound.items.get('a').results, record.results)
+  record.results[0].seen = true
+  assert.notEqual(view.modelFor(data), rebound)
+  record.dismissed = true
+  const dismissed = view.modelFor(data)
+  delete record.dismissed
+  assert.notEqual(view.modelFor(data), dismissed)
+  delete older.toJSON
+})
+
+test('identical data reuses the model, and status changes rebuild it with fresh statuses', () => {
   render()
   const model = view.modelCache.model
   render()

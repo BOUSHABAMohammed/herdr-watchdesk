@@ -35,7 +35,7 @@ import { historyDialog } from './library.js'
 import { loadReview, reviewDialog } from './reader.js'
 import { agentPicker, loadAgents } from './discussion.js'
 import { supervise, requests, alertText, selectedProject } from './supervision.js'
-import { snapshot, totals, emptyState } from './model.js'
+import { snapshot, totals, emptyState, modelInput, titleSources, refreshTitles } from './model.js'
 import { followTab, restoreSelection, navigationTree } from "./navigation.js"
 import { rows, withGuides } from './rows.js'
 import { isPinned } from './projects.js'
@@ -49,6 +49,32 @@ import { reconcileUnresolved } from './transfer.js'
 import { persist, readStore } from './storage.js'
 
 const SAVE_DELAY = 250
+
+// Record fields outside results are scalars. The model shares the results
+// array; reconciliation reads only its length and newest receipt. History
+// rows and close guards read older bookmarks directly on every check.
+// Do not keep a second serialized copy of the entire history.
+function recordState(records) {
+  const state = new Map()
+  for (const id in records) {
+    const r = records[id], latest = r.results[0]
+    state.set(id, { fields: { ...r }, length: r.results.length, latest, key: latest?.key, at: latest?.at, seen: latest?.seen })
+  }
+  return state
+}
+
+function unchangedRecords(records, state) {
+  let count = 0
+  for (const id in records) {
+    const r = records[id], old = state.get(id), latest = r.results[0]
+    if (!old || old.length !== r.results.length || old.latest !== latest || old.key !== latest?.key ||
+      old.at !== latest?.at || old.seen !== latest?.seen) return false
+    for (const key in r) if (r[key] !== old.fields[key]) return false
+    for (const key in old.fields) if (!(key in r)) return false
+    count++
+  }
+  return count === state.size
+}
 
 // What the close and history dialogs count: bookmarks and native read receipts.
 function replySignature(records) {
@@ -326,14 +352,17 @@ export default class Focus extends View {
   // snapshot() reaches a fixed point: for the same data it leaves the records unchanged.
   // Reuse the model until Herdr's data or the records differ from that point.
   modelFor(data) {
-    const input = JSON.stringify([data.spaces, data.panes, data.agents, data.terminals, data.ready])
+    const input = modelInput(data)
     const cached = this.modelCache
-    if (cached?.input === input && cached.records === JSON.stringify(this.state.records)) return cached.model
+    if (cached?.input === input && unchangedRecords(this.state.records, cached.records)) {
+      refreshTitles(cached, data)
+      return cached.model
+    }
     const model = snapshot(data, this.state)
     this.counts = totals(model.roots)
     if (data.ready && !this.state.transferring && !Object.keys(this.state.pendingMoves || {}).length) pruneFolds(this.state, model)
     const replies = replySignature(this.state.records)
-    this.modelCache = { input, model, records: JSON.stringify(this.state.records), replies }
+    this.modelCache = { input, model, sources: titleSources(model, data), records: recordState(this.state.records), replies }
     return model
   }
 
