@@ -468,34 +468,51 @@
               },
               "children": [
                 {
-                  "id": "main",
-                  "type": "block",
-                  "background": "border",
-                  "content": {
-                    "tab": "active",
-                    "pane": {
-                      "gap": 1,
-                      "background": "background",
-                      "border": {
-                        "width": 1,
-                        "color": "background"
-                      },
-                      "focus": {
-                        "width": 1,
-                        "color": "accent"
-                      },
-                      "focus_lone": false,
-                      "veil": 0.15,
-                      "lone": true,
-                      "header": {
-                        "content": {
-                          "mod": "herdr-watchdesk-tabs"
-                        },
-                        "program_background": true,
-                        "height": 32
+                  "id": "review-stack",
+                  "type": "stack",
+                  "active": "main",
+                  "children": [
+                    {
+                      "id": "main",
+                      "type": "block",
+                      "background": "border",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "gap": 1,
+                          "background": "background",
+                          "border": {
+                            "width": 1,
+                            "color": "background"
+                          },
+                          "focus": {
+                            "width": 1,
+                            "color": "accent"
+                          },
+                          "focus_lone": false,
+                          "veil": 0.15,
+                          "lone": true,
+                          "header": {
+                            "content": {
+                              "mod": "herdr-watchdesk-tabs"
+                            },
+                            "program_background": true,
+                            "height": 32
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "review-preview",
+                      "type": "block",
+                      "content": {
+                        "mod": "herdr-watchdesk-git",
+                        "props": {
+                          "preview": true
+                        }
                       }
                     }
-                  }
+                  ]
                 },
                 {
                   "id": "panel",
@@ -526,10 +543,7 @@
                           "id": "changes",
                           "type": "block",
                           "content": {
-                            "mod": "changes",
-                            "props": {
-                              "bare": true
-                            }
+                            "mod": "herdr-watchdesk-git"
                           }
                         }
                       ]

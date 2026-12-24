@@ -48,14 +48,11 @@ In **Review idle agents**, focused, pinned, working, waiting and unreviewed sess
 
 ## Upgrade Watchdesk
 
-Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.5.1 folder, run these commands for an installer-managed copy.
+These instructions are for the integrated Git installer in this checkout. Quit Herdr first. From the **new** distribution, run `python3 install.py --upgrade` with the same `--home` as before. Do not uninstall first. The installer checks the previous receipt and code, backs up the mods, layout, preview and receipt under the app home, and installs all three mods. It does not change shortcuts, settings, sessions or history. Do not run another installer or edit files during this operation.
 
-```sh
-python3 install.py --uninstall
-python3 install.py
-```
+Supported inputs are unmodified installer-managed v1.5.0, the two-mod quiet-status build and installations made by this installer. A missing receipt, edited files or an unrelated Git mod at the target path stop the upgrade. For manual or unsupported copies, save your customizations and move only the Watchdesk mod folders, layout, preview and any old installer receipt aside before a fresh install. Preserve unrelated files and existing bindings. Reconcile customizations by hand.
 
-The first command moves the previous files to a dated backup and keeps preferences and history. Use `python3 install.py --keys` for the second command if you want the optional shortcuts again. For a manual installation, move the two old mod folders and both Watchdesk layout files to a backup before copying the new files.
+**Rollback:** quit Herdr, then run `python3 install.py --rollback` from the same new distribution. This restores the verified previous code and receipt, not user data. Opening the new layout keeps only the latest automatic bookmark and an older-unread warning where needed; discarded bookmark details cannot be restored. CLI conversations and manual archives are unaffected. If an interruption leaves `.herdr-watchdesk-pending`, do not delete it or retry blindly. Inspect that folder, the active files and the newest `herdr-watchdesk-backup-*` together before manually restoring a complete set.
 
 ## Detached agents
 
@@ -101,22 +98,23 @@ From the extracted Herdr-Watchdesk folder, run the following with Python 3.9 or 
 python3 install.py
 ```
 
-This copies two mods, the layout and its preview. It does not touch `keys.json`. Use `--home PATH` if your Herdr home differs from `~/.config/herdr-app`, or set `HERDR_APP_HOME`. The installer refuses existing destinations.
+This copies the sidebar, tabs and Git mods, the layout and its preview. The optional Pi companion is not installed. [Git review guide](prototypes/review/README.md). It does not touch `keys.json`. Use `--home PATH` if your Herdr home differs from `~/.config/herdr-app`, or set `HERDR_APP_HOME`. The installer refuses existing destinations.
 
 Optional shortcuts: `python3 install.py --keys` also adds Cmd Shift I, J and E to `keys.json`, plus Watchdesk overrides for the default Cmd W and Cmd Shift W close commands. Custom bindings are preserved. Herdr then treats `keys.json` as yours and stops adding new default shortcuts to it on upgrades. The installer refuses a missing or symlinked `keys.json`. You can instead bind `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` by hand.
 
-For manual installation, copy both folders under `mods` and both files under `layouts` into the corresponding Herdr directories.
+For manual installation, copy all three folders under `mods` and both files under `layouts` into the corresponding Herdr directories. Use **Esc** or the Review tab’s close button to leave a diff. Native close commands can target the hidden terminal unless the layout has Watchdesk’s `close-tab` and `close-pane` bindings.
 
 Restart Herdr and choose **Herdr Watchdesk** in Settings → Look. To verify from the Herdr home, run
 
 ```sh
 herdr-app check mods/herdr-watchdesk
 herdr-app check mods/herdr-watchdesk-tabs
+herdr-app check mods/herdr-watchdesk-git
 herdr-app do layout.switch --name herdr-watchdesk
 herdr-app status
 ```
 
-For removal, switch to another layout and close Herdr. Run `python3 install.py --uninstall` with the same home. It moves the installed files to a timestamped backup and removes only unchanged shortcuts installed by this tool. It preserves history, local preferences and visibility markers. Manual installs require moving the same four paths aside and removing the bindings you added.
+For removal, switch to another layout and close Herdr. Run `python3 install.py --uninstall` with the same home. It moves the installed files to a timestamped backup and removes only unchanged shortcuts installed by this tool. It preserves history, local preferences, visibility markers, review conversations and caches. Checkpoints, drafts and reviewer files may contain plaintext code. Uninstall is not a data eraser and does not remove a separately installed Pi companion. Manual installs require moving the same five paths aside and removing the bindings you added.
 
 On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer stub. Graceful Pi close, history and archives then stay unavailable until you install them (`xcode-select --install`). The sidebar works without Python.
 

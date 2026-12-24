@@ -28,15 +28,15 @@ class ReviewProbe(unittest.TestCase):
             self.assertEqual(keys['cmd-shift-w'], 'herdr-watchdesk.close-pane')
             tree = json.loads((app / f'layouts/{name}.json').read_text())
             original = json.loads((ROOT / 'layouts/herdr-watchdesk.json').read_text())
-            before = {n['id']: n for n in nodes(original)}
+            self.assertEqual(tree, original)
             after = {n['id']: n for n in nodes(tree)}
             self.assertEqual(len(after), len(list(nodes(tree))))
-            self.assertEqual(set(after) - set(before), {'review-stack', 'review-preview'})
+            self.assertEqual([c['id'] for c in after['review-stack']['children']], ['main', 'review-preview'])
             self.assertEqual(after['review-stack']['active'], 'main')
-            self.assertEqual(after['main'], before['main'])
-            self.assertEqual(after['files'], before['files'])
+            self.assertEqual(after['main']['content']['tab'], 'active')
+            self.assertEqual(after['files']['content']['mod'], 'files')
             self.assertEqual(after['changes']['content']['mod'], 'herdr-watchdesk-git')
-            self.assertEqual(before['changes']['content']['mod'], 'changes')
+            self.assertEqual(after['review-preview']['content']['mod'], 'herdr-watchdesk-git')
             self.assertTrue(after['review-preview']['content']['props']['preview'])
             mod = after['review-preview']['content']['mod']
             self.assertTrue((app / 'mods' / mod / 'main.js').is_file())

@@ -22,7 +22,9 @@ See which coding agents need you across all your projects. Reply from **Inbox** 
 2. Extract the release ZIP. In the extracted folder, run `python3 install.py` with Python 3.9 or later.
 3. Reopen Herdr and select **Settings → Look → Herdr Watchdesk**.
 
-[Upgrading Watchdesk?](GUIDE.md#upgrade-watchdesk) Back up the previous installation first. Use `--keys` when reinstalling to restore optional Watchdesk shortcuts. See the [installation guide](GUIDE.md#install) for optional shortcuts, manual setup and removal.
+**From this checkout:** [Upgrade](GUIDE.md#upgrade-watchdesk) a verified copy with `python3 install.py --upgrade`. This preserves existing shortcuts. For fresh installs, see the [installation guide](GUIDE.md#install) for `--keys`, manual setup and removal. Older release ZIPs have different installers.
+
+Open **Git** on the right and pick a changed file to open the review tab. Use **Esc** to return. [Review changes, comment, and commit selected files](prototypes/review/README.md).
 
 ## Make it yours
 
