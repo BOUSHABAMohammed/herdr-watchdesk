@@ -103,7 +103,8 @@ export function findingView({ finding: { key, token, id, space, parent }, overla
 
 export class Jobs {
   reset() {
-    this.picker = this.prepared = this.error = this.checking = null; this.save = this.show = false;
+    this.picker = this.prepared = this.error = this.checking = this.expanded = null;
+    this.save = false;
     this.verifier = new Verification(control, directory, script, taskFor);
   }
 
@@ -138,7 +139,6 @@ export class Jobs {
       const latest = shared(key);
       if (job.token === latest?.token && !latest.attempt && Object.keys(update).some(k => latest[k] !== update[k])) {
         setShared(key, { ...latest, ...update });
-        if (update.findings) this.show = true;
         cx.notify();
       }
     } catch { if (this.checking === check) { this.error = verificationError; cx.notify(); } }
@@ -204,7 +204,7 @@ export class Jobs {
         } catch (error) { setShared(key, prior ?? null); throw error; }
         token = null;
         this.picker = null;
-        this.show = false;
+        this.expanded = null;
         if (job.history?.ref) setShared(targetKey(data), job.history.ref);
         if (prior && valid(prior.token)) await control(data, 'discard', prior.token).catch(() => {});
       } catch (e) {
@@ -221,8 +221,8 @@ export class Jobs {
   render(view, t) {
     const data = view.data, job = shared(reviewKey(data));
     const box = v_flex().px(8).gap(6).text_size(13);
-    if (this.picker || this.prepared || job) box.child(section('AI review', t));
     if (this.picker && this.picker.key !== reviewKey(data)) this.reset();
+    if (this.picker || this.prepared || pending(job) || job?.state === 'failed' || job?.attempt || job?.verification) box.child(section('AI review', t));
     if (job?.attempt) return box.child(wrap(`Check fix delivery to ${job.attempt.address} before continuing.`))
       .child(line().child(action('Check delivery', () => openFixes(data, job), t)));
     if (this.busy) return box.child('Checking comparison…');
@@ -263,26 +263,48 @@ export class Jobs {
     }
     if (!pending(job) && this.picker) return box.child(wrap(describeReviewer(reviewerFor(data))))
       .child(line().child(action('Change reviewer…', () => settings(data), t))).child(this.picker.render(view, t, action));
-    if (!pending(job)) box.child(line().child(action(job ? 'New review…' : 'AI review…', cx => {
-      this.reset(); this.picker = new ScopePicker(data); cx.notify();
-    }, t)).child(action('Reviewer…', () => settings(data), t)));
-    if (job?.reviewer) box.child(wrap(describeReviewer(job.reviewer)).text_color(t.muted));
+    const complete = job?.state === 'complete';
+    const count = complete ? job.findings.length : 0;
+    // A new result or a newly stale comparison starts compact. No review data
+    // or task lifecycle is tied to this view-local disclosure.
+    const expanded = complete && this.expanded?.token === job.token && this.expanded?.outdated === !!job.outdated;
+    const details = complete ? `${job.manifest.length} ${job.manifest.length === 1 ? 'diff' : 'diffs'}${job.skipped.length ? ` · ${job.skipped.length} excluded` : ''}` : '';
+    if (!pending(job)) {
+      const tools = line().child(action('AI review…', cx => {
+        this.reset(); this.picker = new ScopePicker(data); cx.notify();
+      }, t)).child(action('Reviewer…', () => settings(data), t));
+      if (complete) {
+        const findings = `${count} ${count === 1 ? 'finding' : 'findings'}`;
+        const partial = job.skipped.length || job.selected || (job.history && job.title && job.title !== job.history.title);
+        const summary = job.outdated ? `Outdated${count ? ` · ${count}` : ''}` : partial ? `Partial · ${count}` : findings;
+        const urgent = !job.outdated && job.findings.some(f => f.severity === 'high' && !f.decision && !f.request);
+        const tip = [`${expanded ? 'Hide' : 'Show'} last review`, job.outdated ? 'Outdated' : partial ? 'Partial' : '', findings,
+          job.title, details, job.reviewer && describeReviewer(job.reviewer)].filter(Boolean).join(' · ');
+        tools.child(button('last-review', `${expanded ? '⌄' : '›'} ${summary}`, cx => {
+          this.expanded = expanded ? null : { token: job.token, outdated: !!job.outdated };
+          cx.notify();
+        }, t, { kind: 'ghost', tip }).text_size(12).text_color(urgent ? colors.high : job.outdated ? t.muted : t.accent));
+      }
+      box.child(tools);
+    }
     if (!job) return box;
-    const task = taskFor(job, data.repo.space);
+    if (complete) {
+      const approved = accepted(job).length, sent = job.findings.filter(f => f.request).length;
+      if (approved && !job.outdated) box.child(line().child(action(`Send fixes… · ${approved}`, () => openFixes(data, job), t, true)));
+      if (approved && job.outdated) box.child(section(`${approved} accepted · not sent · outdated`, t));
+      if (sent) box.child(wrap(`${sent} requested · not yet verified`));
+      if (!expanded) return box;
+    }
+    if (job.reviewer) box.child(section(describeReviewer(job.reviewer), t));
     if (pending(job)) box.child(line().child('Reviewing frozen changes…').child(action('Cancel', cx => this.cancel(data, job, cx), t)));
     if (job.state === 'failed') box.child(wrap(job.error));
-    if (task) box.child(line().child(action('Open reviewer', () => discuss(job, data.repo.space), t)));
-    if (job.state !== 'complete') return box;
-    const count = job.findings.length, approved = accepted(job).length, sent = job.findings.filter(f => f.request).length;
-    if (approved && !job.outdated) box.child(line().child(action(`Send fixes… · ${approved}`, () => openFixes(data, job), t, true)));
-    if (sent) box.child(wrap(`${sent} requested · not yet verified`));
+    if (taskFor(job, data.repo.space)) box.child(line().child(action('Open reviewer', () => discuss(job, data.repo.space), t)));
+    if (!complete) return box;
     if (job.title) box.child(wrap(job.title));
-    if (job.history && job.outdated) box.child(wrap('Source or target changed. Start a new review.'));
-    const summary = job.outdated ? 'Outdated review' : `${count} ${count === 1 ? 'finding' : 'findings'} · ${job.manifest.length} ${job.manifest.length === 1 ? 'diff' : 'diffs'}`;
-    return box.child(line().child(action(`${this.show ? '⌄' : '›'} ${summary}`, cx => { this.show = !this.show; cx.notify(); }, t))
-      .when(Boolean(job.skipped.length), el => el.child(`${job.skipped.length} excluded`)))
-      .when(this.show && !!job.history && !job.outdated, el => el.child(line().child(action('Browse comparison', cx => view.open(job.manifest[0], cx, null, job), t))))
-      .when(this.show && !!count, el => el.child(pickerList('findings', 156, job.findings.map(f => {
+    if (job.outdated) box.child(section(job.history ? 'Source or target changed. Start a new review.' : 'Changes moved. Start a new review.', t));
+    return box.child(section(details, t))
+      .when(!!job.history && !job.outdated, el => el.child(line().child(action('Browse comparison', cx => view.open(job.manifest[0], cx, null, job), t))))
+      .when(!!count, el => el.child(pickerList('findings', 156, job.findings.map(f => {
           const item = job.manifest[f.file];
           const file = job.history ? item : data.files.find(entry => pathKey(entry) === pathKey(item));
           return h_flex().id('result-' + f.id).flex_none().items_center().gap(4).px(4).py(5).rounded(5).hover(s => s.bg(t.hover))

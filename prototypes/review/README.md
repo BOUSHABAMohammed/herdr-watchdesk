@@ -50,6 +50,8 @@ Native adapters use the installed CLI and its own local login, not a live coding
 
 To add a runtime, register a reviewed adapter in `native_reviewers.py` (`ADAPTERS`) and its UI name in `presets.js` (`runtimes`). Implement dynamic model discovery from the runtime or its own cache, not a hardcoded list. Return only validated model IDs and supported effort levels; never expose account data. Use locked-down CLI arguments and a strict final-result parser. Verify isolation, credentials, cancellation, incomplete output, discussion and verification before enabling a runtime. Never accept executable paths or custom flags in a preset. The common Herdr task, snapshot, findings, consent and verification flow stays unchanged.
 
+Completed reviews collapse to a findings count beside **Reviewer…**. If the comparison changes, it collapses again as **Outdated**. Click the status to show or hide the report. Collapsing does not discard decisions or close the reviewer. Delivery warnings, verification and outstanding fix requests stay visible.
+
 Click a finding in the sidebar or diff to accept or dismiss it. Neither action sends instructions or changes files. The visible Git panel checks for outdated reviews on refresh. An incomplete response is not a clean review. A new review replaces the previous findings and decisions for this space, worktree and branch. Checkpoint reviews are kept separately per checkpoint. Findings may quote code and persist unencrypted in shared state, terminal history and the private app cache (`cache/watchdesk-independent/`). The reviewer removes the input on pickup; interrupted launches can leave snapshot data behind.
 
 ### Discuss and request fixes

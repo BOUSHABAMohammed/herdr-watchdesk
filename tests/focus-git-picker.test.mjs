@@ -33,6 +33,57 @@ test('selected files retain the scroll target and reach the last path after More
   assert.deepEqual(picker.choice().paths, ['src/74.js']);
 });
 
+test('finished reviews collapse without losing the report, and go compact again on staleness or replacement', async () => {
+  const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const { reviewKey } = await import('../mods/herdr-watchdesk-git/independent.js');
+  const job = { token: 'a'.repeat(32), state: 'complete', title: 'Commit abc1234', history: { title: 'Commit abc1234' },
+    reviewer: { runtime: 'pi', model: 'example/model', effort: 'high' }, manifest: [{ path: 'index.js' }], skipped: [],
+    findings: [{ id: 0, file: 0, severity: 'high', title: 'Review me' }] };
+  reset({ shared: { [reviewKey(scope)]: job } });
+  const jobs = new Jobs(); jobs.reset();
+  const tree = () => nodes(jobs.render({ data: scope }, {}));
+  const toggle = () => tree().find(e => e.elementId === 'last-review').click(null, { notify() {} });
+  const labels = () => tree().map(e => e.text).filter(s => typeof s === 'string');
+  const before = JSON.stringify(job);
+  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› 1 finding']);
+  toggle();
+  assert.ok(labels().includes('Browse comparison'));
+  assert.ok(labels().includes(job.title));
+  assert.ok(labels().some(s => s.includes('Review me')));
+  assert.equal(JSON.stringify(job), before);
+  job.outdated = true;
+  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› Outdated · 1']);
+  toggle();
+  assert.ok(labels().includes('Source or target changed. Start a new review.'));
+  assert.ok(!labels().includes('Browse comparison'));
+  toggle();
+  assert.ok(!labels().includes(job.title));
+  toggle(); job.token = 'b'.repeat(32);
+  assert.ok(!labels().includes(job.title));
+  job.findings[0].decision = 'accepted';
+  assert.ok(labels().includes('1 accepted · not sent · outdated'));
+  job.outdated = false;
+  assert.ok(labels().includes('Send fixes… · 1'));
+  job.findings[0].request = {};
+  assert.ok(labels().includes('1 requested · not yet verified'));
+  job.attempt = { address: 't1' };
+  assert.ok(labels().includes('Check delivery'));
+  delete job.attempt;
+  job.verification = { state: 'waiting' };
+  assert.ok(labels().includes('Waiting for the requested Pi run…'));
+  delete job.verification;
+  job.findings = [];
+  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› 0 findings']);
+  job.skipped = ['.env'];
+  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› Partial · 0']);
+  job.outdated = true;
+  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› Outdated']);
+  job.state = 'running';
+  assert.ok(labels().includes('Cancel'));
+  job.state = 'failed'; job.error = 'No verdict';
+  assert.ok(labels().includes('No verdict'));
+});
+
 test('Check scope keeps a visible scroll thumb through the last included and excluded files', async () => {
   reset({});
   const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
