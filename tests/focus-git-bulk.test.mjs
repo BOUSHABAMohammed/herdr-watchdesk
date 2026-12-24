@@ -22,7 +22,8 @@ function fixture(count, respond) {
   files[1] = { path: 'research/1.md', code: 'R', from: 'old.md', group: 'Staged' };
   files.push({ path: 'research/1.md', code: 'M', group: 'Unstaged' });
   const data = { repo: location(), branch: 'main', head: 'abc', files, summary: { count, add: 1, del: 0 } };
-  const view = Object.assign(new Git(), { data, key: JSON.stringify(location()), jobs: { render: div }, points: {}, folded: new Set(), limit: 150 });
+  const scroll = { scroll_to_item(index) { this.item = index; } };
+  const view = Object.assign(new Git(), { data, key: JSON.stringify(location()), jobs: { render: div }, points: {}, folded: new Set(), limit: 150, scroll });
   const commit = view.commit = new Commit(view, data);
   let pending, stops = 0;
   const cx = { stop_propagation() { stops++; }, notify() {}, spawn(fn) { pending = fn(cx); } };
@@ -107,6 +108,57 @@ test('select all covers folded, mixed, renamed and paginated paths once, without
   assert.equal(commit.selected.has('new'), false);
   await click('clear-commit-selection');
   assert.equal(commit.selected.size, 0);
+});
+
+test('folder controls cover all paths, preserve checked files and do not make Git requests', async () => {
+  const { view, click, find, tree, batches, commit } = fixture(168);
+  view.data.files.push({ path: 'research/deep/x', group: 'Untracked', code: '?' });
+  assert.equal(find('fold-all').accessible, 'Fold all folders');
+  assert.equal(find('unfold-all').accessible, 'Unfold all folders');
+  assert.equal(Object.hasOwn(find('unfold-all'), 'click'), false);
+  assert.ok(find('more'));
+  await click('bulk:');
+  const selected = [...commit.selected];
+  const calls = batches.length;
+  await click('fold-all');
+  assert.equal(view.scroll.item, 0);
+  assert.deepEqual([...view.folded], ['research', 'research/deep']);
+  assert.equal(Object.hasOwn(find('fold-all'), 'click'), false);
+  assert.equal(find('check:README.md').text, '☑');
+  assert.equal(find('check:research/1.md'), undefined);
+  assert.equal(find('bulk:research/deep').text, '☑');
+  assert.ok(tree().some(el => el.text === '169 selected · 168 not shown · main'));
+  await click('research/deep');
+  assert.ok(find('fold-all').click && find('unfold-all').click);
+  assert.equal(find('check:research/deep/x').text, '☑');
+  await click('unfold-all');
+  assert.equal(view.folded.size, 0);
+  assert.equal(find('check:research/1.md').text, '☑');
+  assert.ok(find('more'));
+  assert.deepEqual([...commit.selected], selected);
+  assert.equal(batches.length, calls);
+});
+
+test('folding bounds even an all-heading page, keeps new folders open and works without commit controls', async () => {
+  const { view, click, find } = fixture(2);
+  view.commit = null;
+  view.data.files = view.data.files.slice(0, 1);
+  assert.equal(find('fold-all'), undefined);
+  assert.equal(find('unfold-all'), undefined);
+  const file = path => ({ path, group: 'Untracked', code: '?' });
+  view.data.files = Array.from({ length: 400 }, (_, i) => file(`dir${String(i).padStart(3, '0')}/a`));
+  await click('fold-all');
+  assert.equal(view.folded.size, 400);
+  assert.ok(find('dir149'));
+  assert.equal(find('dir150'), undefined);
+  await click('more');
+  assert.ok(find('dir150'));
+  view.data.files.push(file('another/added'));
+  assert.ok(find(JSON.stringify(['Untracked', 'another/added'])));
+  assert.ok(find('fold-all').click && find('unfold-all').click);
+  await click('unfold-all');
+  assert.equal(view.limit, 300);
+  assert.ok(find(JSON.stringify(['Untracked', 'dir150/a'])));
 });
 
 test('a second click cancels a pending batch; a late read cannot replace or unlock a newer selection', async () => {

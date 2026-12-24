@@ -1,4 +1,4 @@
-import { View, div } from 'gpui-kit';
+import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex, Scrollbar, ScrollHandle } from 'gpui-base';
 import { agents, checking, nextCommand, props, run, setShared, shared, theme } from 'herdr';
 import { Checkpoints } from './checkpoints.js';
@@ -9,7 +9,7 @@ import ReviewDialog, { openReview, readReview } from './dialog.js';
 import { sameFile } from './comments.js';
 import { checkMarks, fileKey, marksKey, orderedFiles } from './review.js';
 import { Commit, commitFiles, writable } from './commit.js';
-import { divider, iconButton, note, section } from './ui.js';
+import { button, divider, iconButton, note, section } from './ui.js';
 import { Jobs, findingView, outgoingView } from './jobs.js';
 import { reviewKey } from './independent.js';
 import { ReviewerSettings } from './reviewer-settings.js';
@@ -94,6 +94,10 @@ export default class Git extends View {
         if (request !== this.request) return;
         if (data) {
           data.files = orderedFiles(data.files);
+          if (data.summary && this.folded.size) {
+            const present = new Set(data.files.map(f => f.path.slice(0, f.path.lastIndexOf('/') + 1)));
+            for (const dir of this.folded) if (!present.has(dir + '/')) this.folded.delete(dir);
+          }
           data.repo.agent = agents().find(a => a.space === target.space && a.tab === target.tab && a.focused)?.address;
         }
         if (!writable(data)) this.commit = null;
@@ -156,9 +160,24 @@ export default class Git extends View {
     } catch (e) { this.error = String(e); cx.notify(); }
   }
 
+  setFolderFolds(dirs, cx) {
+    this.folded = new Set(dirs);
+    this.scroll.scroll_to_item(0);
+    cx.notify();
+  }
+
+  folderControls(dirs, t) {
+    const control = (id, tip, fold) => button(id, svg(`mods/herdr-watchdesk-git/${id}.svg`).size(16),
+      cx => this.setFolderFolds(fold ? dirs : [], cx), t,
+      { kind: 'ghost', tip, enabled: dirs.some(dir => this.folded.has(dir) !== fold) }).w(24).h(24).px(0);
+    return h_flex().flex_none().gap(2)
+      .child(control('fold-all', 'Fold all folders', true))
+      .child(control('unfold-all', 'Unfold all folders', false));
+  }
+
   heading(id, entries, t) {
     return h_flex().id(id).h(29).flex_none().px(8).gap(6).items_center().rounded(5)
-      .text_color(t.muted).hover(s => s.bg(t.hover))
+      .text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover))
       .on_click((_, cx) => {
         if (this.folded.has(id)) this.folded.delete(id); else this.folded.add(id);
         cx.notify();
@@ -203,10 +222,13 @@ export default class Git extends View {
       if (!paths.has(file.path)) paths.set(file.path, []);
       paths.get(file.path).push(file);
     }
-    let remaining = this.limit, shown = 0, more = false;
-    for (const [dir, entries] of folders(files)) {
-      if (remaining <= 0) { more = true; break; }
-      if (dir) rows.push(this.heading(dir, entries, t));
+    const groups = folders(files);
+    const dirs = groups.map(([dir]) => dir).filter(Boolean);
+    // Bound headings separately so folded groups don't consume the file budget.
+    let remaining = this.limit, headings = 0, shown = 0, more = false;
+    for (const [dir, entries] of groups) {
+      if (remaining <= 0 || (dir && headings >= this.limit)) { more = true; break; }
+      if (dir) { rows.push(this.heading(dir, entries, t)); headings++; }
       if (this.folded.has(dir)) continue;
       const pageEntries = entries.slice(0, remaining);
       if (entries.length > remaining) more = true;
@@ -218,8 +240,9 @@ export default class Git extends View {
     }
     if (more) rows.push(div().id('more').p(8).text_color(t.accent)
       .on_click((_, cx) => { this.limit += page; cx.notify(); })
-      .child(`Show more · ${this.limit} visible of ${paths.size} files`));
-    return { rows, hidden: (this.commit?.selected.size ?? 0) - shown };
+      .child(headings < dirs.length && headings >= this.limit ? `Show more folders · ${headings} of ${dirs.length}`
+        : `Show more · ${this.limit - remaining} of ${paths.size} files visible`));
+    return { rows, dirs, hidden: (this.commit?.selected.size ?? 0) - shown };
   }
 
   reviewTools(t) {
@@ -261,9 +284,10 @@ export default class Git extends View {
       .when(Boolean(summary?.count), el => el.child(divider(t)).child(h_flex().id('git-summary').h(32).px(8).gap(8).items_center()
         .tooltip(counted ? totals + coverage : 'No line counts available. Untracked and binary files normally have none.')
         .when(Boolean(this.commit), el => el.child(this.commit.bulk('', files, t)))
-        .child(div().flex_1().min_w(0).truncate().child(`${summary.count} changed ${summary.count === 1 ? 'file' : 'files'}`))
+        .child(div().flex_1().min_w(0).truncate().child(`${summary.count} ${summary.count === 1 ? 'file' : 'files'}`))
         .when(counted > 0, bar => bar.child(div().text_color(green).child(`+${summary.add}`))
-          .child(div().text_color(red).child(`−${summary.del}`)))))
+          .child(div().text_color(red).child(`−${summary.del}`)))
+        .when(list.dirs.length > 0, bar => bar.child(this.folderControls(list.dirs, t)))))
       .when(reviewed > 0, el => el.child(div().px(8).text_size(12).text_color(green)
         .child(`${reviewed}/${data.files.length} changes reviewed`)))
       .when(Boolean(status), el => el.child(status))
