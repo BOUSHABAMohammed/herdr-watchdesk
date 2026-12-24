@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { changedRange, displayRows, parsePatch } from '../mods/herdr-watchdesk-git/diff.js';
 import { adjacent, changeMark, checkMarks, fileKey, orderedFiles, revision } from '../mods/herdr-watchdesk-git/review.js';
 
+import { selectLines } from '../mods/herdr-watchdesk-git/lines.js';
+import { lineAnchor, annotate } from '../mods/herdr-watchdesk-git/comments.js';
+
 const file = { path: 'app.ts', group: 'Unstaged' };
 const scope = { repo: { cwd: '/project', on: null }, branch: 'feature', head: 'abc', file };
 const header = `index ${'a'.repeat(40)}..${'b'.repeat(40)} 100644\n--- a/app.ts\n+++ b/app.ts\n`;
@@ -17,6 +20,29 @@ test('unified gutter counts each side independently and split fills missing part
     [['const name = 1;', 'const name = 1;'], ['old', 'new'], [undefined, 'extra'], ['last', 'last']]);
   assert.equal(model.lastNumber, 4);
   assert.equal(model.rows[0].after.spans[0].cls, 'keyword');
+});
+
+test('split aligns the threshold edit past an insertion without moving review anchors', () => {
+  const { rows } = diff(' function shipping(cart) {\n-  if (cart.total > FREE_OVER) {\n+  if (cart.express) return EXPRESS;\n+  if (cart.total >= FREE_OVER) {\n   return 0;\n');
+  const split = displayRows(rows, true, new Set());
+  assert.equal(split[1].before, null);
+  assert.equal(split[2].matched, true);
+  assert.equal(split[2].before.number, 2);
+  assert.equal(split[2].after.number, 3);
+  assert.equal(selectLines(split, 1, 2, 'before'), null);
+  assert.deepEqual(selectLines(split, 0, 2, 'before'), { kind: 'line', side: 'before', start: 1, end: 2 });
+  const draft = { anchor: lineAnchor(split[2], 'before'), version: 'v' };
+  assert.equal(annotate(split, [draft], 'v')[3].draft, draft);
+  assert.deepEqual(displayRows(rows, false, new Set()), rows);
+});
+
+test('uncertain and oversized replacements retain positional rows without emphasis', () => {
+  for (const body of ['-apple\n+berry\n', '-some old value\n'.repeat(70) + '+some new value\n'.repeat(70)]) {
+    const { rows } = diff(body);
+    const paired = displayRows(rows, true, new Set());
+    assert.equal(paired.length, rows.length / 2);
+    assert.ok(paired.every(row => !row.matched && row.before.number === row.after.number));
+  }
 });
 
 test('removed multiline comment does not leak into additions; blank lines and no-newline markers stay distinct', () => {

@@ -40,6 +40,75 @@ test('diff navigation uses Home and End only outside editors and without command
   assert.equal(moves.at(-1), 'cancel');
 });
 
+for (const dialog of [false, true]) test(`${dialog ? 'expanded' : 'normal'} inline editor separates field, card and code on a flat theme`, async () => {
+  const { diffList } = await import('../mods/herdr-watchdesk-git/render.js');
+  reset({});
+  const t = { background: '#17191d', surface: '#17191d', raised: '#2a2d31', accent: '#9bb8df' };
+  const view = { dialog, width: dialog ? 1460 : 948, split: true, model: { lastNumber: 87 }, rows: [],
+    scroll: { offset: () => ({ y: 0 }) }, range: { side: 'before', start: 84, end: 87, kind: 'line' },
+    editor: { at: 0, input: { value: () => '' } } };
+  const tree = nodes(diffList(view, t));
+  const card = tree.find(el => el.childNodes.some(child => child.text === 'Old lines 84–87 · Local draft'));
+  assert.ok(card);
+  assert.notEqual(card.fillColor, t.background, 'draft card blends into code');
+  assert.equal(card.childNodes[1].borderWidth, 1, 'missing field outline');
+  assert.notEqual(card.childNodes[1].fillColor, card.fillColor);
+  assert.equal(card.childNodes[1].borderColor, t.accent);
+});
+
+test('side diff starts unified without changing the shared center and expanded preference', async () => {
+  const { default: Preview } = await import('../mods/herdr-watchdesk-git/preview.js');
+  reset({ shared: { 'watchdesk.git.split': true } });
+  const side = Object.assign(new Preview(), { back() {}, split: false });
+  const center = new Preview(), expanded = Object.assign(new Preview(), { dialog: true });
+  assert.equal(side.preferredSplit(), false);
+  assert.equal(center.preferredSplit(), true);
+  side.toggleMode({ notify() {} });
+  assert.equal(side.preferredSplit(), true);
+  side.split = true;
+  side.toggleMode({ notify() {} });
+  assert.equal(expanded.preferredSplit(), true);
+  expanded.split = true;
+  expanded.toggleMode({ notify() {} });
+  assert.equal(center.preferredSplit(), false);
+});
+
+test('expanded diff docks real finding buttons, preserves decisions locally and rejects stale clicks', async () => {
+  const { default: Preview } = await import('../mods/herdr-watchdesk-git/preview.js');
+  const { findingControls } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const { reviewKey } = await import('../mods/herdr-watchdesk-git/independent.js');
+  const job = { state: 'complete', token: 'b'.repeat(32), findings: [0, 1].map(id => ({ id, file: 0, title: `Issue ${id}`, severity: 'high' })) };
+  const key = reviewKey(scope), shared = { [key]: job };
+  reset({ shared });
+  const view = Object.assign(new Preview(), { selection: scope, dialog: true, reviewToken: job.token,
+    rows: job.findings.map(finding => ({ finding })), scroll: { scroll_to_item() {} } });
+  const cx = { notify() {}, stop_propagation() {} };
+  view.inspect(job.findings[0], cx);
+  const control = label => nodes(findingControls(view, {})).find(el => el.text === label);
+  const accept = control('Accept');
+  assert.equal(accept.borderWidth, 1);
+  assert.match(accept.childNodes[0].asset, /icons\/check.svg$/);
+  accept.keydown({ key: 'enter', is_held: true }, cx);
+  assert.equal(shared[key].findings[0].decision, undefined);
+  accept.keydown({ key: 'enter' }, cx);
+  assert.equal(shared[key].findings[0].decision, 'accepted');
+  assert.equal(shared[key].attempt, undefined);
+  control('Next undecided').click({}, cx);
+  assert.equal(view.inspected.id, 1);
+  const stale = control('Accept');
+  shared[key].outdated = true;
+  stale.click({}, cx);
+  assert.equal(shared[key].findings[1].decision, undefined);
+  assert.equal(control('Accept'), undefined);
+});
+
+test('decision navigation skips requests and stops for stale or uncertain reviews', async () => {
+  const { undecided } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const job = { state: 'complete', findings: [{ id: 0, request: {} }, { id: 1, decision: 'accepted' }, { id: 2 }] };
+  assert.deepEqual(undecided(job), [{ id: 2 }]);
+  for (const key of ['outdated', 'attempt', 'verification']) assert.deepEqual(undecided({ ...job, [key]: true }), []);
+});
+
 test('review onboarding explains consent, clean worktrees and empty branch searches', async () => {
   const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
   reset({});
@@ -82,14 +151,17 @@ test('finished reviews collapse without losing the report, and go compact again 
   const toggle = () => tree().find(e => e.elementId === 'last-review').click(null, { notify() {} });
   const labels = () => tree().map(e => e.text).filter(s => typeof s === 'string');
   const before = JSON.stringify(job);
-  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› 1 finding']);
+  const reviewer = 'Next review · Pi · anthropic/claude-opus-5-6 · high';
+  assert.deepEqual(labels(), ['AI review…', '› 1 finding', reviewer]);
   toggle();
   assert.ok(labels().includes('Browse comparison'));
+  assert.ok(labels().includes('Next undecided'));
+  assert.ok(labels().includes('1 open · 0 accepted · 0 dismissed'));
   assert.ok(labels().includes(job.title));
   assert.ok(labels().some(s => s.includes('Review me')));
   assert.equal(JSON.stringify(job), before);
   job.outdated = true;
-  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› Outdated · 1']);
+  assert.deepEqual(labels(), ['AI review…', '› Outdated · 1', reviewer]);
   toggle();
   assert.ok(labels().includes('Source or target changed. Start a new review.'));
   assert.ok(!labels().includes('Browse comparison'));
@@ -100,7 +172,7 @@ test('finished reviews collapse without losing the report, and go compact again 
   job.findings[0].decision = 'accepted';
   assert.ok(labels().includes('1 accepted · not sent · outdated'));
   job.outdated = false;
-  assert.ok(labels().includes('Send fixes… · 1'));
+  assert.ok(labels().includes('Preview fixes… · 1'));
   job.findings[0].request = {};
   assert.ok(labels().includes('1 requested · not yet verified'));
   job.attempt = { address: 't1' };
@@ -110,11 +182,11 @@ test('finished reviews collapse without losing the report, and go compact again 
   assert.ok(labels().includes('Waiting for the requested Pi run…'));
   delete job.verification;
   job.findings = [];
-  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› 0 findings']);
+  assert.deepEqual(labels(), ['AI review…', '› 0 findings', reviewer]);
   job.skipped = ['.env'];
-  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› Partial · 0']);
+  assert.deepEqual(labels(), ['AI review…', '› Partial · 0', reviewer]);
   job.outdated = true;
-  assert.deepEqual(labels(), ['AI review…', 'Reviewer…', '› Outdated']);
+  assert.deepEqual(labels(), ['AI review…', '› Outdated', reviewer]);
   job.state = 'running';
   assert.ok(labels().includes('Cancel'));
   job.state = 'failed'; job.error = 'No verdict';

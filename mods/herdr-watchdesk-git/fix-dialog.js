@@ -96,7 +96,7 @@ export class FixDialog {
   render() {
     const t = theme(), latest = shared(this.key);
     const box = v_flex().size_full().gap(9).p(16).bg(t.surface).text_size(13).text_color(t.foreground)
-      .child(row().child('Request fixes').child(div().flex_1())
+      .child(row().child('Preview fix request').child(div().flex_1())
         .when(!this.busy, el => el.child(closeButton(() => closeOverlay(props().overlay), t))));
     if (this.sent) return box.child(wrap(`Delivered to ${this.sent}. This confirms receipt, not completion.`));
     if (latest?.token !== this.token) return box.child('Review replaced.');
@@ -114,7 +114,7 @@ export class FixDialog {
     const text = this.ids.length ? fixMessage(this.job, this.ids) : '';
     const problem = !text ? 'Choose at least one accepted finding.' : this.error || sendProblem(text)?.replace('Use Copy instead.', 'Select fewer findings.') ||
       (!this.ready ? 'Checking files and recipient…' : !target ? this.route.reason : target.manual ? 'Direct delivery unavailable. Check the agent or reload the Pi companion, then Recheck.' : null);
-    return box.child(wrap(`Only checked findings authorize edits. Request: ${messageBytes(text)} / ${messageLimit} bytes.`))
+    return box.child(wrap(`Sending authorizes edits for checked findings only. Request: ${messageBytes(text)} / ${messageLimit} bytes.`))
       .child(row().children(accepted(this.job).map(f => {
         const on = this.ids.includes(f.id);
         return button('issue-' + f.id, `${on ? '☑' : '☐'} #${f.id + 1}`, cx => {
@@ -128,12 +128,12 @@ export class FixDialog {
         [['auto', 'Once after Pi finishes'], ['manual', 'Manual'], [null, 'Off']].map(([mode, name]) =>
           button('verify-' + mode, name, cx => { this.verify = mode; cx.notify(); }, t, { selected: this.verify === mode })))))
       .when(Boolean(this.verify), el => el.child(wrap(`Caches full approved files locally (unencrypted, may contain secrets). ${this.verify === 'auto' && target?.pi ? 'One paid check sends changes and context from those paths, including other writers’ edits, plus approved findings' : 'Verify now will preview changes before sending'} to ${describeReviewer(this.job.reviewer)}.`)))
-      .when(Boolean(target), el => el.child(wrap(`To: ${visibleText(target.label)}`)))
+      .when(Boolean(target), el => el.child(wrap(`To: ${visibleText(target.label)} · Working agent`).p(8).rounded(6).bg(t.selected).text_color(t.accent)))
       .when(Boolean(problem), el => el.child(wrap(problem)))
       .when(!target || choices.length > 1, el => el.child(row().children(choices.map(a => button('recipient-' + a.address, visibleText(a.label), cx => {
         this.target = a; this.pinned = a.address; this.intended = recipientStamp(a, terminals()); cx.notify();
       }, t, { selected: a === target })))))
       .child(row().child(div().flex_1()).child(button('check', 'Recheck', cx => this.check(cx), t))
-        .when(!problem, el => el.child(button('send', `Send ${this.ids.length} ${this.ids.length === 1 ? 'fix' : 'fixes'} to ${target.name}`, cx => this.send(target, text, cx), t, { kind: 'primary' }))));
+        .when(!problem, el => el.child(button('send', `Send ${this.ids.length} ${this.ids.length === 1 ? 'fix' : 'fixes'} to ${target.name}`, cx => this.send(target, text, cx), t, { kind: 'primary', icon: 'send' }))));
   }
 }

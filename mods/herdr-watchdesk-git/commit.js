@@ -266,9 +266,9 @@ export class Commit {
         .child('No upstream. Commit locally, then set a tracking branch in Git to enable push.')))
       .when(Boolean(target), el => el.child(div().whitespace_normal().child(`Push ${this.scope.branch} and earlier unpushed commits to ${target.remote}/${target.ref.slice(11)}?${target.separatePushUrl ? ' Push URL differs from fetch. Check the remote in Git first.' : ''}`)))
       .child(h_flex().gap(5).flex_wrap()
-        .child(button(target ? 'Cancel' : 'Commit', cx => {
+        .child(control(target ? 'Cancel' : 'Commit', target ? 'Cancel' : n ? `Commit ${n} ${n === 1 ? 'file' : 'files'}` : 'Commit', cx => {
           if (target) { this.confirm = null; cx.notify(); } else this.submit(false, cx);
-        }, t, Boolean(target || can)))
+        }, t, { enabled: Boolean(target || can), kind: target ? 'secondary' : 'primary', icon: target ? 'close' : 'commit' }))
         .child(div().flex_1()).child(button(target ? 'Confirm commit & push' : 'Commit and Push', cx => this.submit(true, cx), t, Boolean(can && upstream && !held))));
   }
 }

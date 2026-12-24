@@ -59,20 +59,51 @@ export function parsePatch(text, file) {
   return { rows, width, truncated, binary, lastNumber: Math.max(old ?? 1, next ?? 1) - 1 };
 }
 
-// Keep both sides of a replacement together in split mode, padding the shorter side.
-function pair(rows, start, end, output) {
-  let middle = start;
-  while (middle < end && rows[middle].kind === '-') middle++;
-  for (let i = 0; i < Math.max(middle - start, end - middle); i++) {
-    const before = start + i < middle ? rows[start + i].before : null;
-    const after = middle + i < end ? rows[middle + i].after : null;
-    output.push({ kind: 'pair', before, after });
+// Prefer replacements with substantial shared text around a single edit.
+// Ignore indentation and never count the same character at both ends.
+function similarity(a, b) {
+  if (a.length > 400 || b.length > 400) return 0;
+  a = a.trim(); b = b.trim();
+  const n = Math.min(a.length, b.length);
+  let left = 0, right = 0;
+  while (left < n && a[left] === b[left]) left++;
+  while (right < n - left && a.at(-1 - right) === b.at(-1 - right)) right++;
+  const score = (left + right) / Math.max(a.length, b.length, 1);
+  return left + right >= 4 && score >= 0.65 ? score : 0;
+}
+
+// Maximum-weight monotone matches. Keep positional padding between anchors,
+// but don't emphasize guessed edits there or in over-budget blocks.
+function pair(rows, output, budget) {
+  const old = rows.filter(r => r.before), next = rows.filter(r => r.after);
+  const m = old.length, n = next.length, cost = m * n;
+  let i = 0, j = 0;
+  function pad(endOld, endNew) {
+    while (i < endOld || j < endNew) output.push({ kind: 'pair',
+      before: i < endOld ? old[i++].before : null, after: j < endNew ? next[j++].after : null });
   }
+  if (cost && cost <= Math.min(4096, budget)) {
+    const best = Array.from({ length: m + 1 }, () => new Float64Array(n + 1));
+    for (let a = m - 1; a >= 0; a--) for (let b = n - 1; b >= 0; b--) {
+      const score = similarity(old[a].before.text, next[b].after.text);
+      best[a][b] = Math.max(best[a + 1][b], best[a][b + 1], score + best[a + 1][b + 1]);
+    }
+    for (let a = 0, b = 0; a < m && b < n;) {
+      if (best[a][b] === best[a + 1][b]) { a++; continue; }
+      if (best[a][b] === best[a][b + 1]) { b++; continue; }
+      pad(a, b);
+      output.push({ kind: 'pair', matched: true, before: old[i++].before, after: next[j++].after });
+      a++; b++;
+    }
+    budget -= cost;
+  }
+  pad(m, n);
+  return budget;
 }
 
 export function displayRows(rows, split, expanded) {
   const out = [];
-  let i = 0;
+  let i = 0, budget = 16000;
   while (i < rows.length) {
     const start = i;
     if (rows[i].kind === ' ') {
@@ -93,7 +124,7 @@ export function displayRows(rows, split, expanded) {
           if (rows[i]?.missingNewline) notes.push(rows[i++]);
         }
       }
-      pair(changes, 0, changes.length, out);
+      budget = pair(changes, out, budget);
       out.push(...notes);
     } else out.push(rows[i++]);
   }

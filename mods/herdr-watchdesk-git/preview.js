@@ -7,6 +7,7 @@ import { patch, snapshot } from './git.js';
 import { centerSafe, exec, label, location, selectionKey } from './context.js';
 import { displayRows, parsePatch } from './diff.js';
 import { diffList } from './render.js';
+import { findingControls, inspectFinding } from './jobs.js';
 import { inlineRows } from './replies.js';
 import { openReplies, readReplies } from './reply-ui.js';
 import { selectLines } from './lines.js';
@@ -30,7 +31,7 @@ export default class Preview extends View {
     this.pending ??= new Map(); // Fallback if mod storage is full.
     this.dialog = Boolean(props()?.overlay);
     this.handle.focus();
-    this.split = Boolean(shared(modeKey));
+    this.split = this.preferredSplit();
     if (!checking()) this.load(cx);
   }
 
@@ -87,7 +88,7 @@ export default class Preview extends View {
     while (top < sizes.length && offset >= sizes[top]) offset -= sizes[top++];
     openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', width: 0.94, height: 0.9,
       props: { preview: true, selection: this.selection, text: this.text, expanded: [...this.expanded],
-        top } });
+        top, inspected: this.inspected } });
     // Only the visible preview owns a pending editor during expanded navigation.
     this.covered = true;
   }
@@ -109,8 +110,19 @@ export default class Preview extends View {
     const local = drafts.filter(d => sameFile(d.file, this.selection.file) && d.head === this.selection.head);
     const job = shared(reviewKey(this.selection));
     this.jobStamp = JSON.stringify(job);
+    this.reviewToken = job?.token;
+    if (this.inspected?.token !== this.reviewToken || job?.outdated) this.inspected = null;
     local.push(...inlineRows(replies, this.selection, this.version));
     this.rows = attachFindings(annotate(displayRows(this.model.rows, this.split, this.expanded), local, this.version), job, this.selection, this.version);
+  }
+
+  inspect(finding, cx) {
+    if (this.back) return inspectFinding(this.selection, finding);
+    const index = this.rows.findIndex(row => row.finding?.id === finding.id);
+    if (index < 0 || !this.reviewToken) return;
+    this.inspected = { token: this.reviewToken, id: finding.id };
+    this.scroll.scroll_to_item(index, 'center');
+    cx.notify();
   }
 
   begin(index, side, cx) {
@@ -181,6 +193,7 @@ export default class Preview extends View {
     const at = this.rows.findIndex(row => row[side]?.number === end) + 1;
     if (!at) { this.range = null; if (original) editDraft(this.selection, original); return; }
     const input = TextareaState.new({ rows: 3, value: text, placeholder: 'Ask a question or request a change…' });
+    input.on('change', (_, cx) => cx.notify());
     const editor = this.editor = { input, original, at, origin };
     cx.notify();
     cx.timer.after(30, () => {
@@ -241,9 +254,15 @@ export default class Preview extends View {
     cx.notify();
   }
 
+  preferredSplit() {
+    // The side panel starts unified. The Review tab and its expanded overlay share a preference.
+    return this.back ? Boolean(this.sideSplit) : Boolean(shared(modeKey));
+  }
+
   toggleMode(cx) {
     if (this.editor || this.drag) return;
-    setShared(modeKey, !this.split);
+    if (this.back) this.sideSplit = !this.split;
+    else setShared(modeKey, !this.split);
     cx.notify();
   }
 
@@ -258,7 +277,10 @@ export default class Preview extends View {
     this.restore(cx);
     if (this.selection.findingId != null && !this.editor && !this.dialog) {
       const index = this.rows.findIndex(row => row.finding?.id === this.selection.findingId);
-      if (index >= 0) this.scroll.scroll_to_item(index, 'center');
+      if (index >= 0) {
+        if (!this.back) this.inspected = { token: this.reviewToken, id: this.selection.findingId };
+        this.scroll.scroll_to_item(index, 'center');
+      }
       else this.message = 'Finding no longer matches this diff. Check the review status.';
     }
   }
@@ -271,7 +293,7 @@ export default class Preview extends View {
     if (key === this.key) return;
     this.key = key;
     this.stash();
-    this.editor = this.range = this.drag = this.paint = null;
+    this.editor = this.range = this.drag = this.paint = this.inspected = null;
     this.selection = selection;
     this.model = this.text = this.rows = this.version = null;
     this.busy = false;
@@ -281,6 +303,7 @@ export default class Preview extends View {
     if (!selection) return;
     if (this.dialog && props().selection.at === selection.at) {
       this.expanded = new Set(props().expanded);
+      this.inspected = props().inspected;
       this.display(props().text, cx);
       this.scroll.scroll_to_item(props().top);
       return;
@@ -345,8 +368,8 @@ export default class Preview extends View {
     const t = theme();
     if (!checking() && !this.back && !this.dialog && !this.protectCenter()) return div();
     if (!checking() && !this.covered) this.load(cx);
-    if (!this.editor && !this.drag && this.split !== Boolean(shared(modeKey))) {
-      this.split = !this.split;
+    if (!this.editor && !this.drag && this.split !== this.preferredSplit()) {
+      this.split = this.preferredSplit();
       if (this.model) this.rebuild();
     }
     const item = this.selection;
@@ -361,7 +384,10 @@ export default class Preview extends View {
       return { key, version, text: shared(key)?.text };
     }).filter(row => row.text) : [];
     const marked = this.version && shared(marksKey)?.[fileKey(item, item.file)] === this.version;
-    const action = (title, click, tip = title) => button(title, title, (cx, event) => click(event, cx), t, { tip });
+    const action = (title, click, tip = title, options = {}) => button(title, title, (cx, event) => click(event, cx), t, { tip, ...options });
+    const mode = (title, split) => action(title, (_, cx) => {
+      if (this.split !== split) this.toggleMode(cx);
+    }, `${title} diff`, { selected: this.split === split });
     return v_flex().size_full().bg(t.background).text_color(t.foreground).text_size(12.5)
       .track_focus(this.handle).on_mouse_down('left', () => { if (!this.editor) this.handle.focus(); })
       .on_key_down((e, cx) => {
@@ -379,26 +405,35 @@ export default class Preview extends View {
         if (!this.dialog && e.key === 'e') this.expand();
         if (e.key === 'n' || e.key === 'p') this.move(e.key === 'n' ? 1 : -1, cx);
       })
-      .child(h_flex().px(10).py(7).gap(6).items_center()
+      .child(h_flex().px(10).py(7).gap(6).items_center().bg(t.surface)
         .child(div().id('diff-title').flex_1().min_w(0).truncate()
           .when(Boolean(item), el => el.tooltip(`${label(item.file.path)} · Home / End: first / last line`))
           .child(item ? `${item.branch} · ${item.file.group} / ${label(item.file.path)}` : 'Review'))
+        .when(!this.back && item?.file.stats?.add != null, bar => bar
+          .child(div().text_color('#52be8a').child(`+${item.file.stats.add}`))
+          .child(div().text_color('#e67c85').child(`−${item.file.stats.del}`)))
         .when(Boolean(this.keyboard), bar => bar.child('Keyboard: ' + this.keyboard))
         .when(!this.dialog && !this.back && Boolean(this.model) && !this.editor, bar => bar.child(action('Expand', () => this.expand(), 'Expand (E)')))
         .child(this.dialog || this.back ? action('Back', (_, cx) => this.closePreview(cx), 'Return (Escape)') : closeButton(() => this.closePreview(), t)))
       .when(Boolean(this.back), el => el.child(div().px(10).pb(5).text_size(12).whitespace_normal().text_color(t.muted)
         .child('Side preview · Esc to return. Close shortcuts may close the terminal.')
         .tooltip('Use Watchdesk’s layout close shortcuts to enable the center Review tab.')))
-      .when(Boolean(item && !this.editor), el => el.child(h_flex().px(10).pb(7).gap(5).items_center().flex_wrap()
+      .when(Boolean(item && !this.editor), el => el.child(h_flex().px(10).pb(7).gap(5).items_center().flex_wrap().bg(t.surface)
         .child(action('‹', (_, cx) => this.move(-1, cx), 'Previous change (P)'))
         .child(action('›', (_, cx) => this.move(1, cx), 'Next change (N)'))
-        .when(Boolean(this.model && !this.model.binary), bar => bar.child(action(this.split ? 'Unified' : 'Split', (_, cx) => this.toggleMode(cx))))
+        .when(Boolean(this.model && !this.model.binary), bar => this.back
+          ? bar.child(action(this.split ? 'Unified' : 'Split', (_, cx) => this.toggleMode(cx)))
+          : bar.child(mode('Unified', false)).child(mode('Split', true)))
         .when(Boolean(history), bar => bar.child(div().text_color(t.muted).child(shared(reviewKey(item))?.outdated ? 'Outdated · pinned diff' : 'Pinned diff · read only')))
         .when(Boolean(this.version && !history), bar => bar.child(action('File comment', () => this.comment(), 'Comment on this file, or click a line for inline feedback')))
         .child(div().flex_1())
         .when(replies.length > 0, bar => bar.child(action('Conversations', () => openReplies(item, null, this.dialog ? props().overlay : null))))
-        .when(drafts.length > 0, bar => bar.child(action(`Review · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
-        .when(Boolean(this.version && !history), bar => bar.child(action(marked ? '✓ Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx))))))
+        .when(drafts.length > 0, bar => bar.child(action(`Drafts · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
+        .when(Boolean(this.version && !history), bar => bar.child(action(marked ? 'Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx),
+          marked ? 'Remove review mark' : 'Mark this version reviewed', { selected: Boolean(marked) })))))
+      .when(Boolean(this.split && this.rows?.length && !this.back), el => el.child(h_flex().bg(t.raised).text_color(t.muted).text_size(12)
+        .child(div().flex_1().px(10).py(4).border_r(1).border_color(t.border).child('Before'))
+        .child(div().flex_1().px(10).py(4).child('After'))))
       .when(outdated.length > 0, el => el.child(pickerList('older-comments', 94,
         outdated.map(({ key, version, text }, i) => h_flex().flex_none().items_center().gap(6).px(10)
           .child(div().flex_1().truncate().child(`Older diff · ${label(text)}`))
@@ -410,6 +445,7 @@ export default class Preview extends View {
             cx.notify();
           }))), 4)))
       .when(Boolean(this.message), el => el.child(div().p(10).text_color(t.muted).child(this.message)))
-      .when(Boolean(this.rows?.length), el => el.child(diffList(this, t)));
+      .when(Boolean(this.rows?.length), el => el.child(diffList(this, t)))
+      .when(Boolean(this.inspected && !this.editor && this.rows?.length), el => el.child(findingControls(this, t)));
   }
 }

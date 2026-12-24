@@ -6,7 +6,11 @@ import { changedRange } from './diff.js';
 import { replySummary } from './replies.js';
 import { describe } from './comments.js';
 import { wrappedHeight, wrapCell } from './lines.js';
-import { inspectFinding } from './jobs.js';
+import { visibleText } from './fixes.js';
+import { button } from './ui.js';
+
+// Reserve the card and both gutters in the virtual list, not just the input.
+const editorHeight = 164, editorGap = 8;
 
 export const height = 24;
 const green = '#52be8a', red = '#e67c85';
@@ -34,7 +38,7 @@ function column(view, entry, side, t, colors, gutter) {
   const kind = row.kind === 'pair' ? (left ? '-' : '+') : row.kind;
   const color = kind === '-' ? red : green;
   const changed = cell && kind !== ' ';
-  const other = row.kind === 'pair' ? (left ? row.after : row.before) : null;
+  const other = row.matched ? (left ? row.after : row.before) : null;
   const range = cell && changedRange(cell.text, other?.text);
   const a = view.range;
   const selected = cell && a && (both || side === a.side) && row[a.side]?.number >= a.start && row[a.side].number <= a.end;
@@ -42,7 +46,7 @@ function column(view, entry, side, t, colors, gutter) {
   return h_flex().h(size).flex_1().min_w(0).px(6).items_start().overflow_hidden()
     .when(!both && left, el => el.border_r(1).border_color(t.border))
     .when(Boolean(changed), el => el.bg(color + '1c'))
-    .when(!cell, el => el.bg(t.raised))
+    .when(!cell, el => el.bg(t.surface))
     .when(Boolean(selected), el => el.bg(t.selected))
     .when(Boolean(cell && view.version && !view.editor), el => el.cursor_text())
     .when(both, el => el.child(number(row.before?.number)))
@@ -53,25 +57,31 @@ function column(view, entry, side, t, colors, gutter) {
 
 function editor(view, t) {
   const { input, original, error } = view.editor;
-  const action = (text, fn) => div().id('inline-' + text).px(8).py(4).rounded(5).bg(t.surface).cursor_pointer()
-    .on_click((_, cx) => fn(cx)).child(text);
-  return v_flex().h(144).p(8).gap(4).bg(t.raised).on_mouse_down('left', (_, cx) => cx.stop_propagation())
-    .child(h_flex().gap(5).items_center().child(div().flex_1().min_w(0).truncate().child(error || describe(view.range)))
-      .when(Boolean(original), el => el.child(action('Delete', cx => view.saveInline(cx, true))))
-      .child(action('Cancel', cx => view.cancel(cx))).child(action(original ? 'Save' : 'Add', cx => view.saveInline(cx))))
-    .child(Textarea.new(input).w_full().p(6).rounded(5).bg(t.background));
+  return v_flex().h(editorHeight).p(10).gap(8).rounded(8).bg(t.raised)
+    .border_1().border_color(t.muted).shadow_sm()
+    .on_mouse_down('left', (_, cx) => cx.stop_propagation())
+    .child(div().truncate().font_semibold().text_color(error ? red : t.accent).child(error || `${describe(view.range)} · Local draft`))
+    .child(Textarea.new(input).w_full().flex_1().min_h(0).p(8).rounded(6)
+      .bg(t.background).border_1().border_color(t.accent).text_color(t.foreground).text_size(14))
+    .child(h_flex().gap(5).items_center().text_size(12)
+      .when(Boolean(original), el => el.child(button('delete-draft', 'Delete', cx => view.saveInline(cx, true), t)))
+      .child(div().flex_1()).child(button('cancel-draft', 'Cancel', cx => view.cancel(cx), t))
+      .child(button('save-draft', 'Save draft', cx => view.saveInline(cx), t, { kind: 'primary', enabled: !!input.value().trim() })));
 }
 
 function line(view, entry, t, colors, gutter) {
   const { row } = entry;
-  if (row.kind === 'editor') return div().h(144);
+  if (row.kind === 'editor') return div().h(entry.size);
   const bar = h_flex().h(entry.size).w_full().items_center();
   if (row.kind === 'fold') return bar.px(12).bg(t.raised).text_color(t.accent).cursor_pointer()
     .child(`${view.expanded.has(row.id) ? '− Hide' : '+ Show'} ${row.count} unchanged lines`);
   if (row.kind === 'finding') {
-    const f = row.finding;
-    return bar.px(12).bg(t.raised).text_color(f.decision ? t.muted : f.severity === 'high' ? red : t.accent).cursor_pointer()
-      .child(div().flex_1().min_w(0).truncate().child(`◆ #${f.id + 1} ${f.request ? 'requested' : f.decision ?? f.severity} · ${f.title}`));
+    const f = row.finding, color = f.decision ? t.muted : f.severity === 'high' ? red : t.accent;
+    return bar.px(12).gap(8).bg(view.inspected?.id === f.id ? t.selected : t.surface).border_l(3).border_color(color).cursor_pointer()
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().truncate().text_color(color).child(`#${f.id + 1} · ${f.request ? 'requested' : f.decision ?? f.severity} · ${visibleText(f.title)}`))
+        .child(div().truncate().text_size(12).text_color(t.muted).child(visibleText(f.detail ?? '').replace(/\s+/g, ' '))))
+      .child(div().px(8).py(4).rounded(6).border_1().border_color(t.border).bg(t.raised).child('Inspect ›'));
   }
   if (row.kind === 'comment' && row.draft.reply) return v_flex().h(height * 2).px(12).bg(t.raised).cursor_pointer()
     .child(div().h(height).truncate().child(`You · ${row.draft.text.replace(/\s+/g, ' ')}`))
@@ -93,10 +103,10 @@ export function diffList(view, t) {
   const cols = Math.max(4, Math.floor((width - (split ? gutter : 2 * gutter) - 42) / 8.5));
   if (view.paint?.rows !== rows || view.paint.cols !== cols || view.paint.editor !== view.editor) {
     const entries = rows.map((row, index) => {
-      const lines = Math.max(row.draft?.reply ? 2 : 1, wrappedHeight(row.before, cols), wrappedHeight(row.after, cols));
+      const lines = Math.max(row.kind === 'finding' ? 3 : row.draft?.reply ? 2 : 1, wrappedHeight(row.before, cols), wrappedHeight(row.after, cols));
       return { row, index, cols, size: height * lines };
     });
-    if (view.editor) entries.splice(view.editor.at, 0, { row: { kind: 'editor' }, size: 144 });
+    if (view.editor) entries.splice(view.editor.at, 0, { row: { kind: 'editor' }, size: editorHeight + 2 * editorGap });
     let y = 0;
     for (const entry of entries) { entry.top = y; y += entry.size; }
     view.paint = { rows, cols, editor: view.editor, entries, sizes: entries.map(e => e.size) };
@@ -125,7 +135,7 @@ export function diffList(view, t) {
       if (!item || view.editor) return;
       const { row, index } = item;
       if (row.kind === 'fold') return view.fold(row.id, cx);
-      if (row.kind === 'finding') return inspectFinding(view.selection, row.finding);
+      if (row.kind === 'finding') return view.inspect(row.finding, cx);
       if (row.kind === 'comment') return view.edit(row.draft, cx);
       const side = (split ? e.local_position.x / zoom >= width : row.after) ? 'after' : 'before';
       if (row[side]) view.begin(index, side, cx);
@@ -141,6 +151,6 @@ export function diffList(view, t) {
       if (item) view.finish(item.index, cx); else view.cancel(cx);
     })
     .child(list).child(Scrollbar.vertical('git-lines').viewport_from_layout().absolute().inset_0())
-    .when(Boolean(view.editor), el => el.child(div().absolute().left(0).right(10)
-      .top(entries[view.editor.at].top - view.scroll.offset().y).child(editor(view, t))));
+    .when(Boolean(view.editor), el => el.child(div().absolute().left(editorGap).right(10 + editorGap)
+      .top(entries[view.editor.at].top + editorGap - view.scroll.offset().y).child(editor(view, t))));
 }

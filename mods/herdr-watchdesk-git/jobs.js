@@ -19,7 +19,7 @@ const script = () => `${appHome()}/mods/herdr-watchdesk-git/review_task.py`;
 const directory = token => `${appHome()}/cache/watchdesk-independent/${token}`;
 const valid = id => /^[a-f0-9]{32}$/.test(id);
 const taskName = id => `Review · ${id.slice(0, 8)}`;
-const action = (name, fn, t, primary = false) => button(name, name, fn, t, { kind: primary ? 'primary' : 'secondary' });
+const action = (name, fn, t, primary = false, icon) => button(name, name, fn, t, { kind: primary ? 'primary' : 'secondary', icon });
 const line = () => h_flex().items_center().gap(5).flex_wrap();
 
 function scopeRow(id, path, group, t, excluded = false, reason = 'excluded') {
@@ -81,30 +81,61 @@ export function outgoingView({ outgoing, overlay, issues, report }, t) {
             : wrap(text).font_family('Menlo').text_size(12))))));
 }
 
-export function findingView({ finding: { key, token, id, space, parent }, overlay }, t) {
+export function undecided(job) {
+  if (job.state !== 'complete' || job.outdated || job.attempt || job.verification) return [];
+  return job.findings.filter(f => !f.decision && !f.request);
+}
+
+function decisionButtons(key, job, f, t, finish) {
+  const row = line();
+  if (job.outdated || job.attempt || f.request) return row;
+  const decide = decision => cx => {
+    const latest = shared(key);
+    if (!latest || latest.token !== job.token || latest.outdated || latest.attempt || latest.findings[f.id]?.request) return;
+    const findings = latest.findings.map(item => item.id === f.id ? { ...item, decision } : item);
+    setShared(key, { ...latest, findings });
+    finish(cx);
+  };
+  return row.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
+    .child(action(f.decision === 'accepted' ? 'Undo acceptance' : 'Accept', decide(f.decision === 'accepted' ? null : 'accepted'), t, true));
+}
+
+// Virtual rows cannot own handlers. Dock real controls outside the scrolling list.
+export function findingControls(view, t) {
+  const data = view.selection, key = reviewKey(data), job = shared(key);
+  const f = job?.findings?.[view.inspected?.id];
+  if (!f || job.token !== view.inspected.token || job.outdated || !view.rows.some(row => row.finding?.id === f.id)) return div();
+  const space = data.repo.space;
+  const open = undecided(job).filter(other => other.file === f.file && other.id !== f.id);
+  const next = open.find(other => other.id > f.id) ?? open[0];
+  return v_flex().flex_none().p(10).gap(6).bg(t.surface).border_t(1).border_color(t.border)
+    .child(line().child(div().flex_1().min_w(0).truncate().text_color(colors[f.severity])
+      .child(visibleText(`#${f.id + 1} · ${f.request ? 'requested' : f.decision ?? f.severity} · ${f.title}`)))
+      .child(closeButton(cx => { view.inspected = null; cx.notify(); }, t, 'Hide finding controls')))
+    .child(line().child(decisionButtons(key, job, f, t, cx => cx.notify()))
+      .child(action('Details', () => inspectFinding(data, f), t, false, 'preview'))
+      .when(Boolean(taskFor(job, space)), el => el.child(action('Discuss with reviewer', () => discuss(job, space, props()?.overlay), t, false, 'chat')))
+      .when(Boolean(next), el => el.child(action('Next undecided', cx => view.inspect(next, cx), t))))
+    .child(section('Decisions are local. Use Preview fixes in Git to request edits.', t));
+}
+
+export function findingView({ finding: { key, token, id, space, parent }, overlay }, t, navigate) {
   const job = shared(key), f = job?.token === token && job.findings?.[id];
   const close = () => closeOverlay(overlay);
   const box = v_flex().size_full().p(16).gap(10).bg(t.surface).text_color(t.foreground).text_size(13);
   box.child(line().child(f ? `Finding #${id + 1}` : 'Review replaced.').child(div().flex_1()).child(closeButton(close, t)));
   if (!f) return box;
   const file = job.manifest[f.file];
+  const open = undecided(job);
+  const next = open.find(row => row.id > id) ?? open.find(row => row.id < id);
   const verdict = job.verification?.state === 'complete' && job.verification.decisions.find(d => d.number === id + 1);
-  const decide = decision => () => {
-    const latest = shared(key);
-    if (latest?.token !== token || latest.outdated || latest.attempt || latest.findings[id]?.request) return;
-    const findings = latest.findings.map(row => row.id === id ? { ...row, decision } : row);
-    setShared(key, { ...latest, findings });
-    close();
-  };
   return box.child(wrap(visibleText(`${label(file.path)} · ${file.group} · ${f.unplaced ? 'Line could not be matched' : f.anchor || 'Whole file'}`)))
     .child(wrap(visibleText(`${f.severity.toUpperCase()} · ${f.title}`)).text_color(colors[f.severity]))
     .child(v_flex().id('finding-body').flex_1().min_h(0).overflow_y_scrollbar().child(wrap(visibleText(f.detail))))
-    .when(Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1}`, () => discuss(job, space, overlay, parent), t))
-      .child(wrap(`Ask about #${id + 1} in the reviewer task.`))))
+    .when(Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1} with reviewer`, () => discuss(job, space, overlay, parent), t, false, 'chat'))))
     .child(wrap(verdict ? `Verification · ${verdict.status}` : f.request ? `Fix requested · ${f.request.address}. No current verdict.` : job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
-    .child(line().child(div().flex_1())
-      .when(!job.outdated && !job.attempt && !f.request, el => el.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
-        .child(action(f.decision === 'accepted' ? 'Undo acceptance' : 'Accept', decide(f.decision === 'accepted' ? null : 'accepted'), t, true))));
+    .child(line().when(Boolean(next && navigate), el => el.child(action('Next undecided', cx => navigate(next.id, cx), t)))
+      .child(div().flex_1()).child(decisionButtons(key, job, f, t, close)));
 }
 
 export class Jobs {
@@ -247,7 +278,7 @@ export class Jobs {
         .when(index + 1 < total, el => el.child(action(`Next ${name}`, cx => { prepared[key] = index + 1; cx.notify(); }, t)));
       const size = files.reduce((sum, f) => sum + f.diff.length, 0);
       const count = `${files.length} ${files.length === 1 ? 'diff' : 'diffs'}`;
-      const card = v_flex().min_w(0).p(8).gap(6).rounded(6).bg(t.raised).child(wrap(plan.title).text_size(13));
+      const card = v_flex().min_w(0).p(10).gap(7).rounded(7).border_1().border_color(t.border).bg(t.surface).child(wrap(plan.title).text_size(13));
       if (plan.history) {
         const h = plan.history;
         const dirty = data.summary.count;
@@ -258,7 +289,8 @@ export class Jobs {
       }
       card.child(wrap(describeReviewer(reviewer)).text_color(t.accent));
       if (reviewer.instructions) card.child(pickerList('review-instructions', 78, [wrap('Instructions: ' + reviewer.instructions).flex_none()]));
-      if (plan.batchCount > 1) card.child(wrap(`${plan.batchCount} separate reviewer requests. Cross-batch issues may be missed.`));
+      card.child(section(plan.batchCount > 1 ? `${plan.batchCount} separate reviewer requests. Each may incur charges. Cross-batch issues may be missed.`
+        : '1 reviewer request · May incur charges.', t));
       if (unsupported.length) card.child(wrap(`${unsupported.length} excluded by preview limits: 1M chars, 20,000 lines, 8,000 chars per line.`));
       const total = files.length + plan.skipped.length;
       if (total > 100) card.child(navigation('page', 'page', page, Math.ceil(total / 100)));
@@ -279,7 +311,7 @@ export class Jobs {
           .child(div().flex_1()).child(action(plan.batchCount > 1 ? `Preview batch ${batch + 1}` : 'Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
           width: 0.85, height: 0.85, props: { outgoing: (requests?.[batch] ?? files).map(({ group, path, diff }) => ({ group, path, diff })) } }), t))
         ).child(prepared.budget < 65536 ? wrap('Review metadata too large. Select fewer paths.')
-          : action(`Start review · ${count}`, cx => this.start(view, cx), t, true).w_full());
+          : action(`Start review · ${count}`, cx => this.start(view, cx), t, true, 'play').w_full());
     }
     if (job?.verification) {
       box.child(this.verifier.render(data, job, t, action));
@@ -301,8 +333,7 @@ export class Jobs {
     if (!pending(job)) {
       const tools = line().child(button('AI review…', 'AI review…', cx => {
         this.reset(); this.picker = new ScopePicker(data); cx.notify();
-      }, t, { tip: 'Choose changes for a read-only AI review' }))
-        .child(button('Reviewer…', 'Reviewer…', () => settings(data), t, { tip: 'Configure reviewer, model, effort and instructions' }));
+      }, t, { kind: 'primary', tip: 'Choose changes and reviewer for a read-only AI review' }));
       if (complete) {
         const findings = `${count} ${count === 1 ? 'finding' : 'findings'}`;
         const summary = job.outdated ? `Outdated${count ? ` · ${count}` : ''}` : partial ? `Partial · ${count}` : findings;
@@ -312,14 +343,19 @@ export class Jobs {
         tools.child(button('last-review', `${expanded ? '⌄' : '›'} ${summary}`, cx => {
           this.expanded = expanded ? null : { token: job.token, outdated: !!job.outdated };
           cx.notify();
-        }, t, { kind: 'ghost', tip }).text_size(12).text_color(urgent ? colors.high : job.outdated ? t.muted : t.accent));
+        }, t, { selected: expanded, tip }).text_size(12).text_color(urgent ? colors.high : job.outdated ? t.muted : t.accent));
       }
       box.child(tools);
+      if (!complete || !expanded) {
+        const reviewer = describeReviewer(reviewerFor(data));
+        box.child(div().id('active-reviewer').truncate().text_size(12).text_color(t.muted)
+          .tooltip(`Next review · ${reviewer}`).child(`Next review · ${reviewer}`));
+      }
     }
     if (!job) return box;
     if (complete) {
       const approved = accepted(job).length, sent = job.findings.filter(f => f.request).length;
-      if (approved && !job.outdated) box.child(line().child(action(`Send fixes… · ${approved}`, () => openFixes(data, job), t, true)));
+      if (approved && !job.outdated) box.child(line().child(action(`Preview fixes… · ${approved}`, () => openFixes(data, job), t, true, 'preview')));
       if (approved && job.outdated) box.child(section(`${approved} accepted · not sent · outdated`, t));
       if (sent) box.child(wrap(`${sent} requested · not yet verified`));
       if (!expanded) return box;
@@ -332,16 +368,25 @@ export class Jobs {
     if (job.title) box.child(wrap(job.title));
     if (partial) box.child(section('Findings cover only the diffs sent to the reviewer.', t));
     if (job.outdated) box.child(section(job.history ? 'Source or target changed. Start a new review.' : 'Changes moved. Start a new review.', t));
+    const open = undecided(job);
+    if (count && !job.outdated) {
+      const dismissed = job.findings.filter(f => f.decision === 'dismissed').length;
+      box.child(section(`${open.length} open · ${accepted(job).length} accepted · ${dismissed} dismissed`, t));
+      if (open.length) box.child(line().child(action('Next undecided', () => inspectFinding(data, open[0]), t)));
+    }
+    const grouped = [...job.findings].sort((a, b) => a.file - b.file);
     return box.child(section(details, t))
       .when(!!job.history && !job.outdated, el => el.child(line().child(action('Browse comparison', cx => view.open(job.manifest[0], cx, null, job), t))))
-      .when(!!count, el => el.child(pickerList('findings', 156, job.findings.map(f => {
+      .when(!!count, el => el.child(pickerList('findings', 180, grouped.flatMap((f, i) => {
           const item = job.manifest[f.file];
           const file = job.history ? item : data.files.find(entry => pathKey(entry) === pathKey(item));
-          return h_flex().id('result-' + f.id).flex_none().items_center().gap(4).px(4).py(5).rounded(5).hover(s => s.bg(t.hover))
+          const heading = grouped[i - 1]?.file === f.file ? [] : [section(`${label(item.path)} · ${item.group ?? 'Diff'}`, t).flex_none()];
+          return [...heading, h_flex().id('result-' + f.id).flex_none().items_center().gap(4).px(6).py(5).rounded(6)
+            .border_1().border_color(t.border).bg(t.surface).hover(s => s.bg(t.hover))
             .child(div().flex_1().min_w(0).truncate().cursor_pointer().tooltip(label(item.path) + ' · ' + f.title)
               .text_color(f.decision ? t.muted : colors[f.severity]).on_click(() => inspectFinding(data, f))
               .child(`#${f.id + 1} ${f.request ? 'requested' : f.decision ?? f.severity} · ${visibleText(f.title)}`))
-            .when(Boolean(file && !job.outdated), row => row.child(action('Diff', cx => view.open(file, cx, f.id, job), t).id('diff-' + f.id)));
+            .when(Boolean(file && !job.outdated), row => row.child(action('Diff', cx => view.open(file, cx, f.id, job), t).id('diff-' + f.id)))];
         }), 3)));
   }
 }

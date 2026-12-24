@@ -211,6 +211,7 @@ export default class Git extends View {
   row(versions, selected, marks, drafts, t) {
     const file = versions.find(f => f.code === 'R') ?? versions[0], mixed = versions.length > 1;
     const count = drafts.filter(d => versions.some(f => sameFile(d.file, f))).length;
+    const reviewed = versions.filter(f => marks[fileKey(this.data, f)]).length;
     const { code, path, stats, from } = file;
     const name = label(path.slice(path.lastIndexOf('/') + 1));
     const repo = this.data.repo;
@@ -225,7 +226,6 @@ export default class Git extends View {
       .hover(s => s.bg(t.hover)).on_click((_, cx) => this.open(versions.at(-1), cx))
       .when(Boolean(this.commit), el => el.child(this.commit.checkbox(file, t)))
       .child(div().w(14).text_color(color).child(code))
-      .when(versions.every(f => Boolean(marks[fileKey(this.data, f)])),  el => el.child(div().text_color(green).child('✓')))
       .child(div().flex_1().min_w(0).truncate().child(from ? `${label(from)} → ${name}` : name))
       .when(mixed, el => el.children(versions.map(f => div().id('version-' + f.group).text_size(11).px(3).py(4).rounded(3)
         .bg(active && sameFile(f, selected.file) ? t.hover : t.raised).cursor_pointer()
@@ -233,7 +233,10 @@ export default class Git extends View {
       .when(count > 0, el => el.child(div().text_color(t.accent).child(`✎ ${count}`)))
       .when(!mixed && Boolean(stats?.binary), el => el.child(div().text_color(t.muted).child('Binary')))
       .when(!mixed && stats?.add != null, el => el.child(div().text_color(green).child(`+${stats.add}`))
-        .child(div().text_color(red).child(`−${stats.del}`)));
+        .child(div().text_color(red).child(`−${stats.del}`)))
+      .when(reviewed > 0, el => el.child(div().text_color(green).text_size(12)
+        .tooltip(`${reviewed} of ${versions.length} changes reviewed`)
+        .child(reviewed === versions.length ? '✓' : `${reviewed}/${versions.length}`)));
   }
 
   rows(t, drafts, files) {
@@ -277,7 +280,10 @@ export default class Git extends View {
   render(cx) {
     if (this.settings) return this.settings.render(theme());
     if (this.outgoing) return outgoingView(this.outgoing, theme());
-    if (this.finding) return findingView(this.finding, theme());
+    if (this.finding) return findingView(this.finding, theme(), (id, cx) => {
+      this.finding = { ...this.finding, finding: { ...this.finding.finding, id } };
+      cx.notify();
+    });
     if (this.preview) return this.preview.render(cx);
     if (this.side && this.key === JSON.stringify(location())) return this.side.render(cx);
     if (!checking()) this.sync(cx);
@@ -310,17 +316,18 @@ export default class Git extends View {
         .when(counted > 0, bar => bar.child(div().text_color(green).child(`+${summary.add}`))
           .child(div().text_color(red).child(`−${summary.del}`)))
         .when(list.dirs.length > 0, bar => bar.child(this.folderControls(list.dirs, t)))))
-      .when(reviewed > 0, el => el.child(div().px(8).text_size(12).text_color(green)
-        .child(`${reviewed}/${data.files.length} changes reviewed`)))
+      .when(Boolean(data?.files.length), el => el.child(h_flex().px(8).gap(8).flex_wrap().text_size(12)
+        .when(Boolean(this.commit), bar => bar.child(div().text_color(t.muted).child(`${this.commit.selected.size} selected to commit`)))
+        .child(div().text_color(reviewed ? green : t.muted).child(`${reviewed}/${data.files.length} changes reviewed`))))
       .when(Boolean(status), el => el.child(status))
       .when(Boolean(data), el => el.child(v_flex().relative().flex_1().min_h(list.rows.length ? 60 : 0)
         .child(v_flex().id('git-rows').flex_1().min_h(0).pr(12).overflow_y_scroll().track_scroll(this.scroll).children(list.rows))
         .when(list.rows.length > 0, box => box.child(Scrollbar.vertical('git-rows').mode('always').absolute().inset_0()))))
       .when(conversations.length + drafts.length > 0, el => el.child(divider(t)))
-      .when(conversations.length > 0, el => el.child(div().id('review-replies').p(8).rounded(5).bg(t.raised).cursor_pointer()
-        .on_click(() => openReplies(data)).child(`Conversations · ${conversations.length}${conversations.some(r => r.state === 'waiting') ? ' · Waiting…' : ''}`)))
-      .when(drafts.length > 0, el => el.child(div().id('review-drafts').p(8).rounded(5).bg(t.selected).cursor_pointer()
-        .on_click(() => openReview(data)).child(`Review comments · ${drafts.length}`)))
+      .when(conversations.length > 0, el => el.child(button('review-replies',
+        `Conversations · ${conversations.length}${conversations.some(r => r.state === 'waiting') ? ' · Waiting…' : ''}`,
+        () => openReplies(data), t, { icon: 'chat' })))
+      .when(drafts.length > 0, el => el.child(button('review-drafts', `Drafts · ${drafts.length}`, () => openReview(data), t, { icon: 'save' })))
       .when(Boolean(data && this.commit), el => el.child(divider(t)).child(this.commit.render(t, list.hidden)));
   }
 }
