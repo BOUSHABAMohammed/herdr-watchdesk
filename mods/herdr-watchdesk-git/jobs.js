@@ -9,6 +9,8 @@ import { capture, current, pathKey, reviewKey } from './independent.js';
 import { exec, label, location, visible } from './context.js';
 import { targetKey } from './comparisons.js';
 import { ScopePicker } from './scopes.js';
+import { button, closeButton, note as wrap, section } from './ui.js';
+import { pickerList } from './picker-list.js';
 import { profile, describeReviewer } from './presets.js';
 import { reviewerFor, settings } from './reviewer-settings.js';
 import { savePoint, savedPoint } from './checkpoints.js';
@@ -17,11 +19,18 @@ const script = () => `${appHome()}/mods/herdr-watchdesk-git/review_task.py`;
 const directory = token => `${appHome()}/cache/watchdesk-independent/${token}`;
 const valid = id => /^[a-f0-9]{32}$/.test(id);
 const taskName = id => `Review · ${id.slice(0, 8)}`;
-const action = (name, fn, t, primary = false) => div().id(name).rounded(5).px(8).py(5).cursor_pointer()
-  .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-  .hover(s => s.opacity(0.8)).on_click((_, cx) => fn(cx)).child(name);
+const action = (name, fn, t, primary = false) => button(name, name, fn, t, { kind: primary ? 'primary' : 'secondary' });
 const line = () => h_flex().items_center().gap(5).flex_wrap();
-const wrap = s => div().whitespace_normal().child(s);
+
+function scopeRow(id, path, group, t, excluded = false) {
+  const full = label(path), split = full.lastIndexOf('/') + 1;
+  const hint = group ? `${group} · ${full}` : full;
+  return h_flex().id(id).flex_none().h(24).px(4).min_w(0).items_center().gap(6).tooltip(hint).accessibility_label(hint)
+    .when(Boolean(group && !excluded), el => el.child(section(group, t).flex_none()))
+    .child(div().min_w(0).truncate().text_color(excluded ? t.muted : t.foreground).child(full.slice(split)))
+    .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(full.slice(0, split)))
+    .when(excluded, el => el.child(section('excluded', t).flex_none()));
+}
 const colors = { high: '#ee7777', medium: '#e2a05b', low: '#82aaff' };
 const verificationError = 'Could not verify the review snapshot. Refresh Git.';
 const pending = job => ['starting', 'running'].includes(job?.state);
@@ -53,7 +62,7 @@ export function inspectFinding(data, finding) {
 export function outgoingView({ outgoing, overlay, issues, report }, t) {
   return v_flex().size_full().p(14).gap(8).bg(t.surface).text_color(t.foreground).text_size(13)
     .child(line().child(report ? 'Verification · approved paths only' : 'Outgoing changes · frozen snapshot').child(div().flex_1())
-      .child(action('Close', () => closeOverlay(overlay), t)))
+      .child(closeButton(() => closeOverlay(overlay), t)))
     .child(v_flex().id('outgoing').flex_1().min_h(0).overflow_y_scrollbar().gap(10)
       .children((issues ?? []).map(issue => {
         const d = report?.decisions.find(row => row.number === issue.number);
@@ -70,7 +79,8 @@ export function findingView({ finding: { key, token, id, space, parent }, overla
   const job = shared(key), f = job?.token === token && job.findings?.[id];
   const close = () => closeOverlay(overlay);
   const box = v_flex().size_full().p(16).gap(10).bg(t.surface).text_color(t.foreground).text_size(13);
-  if (!f) return box.child('Review replaced.').child(action('Close', close, t));
+  box.child(line().child(f ? `Finding #${id + 1}` : 'Review replaced.').child(div().flex_1()).child(closeButton(close, t)));
+  if (!f) return box;
   const file = job.manifest[f.file];
   const verdict = job.verification?.state === 'complete' && job.verification.decisions.find(d => d.number === id + 1);
   const decide = decision => () => {
@@ -86,7 +96,7 @@ export function findingView({ finding: { key, token, id, space, parent }, overla
     .when(Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1}`, () => discuss(job, space, overlay, parent), t))
       .child(wrap(`Ask about #${id + 1} in the reviewer task.`))))
     .child(wrap(verdict ? `Verification · ${verdict.status}` : f.request ? `Fix requested · ${f.request.address}. No current verdict.` : job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
-    .child(line().child(action('Close', close, t)).child(div().flex_1())
+    .child(line().child(div().flex_1())
       .when(!job.outdated && !job.attempt && !f.request, el => el.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
         .child(action(f.decision === 'accepted' ? 'Undo acceptance' : 'Accept', decide(f.decision === 'accepted' ? null : 'accepted'), t, true))));
 }
@@ -207,7 +217,8 @@ export class Jobs {
 
   render(view, t) {
     const data = view.data, job = shared(reviewKey(data));
-    const box = v_flex().px(7).gap(5).text_size(12);
+    const box = v_flex().px(8).gap(6).text_size(13);
+    if (this.picker || this.prepared || job) box.child(section('AI review', t));
     if (this.picker && this.picker.key !== reviewKey(data)) this.reset();
     if (job?.attempt) return box.child(wrap(`Check fix delivery to ${job.attempt.address} before continuing.`))
       .child(line().child(action('Check delivery', () => openFixes(data, job), t)));
@@ -216,27 +227,30 @@ export class Jobs {
     if (this.prepared) {
       const { files, job: plan, reviewer } = this.prepared;
       const size = files.reduce((sum, f) => sum + f.diff.length, 0);
-      box.child(wrap(plan.title));
+      const count = `${files.length} ${files.length === 1 ? 'diff' : 'diffs'}`;
+      const card = v_flex().min_w(0).p(8).gap(6).rounded(6).bg(t.raised).child(wrap(plan.title).text_size(13));
       if (plan.history) {
         const h = plan.history;
-        box.child(wrap(`${h.base?.slice(0, 10) ?? 'Empty tree'} → ${h.tip.slice(0, 10)} · ${data.summary.count} uncommitted files excluded`));
+        const dirty = data.summary.count;
+        card.child(section(`${h.base?.slice(0, 10) ?? 'Empty tree'} → ${h.tip.slice(0, 10)}${dirty ? ` · ${dirty} uncommitted excluded` : ''}`, t));
       } else if (!plan.selected && !data.repo.checkpoint && !savedPoint(data)) {
-        box.child(line().child(action(`${this.save ? '☑' : '☐'} Save review checkpoint`, cx => { this.save = !this.save; cx.notify(); }, t)));
-        if (this.save) box.child(wrap('Caches all changed and untracked files locally, including excluded files and possible secrets.'));
+        card.child(line().child(action(`${this.save ? '☑' : '☐'} Save review checkpoint`, cx => { this.save = !this.save; cx.notify(); }, t).bg(t.background)));
+        if (this.save) card.child(wrap('Caches all changed and untracked files locally, including excluded files and possible secrets.'));
       }
-      box.child(wrap(describeReviewer(reviewer)).text_color(t.accent));
-      if (reviewer.instructions) box.child(v_flex().id('review-instructions').max_h(78).overflow_y_scrollbar()
-        .child(wrap('Instructions: ' + reviewer.instructions)));
-      return box.child(wrap(`Send ${files.length} ${files.length === 1 ? 'diff' : 'diffs'} · ${size.toLocaleString()} chars?`))
-        .child(wrap(plan.history ? 'Committed diff and context only. Check for secrets. No tools.' : 'May include untracked text and context. Check for secrets. No tools.'))
-        .child(v_flex().id('scope-list').max_h(100).overflow_y_scrollbar()
-          .children(files.map(f => wrap(`${f.group} · ${label(f.path)}`)))
-          .children(plan.skipped.map(path => wrap(`Excluded · ${label(path)}`).text_color(t.muted))))
-        .when(Boolean(job), el => el.child(wrap('Replaces the current findings and decisions.')))
-        .child(line().child(action('Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
+      card.child(wrap(describeReviewer(reviewer)).text_color(t.accent));
+      if (reviewer.instructions) card.child(pickerList('review-instructions', 78, [wrap('Instructions: ' + reviewer.instructions).flex_none()]));
+      const warning = plan.history ? 'Committed diff and context only.' : 'May include untracked text and context.';
+      card.child(section(`Files · ${count} · ${String(size).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} chars${plan.skipped.length ? ` · ${plan.skipped.length} excluded` : ''}`, t))
+        .child(pickerList('scope-list', 130, [
+          ...files.map((f, i) => scopeRow('scope-' + i, f.path, f.group === plan.title ? '' : f.group, t)),
+          ...plan.skipped.map((path, i) => scopeRow('excluded-' + i, path, 'Excluded', t, true)),
+        ]).bg(t.background).rounded(5))
+        .child(wrap(`⚠ Send ${count}? ${warning} Check for secrets. No tools.`).text_color(colors.medium))
+        .when(Boolean(job), el => el.child(wrap('Replaces the current findings and decisions.')));
+      return box.child(card).child(line().child(action('Back', cx => { this.save = false; this.prepared = null; cx.notify(); }, t))
+          .child(div().flex_1()).child(action('Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
           width: 0.85, height: 0.85, props: { outgoing: files.map(({ group, path, diff }) => ({ group, path, diff })) } }), t))
-          .child(action('Back', cx => { this.save = false; this.prepared = null; cx.notify(); }, t))
-          .child(action('Start review', cx => this.start(view, cx), t, true)));
+          .child(action(`Start review · ${count}`, cx => this.start(view, cx), t, true)));
     }
     if (job?.verification) {
       box.child(this.verifier.render(data, job, t, action));
@@ -265,15 +279,14 @@ export class Jobs {
     return box.child(line().child(action(`${this.show ? '⌄' : '›'} ${summary}`, cx => { this.show = !this.show; cx.notify(); }, t))
       .when(Boolean(job.skipped.length), el => el.child(`${job.skipped.length} excluded`)))
       .when(this.show && !!job.history && !job.outdated, el => el.child(line().child(action('Browse comparison', cx => view.open(job.manifest[0], cx, null, job), t))))
-      .when(this.show && !!count, el => el.child(v_flex().id('findings').max_h(156).overflow_y_scrollbar().gap(3)
-        .children(job.findings.map(f => {
+      .when(this.show && !!count, el => el.child(pickerList('findings', 156, job.findings.map(f => {
           const item = job.manifest[f.file];
           const file = job.history ? item : data.files.find(entry => pathKey(entry) === pathKey(item));
-          return h_flex().id('result-' + f.id).items_center().gap(4).px(4).py(5).rounded(5).hover(s => s.bg(t.hover))
+          return h_flex().id('result-' + f.id).flex_none().items_center().gap(4).px(4).py(5).rounded(5).hover(s => s.bg(t.hover))
             .child(div().flex_1().min_w(0).truncate().cursor_pointer().tooltip(label(item.path) + ' · ' + f.title)
               .text_color(f.decision ? t.muted : colors[f.severity]).on_click(() => inspectFinding(data, f))
               .child(`#${f.id + 1} ${f.request ? 'requested' : f.decision ?? f.severity} · ${visibleText(f.title)}`))
             .when(Boolean(file && !job.outdated), row => row.child(action('Diff', cx => view.open(file, cx, f.id, job), t).id('diff-' + f.id)));
-        }))));
+        }), 3)));
   }
 }

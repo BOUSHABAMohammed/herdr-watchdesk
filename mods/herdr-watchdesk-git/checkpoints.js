@@ -1,4 +1,5 @@
 import { div } from 'gpui-kit';
+import { button as control } from './ui.js';
 import { h_flex, v_flex } from 'gpui-base';
 import { run, shared, setShared } from 'herdr';
 import { exec, selectionKey } from './context.js';
@@ -93,9 +94,7 @@ export class Checkpoints {
 
   render(view, t) {
     const point = this.point;
-    const button = (id, title, fn, on = false) => div().id('checkpoint-' + id).px(8).py(5).rounded(5)
-      .cursor_pointer().bg(on ? t.solid : t.raised).text_color(on ? t.solid_foreground : t.foreground).hover(s => s.opacity(0.85))
-      .on_click((_, cx) => fn(cx)).child(title);
+    const button = (id, title, fn, selected = false) => control('checkpoint-' + id, title, fn, t, { selected });
     const box = v_flex().gap(6).px(8).text_size(12);
     if (this.busy) return box.child('Updating checkpoint…');
     if (this.prompt) {
@@ -104,7 +103,7 @@ export class Checkpoints {
         ? 'Save current file contents, including untracked files, in the local app cache? This may include secrets.'
         : 'Delete this checkpoint from the local app cache? This cannot be undone.'))
         .child(h_flex().gap(6).child(button('cancel', 'Cancel', cx => { this.prompt = null; cx.notify(); }))
-          .child(button('confirm', action === 'save' ? 'Save checkpoint' : 'Delete checkpoint', cx => this.change(view, action, cx), true)));
+          .child(div().flex_1()).child(control('checkpoint-confirm', action === 'save' ? 'Save checkpoint' : 'Delete checkpoint', cx => this.change(view, action, cx), t, { kind: 'primary' })));
     }
     const ask = action => cx => { this.prompt = action; cx.notify(); };
     if (!point) box.child(h_flex().child(button('save', 'Save checkpoint…', ask('save'))));

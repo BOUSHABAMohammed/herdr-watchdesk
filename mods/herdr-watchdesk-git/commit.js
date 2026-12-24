@@ -2,10 +2,10 @@ import { div } from 'gpui-kit';
 import { h_flex, v_flex, Input, InputState } from 'gpui-base';
 import { appHome } from 'herdr';
 import { exec, location, visible } from './context.js';
+import { button as control } from './ui.js';
+import { pickerList } from './picker-list.js';
 
-const button = (name, click, t, enabled = true) => div().id(name).px(7).py(6).rounded(5).bg(t.raised)
-  .when(!enabled, el => el.opacity(0.45)).when(enabled, el => el.cursor_pointer().hover(s => s.bg(t.hover))
-    .on_click((_, cx) => click(cx))).child(name);
+const button = (name, click, t, enabled = true) => control(name, name, click, t, { enabled });
 
 export function writable(data) {
   return data && data.repo.on == null && !data.repo.checkpoint && !data.branch.startsWith('Detached · ')
@@ -95,8 +95,8 @@ export class Commit {
   render(t) {
     const n = this.selected.size, target = this.confirm?.target;
     const can = Boolean(!this.busy && n && this.input.value().trim());
-    return v_flex().gap(6).px(5).flex_none()
-      .when(Boolean(this.notice), el => el.child(div().id('git-result').max_h(84).overflow_y_scrollbar().whitespace_normal().child(this.notice)))
+    return v_flex().gap(6).px(8).flex_none()
+      .when(Boolean(this.notice), el => el.child(pickerList('git-result', 84, [div().flex_none().whitespace_normal().child(this.notice)])))
       .when(Boolean(n), el => el.child(div().text_color(t.muted).child(`${n} whole ${n === 1 ? 'file' : 'files'} · ${this.scope.branch}`)))
       .child(Input.new(this.input).w_full().h(32).px(8).rounded(6).bg(t.raised))
       .when(Boolean(target), el => el.child(div().whitespace_normal().child(`Push this commit and any earlier unpushed commits to ${target.remote}/${target.ref.slice(11)}?`)))
@@ -104,6 +104,6 @@ export class Commit {
         .child(button(target ? 'Cancel' : 'Commit', cx => {
           if (target) { this.confirm = null; cx.notify(); } else this.submit(false, cx);
         }, t, Boolean(target || can)))
-        .child(button(target ? 'Confirm commit & push' : 'Commit and Push', cx => this.submit(true, cx), t, can)));
+        .child(div().flex_1()).child(button(target ? 'Confirm commit & push' : 'Commit and Push', cx => this.submit(true, cx), t, can)));
   }
 }

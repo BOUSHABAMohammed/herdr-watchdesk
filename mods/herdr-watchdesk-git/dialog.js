@@ -5,7 +5,7 @@ import { bucket, describe, formatReview, updateDraft, validateDrafts } from './c
 import { canRecover, deliver, handoffs, recipients, renew, resolveTargets, sendProblem } from './delivery.js';
 import { exec, label, location } from './context.js';
 import { pickerList } from './picker-list.js';
-
+import { button, closeButton, note as wrap } from './ui.js';
 import { canMirror, replyKey, submitted } from './replies.js';
 import { agentLabel, threadKey, threads } from './threads.js';
 import { agentStamp, recipientStamp, reviewOrigin, sameRecipient } from './fixes.js';
@@ -25,12 +25,8 @@ export function draftOrigin(repo, cx) {
 
 export const readReview = scope => shared(bucket(scope)) ?? { drafts: [] };
 const write = (scope, state) => setShared(bucket(scope), state);
-const button = (id, text, fn, t, primary = false) => div().id(id).px(9).py(6).rounded(6).cursor_pointer()
-  .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-  .hover(s => s.opacity(0.8)).on_click((_, cx) => fn(cx)).child(text);
 const bar = () => h_flex().items_center().gap(6).flex_wrap();
 const spacer = () => div().flex_1();
-const wrap = text => div().whitespace_normal().child(text);
 const open = (scope, extra) => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
   width: 600, height: extra.compose ? 320 : 420, props: { reviewDialog: true, scope, ...extra } });
 export const openReview = ({ repo, head, branch }, previewOverlay = null) => open({ repo, head, branch }, { previewOverlay });
@@ -131,12 +127,13 @@ export default class ReviewDialog extends View {
       .child(wrap(`${label(file.path)} · ${describe(this.anchor)}`))
       .when(anchors?.length > 1, el => el.child(bar().children(anchors.map(({ anchor }, i) => button('anchor-' + i, describe(anchor), cx => {
         this.anchor = anchor; cx.notify();
-      }, t, anchor === this.anchor)))))
+      }, t, { selected: anchor === this.anchor })))))
       .child(Textarea.new(this.input).w_full().p(8).rounded(6).bg(t.background))
       .child(spacer()).child(bar()
+        .child(button('cancel', 'Cancel', () => this.dismiss(), t))
         .when(Boolean(original), el => el.child(button('delete', 'Delete', cx => this.save(true, cx), t)))
-        .child(spacer()).child(button('cancel', 'Cancel', () => this.dismiss(), t))
-        .child(button('save', 'Save draft', cx => this.save(false, cx), t, true)));
+        .child(spacer())
+        .child(button('save', 'Save draft', cx => this.save(false, cx), t, { kind: 'primary' })));
   }
 
   copyAndFocus(text, target, cx) {
@@ -187,7 +184,7 @@ export default class ReviewDialog extends View {
     const groups = threads(state.drafts);
     const drafts = groups.find(g => g.some(d => d.id === this.selected)) ?? groups[0] ?? [];
     const box = v_flex().size_full().gap(9).child(bar().child(this.sent ? 'Review submitted' : `Review · ${drafts.length} ${drafts.length === 1 ? 'comment' : 'comments'}`)
-      .child(spacer()).when(!this.busy, el => el.child(button('close', 'Close', () => this.dismiss(), t))));
+      .child(spacer()).when(!this.busy, el => el.child(closeButton(() => this.dismiss(), t))));
     if (this.sent) return box.child(wrap(`Submitted to ${this.sent}. ${this.mirrored ? 'Check the diff or Conversations for the reply.' : 'Read the answer in the original task.'} ${state.drafts.length ? 'Other comments remain saved.' : ''}`));
     if (!drafts.length) return box.child(wrap('No saved comments. Click or drag over lines to comment.'));
     if (this.busy || (attempt && !canRecover(attempt))) return box.child(wrap(attempt
@@ -214,7 +211,7 @@ export default class ReviewDialog extends View {
         `${g[0].origin?.label || 'Unassigned'} · ${i + 1} (${g.length})`, cx => {
           if (g === drafts) return;
           this.selected = g[0].id; this.check(cx);
-        }, t, g === drafts)))))
+        }, t, { selected: g === drafts })))))
       .children(drafts.map(d => h_flex().items_center().gap(6).child(v_flex().flex_1().min_w(0)
         .child(div().text_color(t.muted).truncate().child(`${verified?.stale.includes(d.id) ? 'Outdated · ' : ''}${label(d.file.path)} · ${describe(d.anchor)}`))
         .child(wrap(d.text))).child(button(d.id, 'Edit', () => editDraft(this.scope, d), t))))
@@ -241,14 +238,14 @@ export default class ReviewDialog extends View {
         write(this.scope, { drafts: state.drafts.map(d => drafts.includes(d) ? { ...d, origin } : d) });
         this.check(cx);
       }, t).flex_none()), 3)))
-      .child(bar().child(button('copy', 'Copy', cx => {
+      .child(bar().child(spacer()).child(button('copy', 'Copy', cx => {
         try { cx.write_to_clipboard(text); } catch (e) { this.error = String(e); }
         cx.notify();
-      }, t)).child(spacer())
+      }, t))
         .when(Boolean(!followUp && !target && drafts[0].origin?.agent && choices.length), el => el.child(button('change', 'Reassign…', cx => { this.choose = !this.choose; cx.notify(); }, t)))
         .when(Boolean(problem || target?.manual || this.error), el => el.child(button('check', 'Recheck', cx => this.check(cx), t)))
-        .when(!problem && target?.manual, el => el.child(button('handoff', `Copy & go to ${target.name}`, cx => this.copyAndFocus(text, target, cx), t, true)))
-        .when(!problem && !target?.manual, el => el.child(button('send', `Send to ${target.name}`, cx => this.send(text, target, cx), t, true))));
+        .when(!problem && target?.manual, el => el.child(button('handoff', `Copy & go to ${target.name}`, cx => this.copyAndFocus(text, target, cx), t, { kind: 'primary' })))
+        .when(!problem && !target?.manual, el => el.child(button('send', `Send to ${target.name}`, cx => this.send(text, target, cx), t, { kind: 'primary' }))));
   }
 
   render(cx) {

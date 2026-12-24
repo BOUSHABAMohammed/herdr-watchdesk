@@ -42,6 +42,7 @@ export const terminalRows = (id, start, count) => pane.rows ? pane.rows(id, star
 })
 export const appHome = () => pane.home ?? '/fixture'
 export const unlink = async (path) => run('unlink', path)
+export const readTextFile = async path => pane.readTextFile(path)
 export const writeTextFile = async (...args) => {
   if (!pane.write) throw Error('Unexpected write')
   return pane.write(...args)

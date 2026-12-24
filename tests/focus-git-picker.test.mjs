@@ -33,6 +33,37 @@ test('selected files retain the scroll target and reach the last path after More
   assert.deepEqual(picker.choice().paths, ['src/74.js']);
 });
 
+test('Check scope keeps a visible scroll thumb through the last included and excluded files', async () => {
+  reset({});
+  const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const jobs = new Jobs(), title = 'Commit 123456789abc · first parent';
+  const files = Array.from({ length: 5 }, (_, i) => ({ group: title, path: `mods/git/source-${i}.js`, diff: '+ value' }));
+  jobs.prepared = { files, job: { title, history: { tip: '123456789abc' }, skipped: ['.env'] },
+    reviewer: { runtime: 'pi', model: 'example/model', effort: 'high' } };
+  const tree = jobs.render({ data: { ...scope, summary: { count: 0 } } }, {});
+  const list = scrollArea(tree, 'scope-list');
+  assert.equal(list.childNodes.length, 6);
+  assert.equal(list.childNodes[4].hint, 'mods/git/source-4.js');
+  assert.equal(list.childNodes[5].hint, 'Excluded · .env');
+  assert.ok(nodes(list).some(e => e.text === 'source-4.js'));
+  assert.ok(nodes(list).some(e => e.text === '.env'));
+  assert.equal(nodes(tree).filter(e => e.text === title).length, 1);
+  assert.ok(nodes(tree).some(e => e.text === 'Start review · 5 diffs'));
+});
+
+test('close and refresh icons have accessible labels and disabled actions cannot fire', async () => {
+  const { button, closeButton, iconButton } = await import('../mods/herdr-watchdesk-git/ui.js');
+  let count = 0;
+  const close = closeButton(() => count++, {});
+  assert.equal(close.text, '✕');
+  assert.equal(close.hint, 'Close (Esc)');
+  assert.equal(close.accessible, close.hint);
+  close.click();
+  assert.equal(count, 1);
+  assert.equal(iconButton('refresh', '↻', () => {}, {}, 'Refresh Git').accessible, 'Refresh Git');
+  assert.equal(Object.hasOwn(button('commit', 'Commit', () => count++, {}, { enabled: false }), 'click'), false);
+});
+
 test('Commit opens a scrollable list, filters messages, pins the clicked ID and detects HEAD changes', async () => {
   const ids = Array.from({ length: 14 }, (_, i) => i.toString(16).padStart(40, 'a'));
   const data = { ...scope, head: ids[0], files: [] };
@@ -42,7 +73,7 @@ test('Commit opens a scrollable list, filters messages, pins the clicked ID and 
   const cx = { notify() {}, spawn(fn) { loading = fn(cx); } };
   const render = () => picker.render({ data, jobs: {} }, {}, (label, fn) => div().child(label).on_click(() => fn(cx)));
   const button = name => nodes(render()).find(el => el.text === name);
-  button('Commit').click();
+  button('Commit').click(null, cx);
   await loading;
   assert.equal(scrollArea(render(), 'review-commits').childNodes.length, 14);
   assert.equal(button('Check scope'), undefined);

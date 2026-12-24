@@ -1,4 +1,6 @@
 import { View, div } from 'gpui-kit';
+import { button, closeButton } from './ui.js';
+import { pickerList } from './picker-list.js';
 import { h_flex, v_flex, TextareaState, VirtualListScrollHandle } from 'gpui-base';
 import { checking, closeOverlay, nextCommand, openOverlay, props, run, setShared, shared, theme } from 'herdr';
 import { patch, snapshot } from './git.js';
@@ -331,8 +333,7 @@ export default class Preview extends View {
       return { key, version, text: shared(key)?.text };
     }).filter(row => row.text) : [];
     const marked = this.version && shared(marksKey)?.[fileKey(item, item.file)] === this.version;
-    const action = (title, click, tip = title) => div().id(title).px(8).py(5).rounded(6).bg(t.raised)
-      .tooltip(tip).cursor_pointer().hover(s => s.bg(t.hover)).on_click(click).child(title);
+    const action = (title, click, tip = title) => button(title, title, (cx, event) => click(event, cx), t, { tip });
     return v_flex().size_full().bg(t.background).text_color(t.foreground).text_size(12.5)
       .track_focus(this.handle).on_mouse_down('left', () => { if (!this.editor) this.handle.focus(); })
       .on_key_down((e, cx) => {
@@ -347,7 +348,7 @@ export default class Preview extends View {
         .child(div().flex_1().min_w(0).truncate().child(item ? `${item.branch} · ${item.file.group} / ${label(item.file.path)}` : 'Review'))
         .when(Boolean(this.keyboard), bar => bar.child('Keyboard: ' + this.keyboard))
         .when(!this.dialog && Boolean(this.model) && !this.editor, bar => bar.child(action('Expand', () => this.expand(), 'Expand (E)')))
-        .child(action(this.dialog ? 'Back' : 'Close', () => this.closePreview(), 'Return (Escape)')))
+        .child(this.dialog ? action('Back', () => this.closePreview(), 'Return (Escape)') : closeButton(() => this.closePreview(), t)))
       .when(Boolean(item && !this.editor), el => el.child(h_flex().px(10).pb(7).gap(5).items_center().flex_wrap()
         .child(action('‹', (_, cx) => this.move(-1, cx), 'Previous change (P)'))
         .child(action('›', (_, cx) => this.move(1, cx), 'Next change (N)'))
@@ -358,8 +359,8 @@ export default class Preview extends View {
         .when(replies.length > 0, bar => bar.child(action('Conversations', () => openReplies(item, null, this.dialog ? props().overlay : null))))
         .when(drafts.length > 0, bar => bar.child(action(`Review · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
         .when(Boolean(this.version && !history), bar => bar.child(action(marked ? '✓ Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx))))))
-      .when(outdated.length > 0, el => el.child(v_flex().id('older-comments').max_h(94).overflow_y_scrollbar().gap(4)
-        .children(outdated.map(({ key, version, text }, i) => h_flex().items_center().gap(6).px(10)
+      .when(outdated.length > 0, el => el.child(pickerList('older-comments', 94,
+        outdated.map(({ key, version, text }, i) => h_flex().flex_none().items_center().gap(6).px(10)
           .child(div().flex_1().truncate().child(`Older diff · ${label(text)}`))
           .child(action(`Copy #${i + 1}`, (_, cx) => cx.write_to_clipboard(text), 'Copy and select new lines to re-anchor'))
           .child(action(`Discard #${i + 1}`, (_, cx) => {
@@ -367,7 +368,7 @@ export default class Preview extends View {
             setShared(key, null);
             setShared(index, (shared(index) ?? []).filter(v => v !== version));
             cx.notify();
-          }))))))
+          }))), 4)))
       .when(Boolean(this.message), el => el.child(div().p(10).text_color(t.muted).child(this.message)))
       .when(Boolean(this.rows?.length), el => el.child(diffList(this, t)));
   }

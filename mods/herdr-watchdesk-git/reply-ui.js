@@ -1,4 +1,5 @@
 import { div } from 'gpui-kit';
+import { button as control, closeButton } from './ui.js';
 import { h_flex, v_flex, Textarea, TextareaState } from 'gpui-base';
 import { agents, closeOverlay, openOverlay, props, run, setShared, shared, terminals } from 'herdr';
 import { exec, label, location } from './context.js';
@@ -108,12 +109,10 @@ export class ReplyDialog {
 
   render(t) {
     const rows = readReplies(this.scope), row = rows.find(r => r.id === this.id);
-    const button = (id, text, fn, primary = false) => div().id(id).rounded(5).px(8).py(6).cursor_pointer()
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-      .hover(s => s.opacity(0.8)).on_click((_, cx) => fn(cx)).child(text);
+    const button = (id, text, fn, primary = false) => control(id, text, fn, t, { kind: primary ? 'primary' : 'secondary' });
     const body = v_flex().size_full().p(14).gap(10).bg(t.surface).text_color(t.foreground).text_size(13)
       .child(line().child(row?.label ?? 'Review conversations').child(div().flex_1())
-        .child(button('close', 'Close', () => this.dismiss())));
+        .child(closeButton(() => this.dismiss(), t)));
     const list = v_flex().id('reply-list').flex_1().min_h(0).overflow_y_scrollbar().gap(8);
     if (!row) return body.child(list.children(rows.map(r => v_flex().flex_none().gap(4)
       .child(line().child(button(r.id, r.label, cx => { this.id = r.id; this.check(cx); cx.notify(); }))
@@ -140,7 +139,7 @@ export class ReplyDialog {
     if (editing) return body.child(note(`${this.change ? 'Request change' : 'Question'} · ${label(row.comments[this.comment].file.path)} · saved for review, not sent`))
       .child(Textarea.new(this.text).w_full().p(8).rounded(6).bg(t.background))
       .child(line().child(button('cancel', 'Cancel', cx => { this.comment = null; this.text.set_value(''); cx.notify(); }))
-        .child(button('save', 'Save draft', cx => this.save(row, cx), true)));
+        .child(div().flex_1()).child(button('save', 'Save draft', cx => this.save(row, cx), true)));
     return body.child(line().when(row.state !== 'waiting', el => el.child(button('resolve', row.resolved ? 'Reopen' : 'Resolve', cx => {
       setShared(replyKey(this.scope), readReplies(this.scope).map(r => r.id === row.id ? { ...r, resolved: !r.resolved } : r)); cx.notify();
     }))).child(button('remove', this.confirm ? 'Confirm remove local copy' : 'Remove…', cx => {

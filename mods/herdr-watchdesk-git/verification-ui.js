@@ -1,4 +1,3 @@
-import { div } from 'gpui-kit';
 import { describeReviewer } from './presets.js';
 import { h_flex, v_flex } from 'gpui-base';
 import { agents, openOverlay, readTextFile, run, setShared, shared, terminals, writeTextFile } from 'herdr';
@@ -6,8 +5,9 @@ import { exec, location, visible } from './context.js';
 import { reviewKey } from './independent.js';
 import { visibleText } from './fixes.js';
 import { completion, correctionDelta, quiet, verdict } from './verification.js';
+import { note } from './ui.js';
+import { pickerList } from './picker-list.js';
 
-const note = text => div().whitespace_normal().child(text);
 const row = () => h_flex().items_center().gap(5).flex_wrap();
 const valid = id => /^[a-f0-9]{32}$/.test(id);
 const identity = v => JSON.stringify([v?.id, v?.state, v?.run]);
@@ -179,9 +179,10 @@ export class Verification {
       const resolved = c.decisions.filter(d => d.status === 'resolved').length;
       box.child(note(`${resolved} resolved · ${c.decisions.length - resolved} unresolved · ${c.findings.length} new`))
         .child(row().child(button('Review corrections', 'report', true)))
-        .child(v_flex().id('verification-report').max_h(165).overflow_y_scrollbar().gap(6)
-          .children(c.decisions.map(d => note(visibleText(`#${d.number} ${d.status} · ${d.detail}`))))
-          .children(c.findings.map(f => note(visibleText(`New #${f.id + 1} ${f.severity} · ${f.path} · ${f.anchor ?? 'file'} · ${f.title}\n${f.detail}`)))));
+        .child(pickerList('verification-report', 165, [
+          ...c.decisions.map(d => note(visibleText(`#${d.number} ${d.status} · ${d.detail}`)).flex_none()),
+          ...c.findings.map(f => note(visibleText(`New #${f.id + 1} ${f.severity} · ${f.path} · ${f.anchor ?? 'file'} · ${f.title}\n${f.detail}`)).flex_none()),
+        ], 6));
     } else if (['manual', 'failed', 'stale'].includes(c.state)) {
       if (this.preview?.id === c.id) box.child(note(`Send approved findings and ${this.preview.delta.size} characters of changes to ${describeReviewer(job.reviewer)}?`))
         .child(row().child(button('Send verification', 'send', true)));

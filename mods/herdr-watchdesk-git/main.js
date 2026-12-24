@@ -9,6 +9,7 @@ import ReviewDialog, { openReview, readReview } from './dialog.js';
 import { sameFile } from './comments.js';
 import { checkMarks, fileKey, marksKey, orderedFiles } from './review.js';
 import { Commit, writable } from './commit.js';
+import { divider, iconButton } from './ui.js';
 import { Jobs, findingView, outgoingView } from './jobs.js';
 import { reviewKey } from './independent.js';
 import { ReviewerSettings } from './reviewer-settings.js';
@@ -210,15 +211,14 @@ export default class Git extends View {
     return v_flex().size_full().min_w(0).p(8).gap(5).bg(t.background).text_color(t.foreground).text_size(13)
       .child(h_flex().h(32).items_center().px(8).gap(8).child('Git')
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(data?.branch ?? ''))
-        .when(Boolean(data), el => el.child(div().id('git-details').px(6).cursor_pointer().tooltip('Worktree and checkpoints')
-          .on_click((_, cx) => { this.details = !this.details; cx.notify(); }).child('•••')))
-        .child(div().id('refresh').px(7).py(4).rounded(5).hover(s => s.bg(t.hover))
-          .on_click((_, cx) => this.sync(cx, true)).child('Refresh')))
+        .when(Boolean(data), el => el.child(iconButton('git-details', '•••', cx => { this.details = !this.details; cx.notify(); }, t, 'Worktree and checkpoints')))
+        .child(iconButton('refresh', '↻', cx => this.sync(cx, true), t, 'Refresh Git')))
+      .child(divider(t))
       .when(Boolean(data && this.details), el => el.child(div().px(8).truncate().text_size(12).text_color(t.muted)
         .child(label((data.repo.on ? data.repo.on + ':' : '') + data.repo.cwd))))
       .when(Boolean(data && data.repo.on == null && (this.details || since || this.points.error)), el => el.child(this.points.render(this, t)))
       .when(Boolean(data?.summary && data.repo.on == null), el => el.child(this.jobs.render(this, t)))
-      .when(Boolean(summary?.count), el => el.child(h_flex().id('git-summary').h(32).px(8).gap(8).items_center()
+      .when(Boolean(summary?.count), el => el.child(divider(t)).child(h_flex().id('git-summary').h(32).px(8).gap(8).items_center()
         .tooltip(since ? 'Net worktree edits since the checkpoint, including untracked files.' : 'Line totals sum staged and unstaged edits. Untracked and binary files are excluded.')
         .child(div().flex_1().child(`${summary.count} changed ${summary.count === 1 ? 'file' : 'files'}`))
         .child(div().text_color(green).child(`+${summary.add}`))
@@ -228,10 +228,11 @@ export default class Git extends View {
       .when(Boolean(message), el => el.child(div().p(8).text_color(t.muted).child(message)))
       .when(Boolean(data), el => el.child(v_flex().id('git-rows').flex_1().min_h(0)
         .overflow_y_scrollbar().mode('hover').track_scroll(this.scroll).children(this.rows(t, drafts))))
+      .when(conversations.length + drafts.length > 0, el => el.child(divider(t)))
       .when(conversations.length > 0, el => el.child(div().id('review-replies').p(8).rounded(5).bg(t.raised).cursor_pointer()
         .on_click(() => openReplies(data)).child(`Conversations · ${conversations.length}${conversations.some(r => r.state === 'waiting') ? ' · Waiting…' : ''}`)))
       .when(drafts.length > 0, el => el.child(div().id('review-drafts').p(8).rounded(5).bg(t.selected).cursor_pointer()
         .on_click(() => openReview(data)).child(`Review comments · ${drafts.length}`)))
-      .when(Boolean(data && this.commit), el => el.child(this.commit.render(t)));
+      .when(Boolean(data && this.commit), el => el.child(divider(t)).child(this.commit.render(t)));
   }
 }

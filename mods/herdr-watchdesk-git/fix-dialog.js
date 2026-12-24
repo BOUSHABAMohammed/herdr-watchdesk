@@ -6,12 +6,9 @@ import { exec, location } from './context.js';
 import { reviewKey } from './independent.js';
 import { accepted, fixMessage, recipientStamp, requested, sameRecipient, sendFixes, verifyFixes, visibleText } from './fixes.js';
 import { canRecover, handoffs, recipients, renew, resolveTargets, sendProblem } from './delivery.js';
+import { button, closeButton, note as wrap } from './ui.js';
 
 const row = () => h_flex().items_center().gap(6).flex_wrap();
-const wrap = text => div().whitespace_normal().child(text);
-const button = (id, title, fn, t, primary = false) => div().id(id).rounded(5).px(8).py(5).cursor_pointer()
-  .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-  .hover(s => s.opacity(0.8)).on_click((_, cx) => fn(cx)).child(title);
 
 export function openFixes(data, job) {
   const scope = { repo: { ...data.repo, tab: job.origin?.tab ?? data.repo.tab, agent: job.origin?.agent ?? null }, branch: data.branch };
@@ -99,7 +96,7 @@ export class FixDialog {
     const t = theme(), latest = shared(this.key);
     const box = v_flex().size_full().gap(9).p(16).bg(t.surface).text_size(13).text_color(t.foreground)
       .child(row().child('Request fixes').child(div().flex_1())
-        .when(!this.busy, el => el.child(button('close', 'Close', () => closeOverlay(props().overlay), t))));
+        .when(!this.busy, el => el.child(closeButton(() => closeOverlay(props().overlay), t))));
     if (this.sent) return box.child(wrap(`Delivered to ${this.sent}. This confirms receipt, not completion.`));
     if (latest?.token !== this.token) return box.child('Review replaced.');
     const attempt = latest.attempt;
@@ -123,19 +120,19 @@ export class FixDialog {
           if (this.busy) return;
           this.ids = on ? this.ids.filter(id => id !== f.id) : [...this.ids, f.id];
           this.check(cx);
-        }, t, on);
+        }, t, { selected: on });
       })))
       .child(v_flex().id('fix-message').flex_1().min_h(0).overflow_y_scrollbar().p(8).bg(t.background).child(wrap(text)))
       .when(Boolean(this.job.reusable), el => el.child(row().child('Verification').children(
         [['auto', 'Once after Pi finishes'], ['manual', 'Manual'], [null, 'Off']].map(([mode, name]) =>
-          button('verify-' + mode, name, cx => { this.verify = mode; cx.notify(); }, t, this.verify === mode)))))
+          button('verify-' + mode, name, cx => { this.verify = mode; cx.notify(); }, t, { selected: this.verify === mode })))))
       .when(Boolean(this.verify), el => el.child(wrap(`Caches full approved files locally (unencrypted, may contain secrets). ${this.verify === 'auto' && target?.pi ? 'One paid check sends changes and context from those paths, including other writers’ edits, plus approved findings' : 'Verify now will preview changes before sending'} to ${describeReviewer(this.job.reviewer)}.`)))
       .when(Boolean(target), el => el.child(wrap(`To: ${visibleText(target.label)}`)))
       .when(Boolean(problem), el => el.child(wrap(problem)))
       .when(!target || choices.length > 1, el => el.child(row().children(choices.map(a => button('recipient-' + a.address, visibleText(a.label), cx => {
         this.target = a; this.pinned = a.address; this.intended = recipientStamp(a, terminals()); cx.notify();
-      }, t, a === target)))))
-      .child(row().child(button('check', 'Recheck', cx => this.check(cx), t)).child(div().flex_1())
-        .when(!problem, el => el.child(button('send', `Send ${this.ids.length} ${this.ids.length === 1 ? 'fix' : 'fixes'} to ${target.name}`, cx => this.send(target, text, cx), t, true))));
+      }, t, { selected: a === target })))))
+      .child(row().child(div().flex_1()).child(button('check', 'Recheck', cx => this.check(cx), t))
+        .when(!problem, el => el.child(button('send', `Send ${this.ids.length} ${this.ids.length === 1 ? 'fix' : 'fixes'} to ${target.name}`, cx => this.send(target, text, cx), t, { kind: 'primary' }))));
   }
 }

@@ -5,9 +5,9 @@ import { exec, label } from './context.js';
 import { fetchTarget, nameOf, recentCommits, targetKey, targets } from './comparisons.js';
 import { reviewKey } from './independent.js';
 import { pickerList } from './picker-list.js';
+import { button, note } from './ui.js';
 
 const row = () => h_flex().items_center().flex_wrap().gap(4);
-const note = text => div().whitespace_normal().child(text);
 const input = state => Input.new(state).w_full().h(30).px(6).rounded(5);
 
 export class ScopePicker {
@@ -75,7 +75,7 @@ export class ScopePicker {
       return v_flex().id('commit-' + c.id).flex_none().min_w(0).px(5).py(4).rounded(4).cursor_pointer()
         .bg(selected ? t.selected : t.surface).hover(s => s.bg(t.hover)).tooltip(`${c.subject}\n${detail}`)
         .on_click((_, cx) => select(c)(cx))
-        .child(div().truncate().text_color(selected ? t.accent : t.foreground).child(`${selected ? '✓' : '○'} ${c.subject}`))
+        .child(div().truncate().text_color(selected ? t.accent : t.foreground).child(`${selected ? '◉' : '○'} ${c.subject}`))
         .child(div().truncate().text_size(11).text_color(t.muted).child(detail));
     });
     if (rows.length) box.child(pickerList('review-commits', 175, rows));
@@ -115,7 +115,7 @@ export class ScopePicker {
     const toggle = cx => { jobs.reset(); points.change(view, 'toggle', cx); };
     const option = (id, name, checked, fn) => div().id(id).flex_none().px(4).py(4).rounded(4).cursor_pointer()
       .tooltip(name).hover(s => s.bg(t.hover)).on_click((_, cx) => fn(cx))
-      .child(div().truncate().text_color(checked ? t.accent : t.foreground).child(`${checked ? '✓' : '○'} ${name}`));
+      .child(div().truncate().text_color(checked ? t.accent : t.foreground).child(`${mode === 'selected' ? (checked ? '☑' : '☐') : (checked ? '◉' : '○')} ${name}`));
     const list = (id, items, renderItem, more) => {
       const rows = items.slice(0, this.limit).map(renderItem);
       if (items.length > this.limit) rows.push(action(more, cx => { this.limit += 60; cx.notify(); }, t).flex_none());
@@ -126,9 +126,9 @@ export class ScopePicker {
       box.child(note('Since review · net changes since your saved checkpoint.'))
         .child(row().child(action('Switch to All changes', toggle, t)));
     } else {
-      const tabs = row();
+      const tabs = row().gap(2).p(2).rounded(6).bg(t.raised);
       for (const [key, name] of [['work', 'Uncommitted'], ['selected', 'Selected files'], ['branch', 'Branch'], ['commit', 'Commit'], ['since', 'Since review']]) {
-        tabs.child(action(name, change(key), t, mode === key));
+        tabs.child(button(name, name, change(key), t, { kind: 'segment', selected: mode === key }));
       }
       box.child(tabs);
       if (mode === 'since') {
@@ -171,6 +171,6 @@ export class ScopePicker {
       if (mode === 'work' && !data.files.length) { ready = false; box.child('No uncommitted changes.'); }
     }
     return box.child(row().child(action('Cancel', cx => { jobs.reset(); cx.notify(); }, t))
-      .when(ready, el => el.child(action('Check scope', cx => jobs.start(view, cx), t, true))));
+      .child(div().flex_1()).when(ready, el => el.child(action('Check scope', cx => jobs.start(view, cx), t, true))));
   }
 }
