@@ -33,6 +33,34 @@ test('selected files retain the scroll target and reach the last path after More
   assert.deepEqual(picker.choice().paths, ['src/74.js']);
 });
 
+test('Commit opens a scrollable list, filters messages, pins the clicked ID and detects HEAD changes', async () => {
+  const ids = Array.from({ length: 14 }, (_, i) => i.toString(16).padStart(40, 'a'));
+  const data = { ...scope, head: ids[0], files: [] };
+  reset({ exec: () => ({ code: 0, stdout: ids.map((id, i) => [id, '2026-02-01', 'Dev', `Change ${i}`, ''].join('\0')).join('') }) });
+  const picker = new ScopePicker(data);
+  let loading;
+  const cx = { notify() {}, spawn(fn) { loading = fn(cx); } };
+  const render = () => picker.render({ data, jobs: {} }, {}, (label, fn) => div().child(label).on_click(() => fn(cx)));
+  const button = name => nodes(render()).find(el => el.text === name);
+  button('Commit').click();
+  await loading;
+  assert.equal(scrollArea(render(), 'review-commits').childNodes.length, 14);
+  assert.equal(button('Check scope'), undefined);
+  picker.hash.set_value('change 13'); picker.hash.fire('change', cx);
+  const list = scrollArea(render(), 'review-commits');
+  assert.equal(list.childNodes.length, 1);
+  list.childNodes[0].click(null, cx);
+  assert.deepEqual(picker.choice(), { kind: 'commit', hash: ids.at(-1) });
+  assert.ok(button('Check scope'));
+  picker.hash.set_value('1234567'); picker.hash.fire('change', cx);
+  assert.equal(button('Check scope'), undefined);
+  button('Use ID 1234567').click();
+  assert.equal(picker.choice().hash, '1234567');
+  data.head = 'f'.repeat(40);
+  assert.equal(button('Check scope'), undefined);
+  assert.ok(button('Reload commits'));
+});
+
 test('recipient choices have a persistent scrollbar and expanded instructions have a visible border', () => {
   const state = { drafts: [{ id: '1', file: { path: 'a.js' }, anchor: { kind: 'file' }, text: 'Why?' }] };
   reset({ shared: { [bucket(scope)]: state } });

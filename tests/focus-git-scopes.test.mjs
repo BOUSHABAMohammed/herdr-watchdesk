@@ -9,7 +9,7 @@ import { requested, verifyFixes } from '../mods/herdr-watchdesk-git/fixes.js';
 import { correctionDelta, reportBlocks } from '../mods/herdr-watchdesk-git/verification.js';
 import { fileURLToPath } from 'node:url';
 import { capture, current, reviewKey } from '../mods/herdr-watchdesk-git/independent.js';
-import { targets, pin, fetchTarget, targetKey } from '../mods/herdr-watchdesk-git/comparisons.js';
+import { targets, pin, fetchTarget, targetKey, recentCommits } from '../mods/herdr-watchdesk-git/comparisons.js';
 
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'wd-scope-'));
@@ -38,6 +38,33 @@ function fixture(t) {
   const work = () => snapshot(exec, { cwd, space: 'test' });
   return { git, cwd, work, root, target, tip, write, exec };
 }
+
+test('commit picker pages pinned history and hands the complete selected ID to review', async t => {
+  const { git, work, root, target, tip, exec } = fixture(t);
+  for (let i = 0; i < 39; i++) git('commit', '--allow-empty', '-qm', `Subject ${i} · café 👩‍💻\u202e!`);
+  const data = await work();
+  const first = await recentCommits(exec, data);
+  assert.equal(first.rows.length, 40);
+  assert.equal(first.more, true);
+  assert.equal(first.rows[0].subject, 'Subject 38 · café 👩‍💻 !');
+  assert.equal(first.rows[0].author, 'Test');
+  assert.match(first.rows[0].date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(first.rows.at(-1).id, tip);
+  assert.ok(!first.rows.some(c => c.id === target));
+  git('commit', '--allow-empty', '-qm', 'New HEAD');
+  const last = await recentCommits(exec, data, first.rows.length);
+  assert.deepEqual(last.rows.map(c => c.id), [root]);
+  assert.equal(last.more, false);
+  assert.equal((await pin(exec, data, { kind: 'commit', hash: last.rows[0].id })).tip, root);
+});
+
+test('commit picker handles unborn branches and refuses malformed history', async () => {
+  const data = { repo: { cwd: '/fixture' }, head: '(initial)' };
+  assert.deepEqual(await recentCommits(null, data), { rows: [], more: false });
+  data.head = 'c'.repeat(40);
+  await assert.rejects(recentCommits(() => ({ code: 0, stdout: data.head + '\0date\0author\0partial' }), data), /Incomplete/);
+  await assert.rejects(recentCommits(null, { ...data, head: '--all' }), /Invalid/);
+});
 
 test('branch comparison uses the unique merge base, pins both revisions and excludes dirty files', async t => {
   const { git, cwd, work, root, target, tip, write, exec } = fixture(t);

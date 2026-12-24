@@ -9,6 +9,28 @@ const read = (exec, repo, ...args) => git(exec, repo, ['--no-replace-objects', .
 export const targetKey = data => 'watchdesk.git.target.v1:' + JSON.stringify([data.repo.cwd, data.branch]);
 export const nameOf = ref => ref.replace(/^refs\/heads\//, 'Local · ').replace(/^refs\/remotes\//, 'Remote · ');
 
+// Page from the same immutable tip, not a moving HEAD. Only display metadata
+// is read here; the selected full object ID still goes through pin().
+export async function recentCommits(exec, data, offset = 0) {
+  local(data);
+  if (data.head === '(initial)') return { rows: [], more: false };
+  if (!oid(data.head) || !Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid commit history.');
+  const size = 40;
+  const raw = await read(exec, data.repo, 'log', '--no-show-signature', '--no-notes', '--no-decorate', '--no-patch',
+    '--no-color', '--encoding=UTF-8', '-z', '--format=%H%x00%as%x00%an%x00%s', `--skip=${offset}`, `--max-count=${size + 1}`, data.head, '--');
+  const fields = raw.split('\0');
+  if (fields.pop() !== '' || fields.length % 4) throw new Error('Incomplete commit history. Reload commits.');
+  // Preserve emoji sequences in subjects so pasted search terms still match.
+  const clean = s => s.replace(/(?![\u200d\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const rows = [];
+  for (let i = 0; i < fields.length; i += 4) {
+    const [id, date, author, subject] = fields.slice(i, i + 4);
+    if (!oid(id)) throw new Error('Invalid commit history. Reload commits.');
+    rows.push({ id, date: clean(date), author: clean(author).slice(0, 100), subject: clean(subject).slice(0, 320) || '(no subject)' });
+  }
+  return { rows: rows.slice(0, size), more: rows.length > size };
+}
+
 export async function targets(exec, data, remembered) {
   local(data);
   const { repo, branch } = data;

@@ -2,7 +2,7 @@ import { div } from 'gpui-kit';
 import { Input, InputState, h_flex, v_flex } from 'gpui-base';
 import { shared } from 'herdr';
 import { exec, label } from './context.js';
-import { fetchTarget, nameOf, targetKey, targets } from './comparisons.js';
+import { fetchTarget, nameOf, recentCommits, targetKey, targets } from './comparisons.js';
 import { reviewKey } from './independent.js';
 import { pickerList } from './picker-list.js';
 
@@ -16,9 +16,9 @@ export class ScopePicker {
     this.mode = data.repo.checkpoint ? 'since' : 'work';
     this.paths = new Set();
     this.search = InputState.new({ placeholder: 'Search branches' });
-    this.hash = InputState.new({ placeholder: 'Commit ID' });
+    this.hash = InputState.new({ placeholder: 'Search loaded commits or paste ID' });
     this.search.on('change', (_, cx) => { this.limit = 60; cx.notify(); });
-    this.hash.on('change', (_, cx) => cx.notify());
+    this.hash.on('change', (_, cx) => { this.commit = null; cx.notify(); });
     this.limit = 60;
   }
 
@@ -38,9 +38,66 @@ export class ScopePicker {
     });
   }
 
+  loadCommits(data, cx, append = false) {
+    if (append && (this.commits?.head !== data.head || this.commits.loading)) return;
+    if (!append) {
+      this.commit = null;
+      this.commits = { head: data.head, rows: [] };
+    }
+    const page = this.commits;
+    page.loading = true;
+    page.error = null;
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const { rows, more } = await recentCommits(exec, data, page.rows.length);
+        page.rows.push(...rows);
+        page.more = more;
+      } catch (error) { page.error = String(error); }
+      finally { page.loading = false; if (page === this.commits) cx.notify(); }
+    });
+  }
+
+  commitList(box, data, jobs, t, action) {
+    const page = this.commits, query = this.hash.value().trim().toLowerCase();
+    const moved = page?.head !== data.head;
+    const reload = cx => { jobs.error = null; this.loadCommits(data, cx); };
+    const select = item => cx => { this.commit = item; jobs.error = null; cx.notify(); };
+    box.child(input(this.hash).bg(t.raised));
+    if (moved) {
+      box.child(note('HEAD changed. Reload to choose a commit.')).child(row().child(action('Reload commits', reload, t)));
+      return false;
+    }
+    const matches = page.rows.filter(c => `${c.id} ${c.subject} ${c.author} ${c.date}`.toLowerCase().includes(query));
+    const rows = matches.map(c => {
+      const selected = c.id === this.commit?.id;
+      const detail = `${c.id.slice(0, 10)} · ${c.date} · ${c.author}`;
+      return v_flex().id('commit-' + c.id).flex_none().min_w(0).px(5).py(4).rounded(4).cursor_pointer()
+        .bg(selected ? t.selected : t.surface).hover(s => s.bg(t.hover)).tooltip(`${c.subject}\n${detail}`)
+        .on_click((_, cx) => select(c)(cx))
+        .child(div().truncate().text_color(selected ? t.accent : t.foreground).child(`${selected ? '✓' : '○'} ${c.subject}`))
+        .child(div().truncate().text_size(11).text_color(t.muted).child(detail));
+    });
+    if (rows.length) box.child(pickerList('review-commits', 175, rows));
+    else if (!page.loading && !page.error) box.child(note(page.rows.length ? 'No matches in loaded commits.' : 'No commits on this branch yet.'));
+    if (page.error) box.child(note(page.error));
+    if (page.loading) box.child(note('Loading commits…'));
+    const controls = row();
+    if (/^[a-f0-9]{7,64}$/.test(query) && !matches.some(c => c.id === query)) {
+      controls.child(action('Use ID ' + query.slice(0, 10), select({ id: query }), t));
+    }
+    if (!page.loading) {
+      if (page.more) controls.child(action('Load older', cx => this.loadCommits(data, cx, true), t));
+      controls.child(action('Reload commits', reload, t));
+    }
+    box.child(controls);
+    if (this.commit) box.child(note(`Selected ${this.commit.id.slice(0, 12)} · first parent or empty tree`));
+    return Boolean(this.commit);
+  }
+
   choice() {
     if (this.mode === 'branch') return { kind: 'branch', ...this.target };
-    if (this.mode === 'commit') return { kind: 'commit', hash: this.hash.value().trim() };
+    if (this.mode === 'commit') return { kind: 'commit', hash: this.commit?.id ?? '' };
     if (this.mode === 'selected') return { kind: 'selected', paths: [...this.paths] };
     return { kind: this.mode };
   }
@@ -51,6 +108,7 @@ export class ScopePicker {
     const change = kind => cx => {
       jobs.error = null;
       this.mode = kind;
+      if (kind === 'commit' && this.commits?.head !== data.head) this.loadCommits(data, cx);
       if (kind === 'branch' && !this.branches) this.load(data, cx);
       cx.notify();
     };
@@ -109,10 +167,7 @@ export class ScopePicker {
             .when(Boolean(this.target?.remote), el => el.child(action('Fetch target', cx => this.load(data, cx, this.target), t))));
         }
       }
-      if (mode === 'commit') {
-        ready = Boolean(this.hash.value().trim());
-        box.child(input(this.hash).bg(t.raised)).child(note('Merge commits use the first parent.'));
-      }
+      if (mode === 'commit') ready = this.commitList(box, data, jobs, t, action);
       if (mode === 'work' && !data.files.length) { ready = false; box.child('No uncommitted changes.'); }
     }
     return box.child(row().child(action('Cancel', cx => { jobs.reset(); cx.notify(); }, t))
