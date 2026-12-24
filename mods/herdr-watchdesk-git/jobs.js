@@ -1,6 +1,8 @@
 import { div } from 'gpui-kit';
 import { v_flex, h_flex } from 'gpui-base';
-import { appHome, closeOverlay, openOverlay, readTextFile, run, setShared, shared, spaces, writeTextFile } from 'herdr';
+import { agents, appHome, closeOverlay, openOverlay, panes, props, readTextFile, run, setShared, shared, terminals, writeTextFile } from 'herdr';
+import { accepted, reviewerPane, reviewOrigin, visibleText } from './fixes.js';
+import { openFixes } from './fix-dialog.js';
 import { capture, current, pathKey, reviewKey } from './independent.js';
 import { exec, label, location, visible } from './context.js';
 import { targetKey } from './comparisons.js';
@@ -28,11 +30,22 @@ async function control(data, command, ...args) {
   return r.stdout.trim();
 }
 
+const taskFor = (job, space) => reviewerPane(job, space, panes(), terminals(), script());
+function discuss(job, space, overlay, parent) {
+  const task = taskFor(job, space);
+  if (!task || location()?.space !== space) return;
+  if (overlay) closeOverlay(overlay);
+  if (parent) closeOverlay(parent);
+  run('layout.select', { stack: 'review-stack', child: 'main' });
+  run('tab.select', { id: task.tab });
+  run('pane.focus', { pane: task.pane });
+}
+
 export function inspectFinding(data, finding) {
   const key = reviewKey(data), job = shared(key);
   if (!job || job.findings?.[finding.id]?.title !== finding.title) return;
   openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true, width: 560, height: 340,
-    props: { finding: { key, token: job.token, id: finding.id } } });
+    props: { finding: { key, token: job.token, id: finding.id, space: data.repo.space, parent: props()?.overlay } } });
 }
 
 export function outgoingView({ outgoing, overlay }, t) {
@@ -45,7 +58,7 @@ export function outgoingView({ outgoing, overlay }, t) {
         .child(wrap(f.diff).font_family('Menlo').text_size(12)))));
 }
 
-export function findingView({ finding: { key, token, id }, overlay }, t) {
+export function findingView({ finding: { key, token, id, space, parent }, overlay }, t) {
   const job = shared(key), f = job?.token === token && job.findings?.[id];
   const close = () => closeOverlay(overlay);
   const box = v_flex().size_full().p(16).gap(10).bg(t.surface).text_color(t.foreground).text_size(13);
@@ -53,17 +66,19 @@ export function findingView({ finding: { key, token, id }, overlay }, t) {
   const file = job.manifest[f.file];
   const decide = decision => () => {
     const latest = shared(key);
-    if (latest?.token !== token || latest.outdated) return;
+    if (latest?.token !== token || latest.outdated || latest.attempt || latest.findings[id]?.request) return;
     const findings = latest.findings.map(row => row.id === id ? { ...row, decision } : row);
     setShared(key, { ...latest, findings });
     close();
   };
-  return box.child(wrap(`${label(file.path)} · ${file.group} · ${f.unplaced ? 'Line could not be matched' : f.anchor || 'Whole file'}`))
-    .child(wrap(`${f.severity.toUpperCase()} · ${f.title}`).text_color(colors[f.severity]))
-    .child(v_flex().id('finding-body').flex_1().min_h(0).overflow_y_scrollbar().child(wrap(f.detail)))
-    .child(wrap(job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
+  return box.child(wrap(visibleText(`${label(file.path)} · ${file.group} · ${f.unplaced ? 'Line could not be matched' : f.anchor || 'Whole file'}`)))
+    .child(wrap(visibleText(`${f.severity.toUpperCase()} · ${f.title}`)).text_color(colors[f.severity]))
+    .child(v_flex().id('finding-body').flex_1().min_h(0).overflow_y_scrollbar().child(wrap(visibleText(f.detail))))
+    .when(Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1}`, () => discuss(job, space, overlay, parent), t))
+      .child(wrap(`Ask about #${id + 1} in the reviewer task.`))))
+    .child(wrap(f.request ? `Fix requested · ${f.request.address}. Not yet verified.` : job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
     .child(line().child(action('Close', close, t)).child(div().flex_1())
-      .when(!job.outdated, el => el.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
+      .when(!job.outdated && !job.attempt && !f.request, el => el.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
         .child(action(f.decision === 'accepted' ? 'Undo acceptance' : 'Accept', decide(f.decision === 'accepted' ? null : 'accepted'), t, true))));
 }
 
@@ -73,7 +88,7 @@ export class Jobs {
   async poll(data, cx) {
     if (!data || data.repo.on != null || !data.summary) return;
     const key = reviewKey(data), job = shared(key);
-    if (!valid(job?.token) || this.checking || job.outdated || job.state === 'failed') return;
+    if (!valid(job?.token) || this.checking || job.attempt || job.outdated || job.state === 'failed') return;
     const check = this.checking = {};
     try {
       let update = {};
@@ -97,7 +112,7 @@ export class Jobs {
       if (this.checking !== check) return;
       if (this.error === verificationError) { this.error = null; cx.notify(); }
       const latest = shared(key);
-      if (job.token === latest?.token && Object.keys(update).some(k => latest[k] !== update[k])) {
+      if (job.token === latest?.token && !latest.attempt && Object.keys(update).some(k => latest[k] !== update[k])) {
         setShared(key, { ...latest, ...update });
         if (update.findings) this.show = true;
         cx.notify();
@@ -120,11 +135,11 @@ export class Jobs {
     const data = view.data;
     if (this.busy || !data || !visible() || view.key !== JSON.stringify(location())) return;
     const key = reviewKey(data), prior = shared(key);
-    if (pending(prior)) return;
+    if (pending(prior) || prior?.attempt) return;
     const picker = this.picker;
     if (!picker || picker.key !== key) return;
     const active = () => this.picker === picker && visible() && view.key === JSON.stringify(location()) && view.data &&
-      reviewKey(view.data) === key && shared(key)?.token === prior?.token;
+      reviewKey(view.data) === key && JSON.stringify(shared(key)) === JSON.stringify(prior);
     this.busy = true;
     this.error = null;
     const prepared = this.prepared;
@@ -137,7 +152,8 @@ export class Jobs {
         const snapshot = prepared || await capture(exec, data, picker.choice());
         if (!active()) return;
         if (!prepared) {
-          this.prepared = { ...snapshot, reviewer };
+          const origin = await reviewOrigin(exec, data.repo, agents(), terminals());
+          if (active()) this.prepared = { ...snapshot, reviewer, origin };
           return;
         }
         if (JSON.stringify(reviewer) !== JSON.stringify(snapshot.reviewer)) throw new Error('Reviewer changed. Check the scope again.');
@@ -155,7 +171,7 @@ export class Jobs {
         await writeTextFile(`${directory(token)}/input.json`, JSON.stringify({ files: snapshot.files, reviewer }), null);
         if (!active()) return;
         if (JSON.stringify(profile(reviewerFor(data))) !== JSON.stringify(reviewer)) throw new Error('Reviewer changed. Check the scope again.');
-        const job = { ...snapshot.job, reviewer: { model: reviewer.model, effort: reviewer.effort }, at: Date.now(), token, state: 'starting', findings: [] };
+        const job = { ...snapshot.job, origin: snapshot.origin, reviewer: { model: reviewer.model, effort: reviewer.effort }, at: Date.now(), token, state: 'starting', findings: [] };
         setShared(key, job);
         try {
           run('tab.new', { name: taskName(token), space: data.repo.space, focus: false, folder: directory(token),
@@ -179,6 +195,8 @@ export class Jobs {
     const data = view.data, job = shared(reviewKey(data));
     const box = v_flex().px(7).gap(5).text_size(12);
     if (this.picker && this.picker.key !== reviewKey(data)) this.reset();
+    if (job?.attempt) return box.child(wrap(`Check fix delivery to ${job.attempt.address} before continuing.`))
+      .child(line().child(action('Check delivery', () => openFixes(data, job), t)));
     if (this.busy) return box.child('Checking comparison…');
     if (this.error) box.child(wrap(this.error));
     if (this.prepared) {
@@ -213,12 +231,14 @@ export class Jobs {
     }, t)).child(action('Reviewer…', () => settings(data), t)));
     if (job?.reviewer) box.child(wrap(describeReviewer(job.reviewer)).text_color(t.muted));
     if (!job) return box;
-    const task = spaces().find(s => s.id === data.repo.space)?.tabs.find(tab => tab.name === taskName(job.token));
+    const task = taskFor(job, data.repo.space);
     if (pending(job)) box.child(line().child('Reviewing frozen changes…').child(action('Cancel', cx => this.cancel(data, job, cx), t)));
     if (job.state === 'failed') box.child(wrap(job.error));
-    if (task) box.child(line().child(action('Open reviewer', () => run('tab.select', { id: task.id }), t)));
+    if (task) box.child(line().child(action('Open reviewer', () => discuss(job, data.repo.space), t)));
     if (job.state !== 'complete') return box;
-    const count = job.findings.length;
+    const count = job.findings.length, approved = accepted(job).length, sent = job.findings.filter(f => f.request).length;
+    if (approved && !job.outdated) box.child(line().child(action(`Send fixes… · ${approved}`, () => openFixes(data, job), t, true)));
+    if (sent) box.child(wrap(`${sent} requested · not yet verified`));
     if (job.title) box.child(wrap(job.title));
     if (job.history && job.outdated) box.child(wrap('Source or target changed. Start a new review.'));
     const summary = job.outdated ? 'Outdated review' : `${count} ${count === 1 ? 'finding' : 'findings'} · ${job.manifest.length} ${job.manifest.length === 1 ? 'diff' : 'diffs'}`;
@@ -232,7 +252,7 @@ export class Jobs {
           return h_flex().id('result-' + f.id).items_center().gap(4).px(4).py(5).rounded(5).hover(s => s.bg(t.hover))
             .child(div().flex_1().min_w(0).truncate().cursor_pointer().tooltip(label(item.path) + ' · ' + f.title)
               .text_color(f.decision ? t.muted : colors[f.severity]).on_click(() => inspectFinding(data, f))
-              .child(`#${f.id + 1} ${f.decision ?? f.severity} · ${f.title}`))
+              .child(`#${f.id + 1} ${f.request ? 'requested' : f.decision ?? f.severity} · ${visibleText(f.title)}`))
             .when(Boolean(file && !job.outdated), row => row.child(action('Diff', cx => view.open(file, cx, f.id, job), t).id('diff-' + f.id)));
         }))));
   }

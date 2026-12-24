@@ -3,6 +3,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import { run, shared, setShared } from 'herdr';
 import { exec, selectionKey } from './context.js';
 import { bucket } from './comments.js';
+import { reviewKey } from './independent.js';
 import { branchKey, snapshot } from './git.js';
 
 const keyFor = ({ repo, branch }) => 'watchdesk.git.checkpoint.v1:' + JSON.stringify([repo.space, repo.cwd, branchKey(branch)]);
@@ -62,6 +63,8 @@ export class Checkpoints {
         if (action === 'save' && !point) {
           await savePoint(scope, true);
         } else if (action === 'clear' && point) {
+          const since = { branch: point.branch, repo: compare(scope, point) };
+          if (shared(reviewKey(since))?.attempt) throw new Error('Check fix delivery in Since review before clearing.');
           const state = shared(bucket({ ...scope, repo: compare(scope, point) }));
           if (state?.drafts?.length || state?.attempt) throw new Error('Resolve Since review drafts before clearing.');
           await exec.checkpoint(scope.repo, 'clear', point.branch, point.id);

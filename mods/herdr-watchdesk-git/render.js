@@ -70,7 +70,7 @@ function line(view, entry, t, colors, gutter) {
   if (row.kind === 'finding') {
     const f = row.finding;
     return bar.px(12).bg(t.raised).text_color(f.decision ? t.muted : f.severity === 'high' ? red : t.accent).cursor_pointer()
-      .child(div().flex_1().min_w(0).truncate().child(`◆ #${f.id + 1} ${f.decision ?? f.severity} · ${f.title}`));
+      .child(div().flex_1().min_w(0).truncate().child(`◆ #${f.id + 1} ${f.request ? 'requested' : f.decision ?? f.severity} · ${f.title}`));
   }
   if (row.kind === 'comment') return bar.px(12).bg(t.selected).text_color(t.accent).cursor_pointer()
     .child(div().flex_1().min_w(0).truncate().child('✎ ' + row.draft.text.replace(/\s+/g, ' ')));

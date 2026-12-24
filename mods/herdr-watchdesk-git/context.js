@@ -19,6 +19,13 @@ export const exec = Object.assign((...args) => hostExec(...args), {
     if (result.code !== 0) throw new Error('Pi bridge unavailable.');
     return JSON.parse(result.stdout);
   },
+  async verifyFiles(repo, checks) {
+    if (repo.on != null) throw new Error('Local worktrees only.');
+    const helper = `${appHome()}/mods/herdr-watchdesk-git/verify_fixes.py`;
+    const result = await hostExec('/usr/bin/python3', ['-I', '-B', helper, JSON.stringify(checks)],
+      { cwd: repo.cwd, on: null, timeout: 12000 });
+    if (result.code !== 0) throw new Error('Live files differ from the reviewed version or cannot be verified. Review current code first.');
+  },
   async checkpoint(repo, action, branch, id = '', path = '', context = 0, code = '') {
     if (repo.on != null) throw new Error('Checkpoints are available for local worktrees only.');
     const helper = `${appHome()}/mods/herdr-watchdesk-git/checkpoint.py`;

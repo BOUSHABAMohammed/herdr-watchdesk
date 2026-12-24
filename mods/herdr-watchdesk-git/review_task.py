@@ -257,7 +257,7 @@ def run(folder):
         print(f"\n#{f['id'] + 1} {f['severity'].upper()} · {ascii(source['path'])} · {source['group']} · {f['anchor'] or 'file'}")
         print(f['title'] + '\n' + f['detail'])
     report('done')
-    print('\nAsk about this snapshot, or enter /exit to finish. No edit tools.', flush=True)
+    print('\nAsk about this snapshot or a finding by number (#1, #2, …). /exit to finish. No edit tools.', flush=True)
     history = []
     while True:
         try:
@@ -266,7 +266,9 @@ def run(folder):
             if not question: continue
             report('working')
             prompt = 'Discuss this frozen review. Answer in plain text.\n' + json.dumps({
-                'changes': json.loads(snapshot), 'findings': result, 'recent': history[-3:], 'question': question[:4000]})
+                'changes': json.loads(snapshot), 'findings': [dict(number=f['id'] + 1, file=f['file'], anchor=f['anchor'],
+                    severity=f['severity'], title=f['title'], detail=f['detail']) for f in result],
+                'recent': history[-3:], 'question': question[:4000]})
             answer = ask(profile, prompt)
             print(re.sub(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]', '', answer), flush=True)
             history = (history + [(question[:4000], answer[:6000])])[-3:]

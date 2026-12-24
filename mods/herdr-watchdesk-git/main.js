@@ -12,12 +12,14 @@ import { Commit, writable } from './commit.js';
 import { Jobs, findingView, outgoingView } from './jobs.js';
 import { reviewKey } from './independent.js';
 import { ReviewerSettings } from './reviewer-settings.js';
+import { FixDialog } from './fix-dialog.js';
 
 const green = '#54b886', red = '#e57b81';
 const page = 150;
 
 export default class Git extends View {
   init(args, cx) {
+    if (props()?.fixDialog) { this.preview = new FixDialog(); return this.preview.init(cx); }
     if (props()?.reviewerSettings) { this.settings = new ReviewerSettings(); return this.settings.init(cx); }
     if (props()?.outgoing) { this.outgoing = props(); return; }
     if (props()?.finding) { this.finding = props(); return; }

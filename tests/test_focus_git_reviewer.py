@@ -49,6 +49,9 @@ req=json.loads(input())
 assert req['type']=='prompt'
 body=req['message']
 assert 'FROZEN' in body and 'PRIVATE_CONTEXT' in body
+if 'Discuss this frozen review' in body:
+    review=json.loads(body.splitlines()[-1])
+    assert review['question']=='Why #1?' and [f['number'] for f in review['findings']]==[1,2]
 if (Path.home() / 'slow-reader').exists(): assert 'x'*90000 in body
 with (Path.home() / 'calls').open('a') as f: print('call',file=f)
 reply=(Path.home() / 'reply').read_text()
@@ -105,12 +108,14 @@ if (Path.home() / 'slow-close').exists(): time.sleep(5)
         self.assertEqual(self.result()['state'], 'failed')
 
     def test_single_claim_structured_snapshot_and_discussion(self):
-        (self.home / 'reply').write_text(json.dumps(dict(reviewed=[0], findings=[FINDING, dict(FINDING, anchor='before:99', title='x' * 200)])))
-        output = self.call('run', self.token, question='why?\n/exit\n')
+        (self.home / 'reply').write_text(json.dumps(dict(reviewed=[0], findings=[dict(FINDING, decision='accepted', request='spoofed'), dict(FINDING, anchor='before:99', title='x' * 200)])))
+        output = self.call('run', self.token, question='Why #1?\n/exit\n')
         self.assertIn('Trigger. Fix.', output.stdout)
         self.assertFalse(self.input.exists())
         self.assertEqual(self.result()['state'], 'complete')
         a, b = self.result()['findings']
+        self.assertNotIn('decision', a)
+        self.assertNotIn('request', a)
         self.assertEqual(a['anchor'], 'after:2')
         self.assertIsNone(b['anchor'])
         self.assertTrue(b['unplaced'])

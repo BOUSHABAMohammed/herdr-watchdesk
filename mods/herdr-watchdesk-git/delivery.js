@@ -16,7 +16,7 @@ function candidatesFor(scope, agents, terminals, status) {
   for (const a of agents) {
     const t = terminals.find(t => t.address === a.address);
     const machine = a.address.includes('/') ? a.address.split('/')[0] : null;
-    if (!t || a.space !== scope.repo.space || machine !== scope.repo.on || !a.pane || !a.tab ||
+    if (a.app === 'watchdesk-review' || !t || a.space !== scope.repo.space || machine !== scope.repo.on || !a.pane || !a.tab ||
         a.status !== 'idle' || t.status !== status || t.state !== 'live' || t.parent ||
         (status === 'done' && (!(t.turn > 0) || t.labels?.['herdr.seen'] !== String(t.turn))) ||
         !a.program?.agent || !t.program?.agent || t.program.shell || !a.app || a.app !== t.report?.app ||
@@ -36,7 +36,7 @@ function candidatesFor(scope, agents, terminals, status) {
 // to redirect the review to whichever other agent happens to be idle.
 export async function resolveTargets(exec, scope, agents, terminals, pinned) {
   const { repo } = scope;
-  const candidates = agents.filter(a => a.space === repo.space && a.tab && a.pane &&
+  const candidates = agents.filter(a => a.app !== 'watchdesk-review' && a.space === repo.space && a.tab && a.pane &&
     (a.address.includes('/') ? a.address.split('/')[0] : null) === repo.on);
   const roots = new Map();
   const matching = (await Promise.all(candidates.map(async a => {
@@ -101,11 +101,23 @@ export function renew(io, id) {
 // and durably record the attempt before crossing the transport boundary.
 export async function deliver(io, scope, expected, target, text, note) {
   const { drafts } = expected;
-  if (!drafts.length || expected.attempt || !target || target.manual || (target.pi && io.exec.pi && !target.binding)) throw new Error('No pending review or eligible recipient.');
+  if (!drafts.length) throw new Error('No pending review or eligible recipient.');
+  return guardedSend(io, scope, expected, target, text, {
+    async verify() {
+      const { stale, quotes } = await validateDrafts(io.exec, scope, drafts);
+      if (stale.length || formatReview(scope, drafts, quotes, note) !== text) throw new Error('Code changed. Check the review again.');
+    },
+    reserve: attempt => ({ drafts, attempt }),
+    success: () => ({ drafts: [] }),
+  });
+}
+
+// Share the delivery lease and identity checks, not the state of user drafts.
+export async function guardedSend(io, scope, expected, target, text, transaction) {
+  if (expected.attempt || !target || target.manual || (target.pi && io.exec.pi && !target.binding)) throw new Error('No pending review or eligible recipient.');
   const problem = sendProblem(text);
   if (problem) throw new Error(problem);
-  const { stale, quotes } = await validateDrafts(io.exec, scope, drafts);
-  if (stale.length || formatReview(scope, drafts, quotes, note) !== text) throw new Error('Code changed. Check the review again.');
+  await transaction.verify();
   const root = await io.exec('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'rev-parse', '--show-toplevel'],
     { cwd: target.cwd, on: scope.repo.on, timeout: 5000 });
   if (root.code !== 0 || root.stdout.replace(/\n$/, '') !== scope.repo.cwd) throw new Error('Recipient is in a different worktree.');
@@ -113,7 +125,7 @@ export async function deliver(io, scope, expected, target, text, note) {
     throw new Error('Recipient, workspace or drafts changed. Reopen the review.');
   }
   const attempt = { id: `${Date.now()}-${Math.random()}`, address: target.address, at: Date.now(), until: Date.now() + 120000 };
-  io.write({ drafts, attempt });
+  io.write(transaction.reserve(attempt));
   if (io.read().attempt?.id !== attempt.id) throw new Error('Could not reserve this review.');
   if (!io.active() || !io.targets().some(t => t.identity === target.identity)) {
     io.write(expected);
@@ -133,7 +145,7 @@ export async function deliver(io, scope, expected, target, text, note) {
       received = result.code === 0;
     }
     if (received && io.read().attempt?.id === attempt.id) {
-      io.write({ drafts: [] });
+      io.write(transaction.success(attempt));
       return true;
     }
   } catch { /* A disconnect or failed receipt write cannot establish non-delivery. */ }
@@ -142,6 +154,6 @@ export async function deliver(io, scope, expected, target, text, note) {
     io.write(expected);
     throw new Error(refusal);
   }
-  if (io.read().attempt?.id === attempt.id) io.write({ drafts, attempt: { ...attempt, until: null } });
+  if (io.read().attempt?.id === attempt.id) io.write(transaction.reserve({ ...attempt, until: null }));
   return false;
 }

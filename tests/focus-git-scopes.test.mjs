@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { patch, snapshot } from '../mods/herdr-watchdesk-git/git.js';
+import { verifyFixes } from '../mods/herdr-watchdesk-git/fixes.js';
+import { fileURLToPath } from 'node:url';
 import { capture, current, reviewKey } from '../mods/herdr-watchdesk-git/independent.js';
 import { targets, pin, fetchTarget, targetKey } from '../mods/herdr-watchdesk-git/comparisons.js';
 
@@ -66,6 +68,49 @@ test('branch comparison uses the unique merge base, pins both revisions and excl
   git('branch', '-D', 'trunk');
   assert.equal(await current(exec, data, job), false);
   assert.equal((await targets(exec, data, choice.ref)).missing, choice.ref);
+});
+
+function verification(exec) {
+  const script = fileURLToPath(new URL('../mods/herdr-watchdesk-git/verify_fixes.py', import.meta.url));
+  exec.verifyFiles = async (repo, checks) => {
+    const r = exec('python3', ['-I', '-B', script, JSON.stringify(checks)], repo);
+    if (r.code !== 0) throw new Error('Live file mismatch');
+  };
+}
+
+const approved = job => ({ ...job, state: 'complete', findings: [{ id: 0, file: 0, decision: 'accepted' }] });
+
+test('historical approval checks ancestry and live bytes, not just immutable commit diffs', async t => {
+  const { work, root, tip, target, write, exec } = fixture(t);
+  verification(exec);
+  const data = await work();
+  const check = async hash => {
+    const { job } = await capture(exec, data, { kind: 'commit', hash });
+    return verifyFixes(exec, data, approved(job), [0]);
+  };
+  await check(tip);
+  await assert.rejects(check(root), /affected paths changed/);
+  await assert.rejects(check(target), /not in this branch/);
+  const { job } = await capture(exec, data, { kind: 'branch', ref: 'refs/heads/trunk', id: target });
+  await verifyFixes(exec, data, approved(job), [0]);
+  chmodSync(join(data.repo.cwd, 'a'), 0o755);
+  await assert.rejects(verifyFixes(exec, data, approved(job), [0]), /Live file mismatch/);
+  chmodSync(join(data.repo.cwd, 'a'), 0o644);
+  write('a', 'other');
+  assert.ok(await current(exec, data, job));
+  await assert.rejects(verifyFixes(exec, data, approved(job), [0]), /Live file mismatch/);
+  await assert.rejects(check(tip), /Live file mismatch/);
+});
+
+test('a staged-only finding cannot request a fix over a different unstaged version', async t => {
+  const { work, write, exec, git } = fixture(t);
+  verification(exec);
+  write('a', 'staged'); git('add', 'a'); write('a', 'working');
+  const data = await work(), { job } = await capture(exec, data);
+  assert.equal(job.manifest[0].group, 'Staged');
+  await assert.rejects(verifyFixes(exec, data, approved(job), [0]), /Live file mismatch/);
+  const unstaged = approved(job); unstaged.findings[0].file = 1;
+  await verifyFixes(exec, data, unstaged, [0]);
 });
 
 test('specific commit resolves abbreviations, handles roots, first-parent merges and rejects non-commits', async t => {
