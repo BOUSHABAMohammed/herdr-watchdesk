@@ -178,7 +178,7 @@ def run(cache, action, space, branch, token='', path='', context='0', code=''):
         args = ['diff-tree', '-r', '--no-commit-id', '--no-ext-diff', '--no-textconv', '--no-renames']
         if action == 'list':
             return git(*args, '--raw', '--no-abbrev', '--numstat', '-z', tree, now, '--', env=env)
-        if action == 'patch' and path and context in ('0', '1000000'):
+        if action == 'patch' and path and context in ('0', '5', '1000000'):
             diff_filter = ['--diff-filter=' + code] if code in ('A', 'D') else []
             return git(*args, *diff_filter, '-p', '--full-index', '--unified=' + context, tree, now, '--', path, env=env)
         raise ValueError('Invalid checkpoint request.')

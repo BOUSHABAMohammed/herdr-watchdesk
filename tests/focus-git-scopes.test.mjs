@@ -1,0 +1,212 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { patch, snapshot } from '../mods/herdr-watchdesk-git/git.js';
+import { capture, current, reviewKey } from '../mods/herdr-watchdesk-git/independent.js';
+import { targets, pin, fetchTarget, targetKey } from '../mods/herdr-watchdesk-git/comparisons.js';
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'wd-scope-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { HOME: cwd, PATH: process.env.PATH, LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  const exec = (cmd, args, opts) => {
+    const r = spawnSync(cmd, args, { cwd: opts.cwd, encoding: 'utf8', env });
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  };
+  const git = (...args) => {
+    const r = exec('git', args, { cwd });
+    assert.equal(r.code, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const write = (path, text) => writeFileSync(join(cwd, path), text + '\n');
+  const commit = path => { git('add', '--', path); git('commit', '-qm', path); return git('rev-parse', 'HEAD'); };
+  git('init', '-qb', 'trunk');
+  git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
+  write('a', 'before');
+  const root = commit('a');
+  write('upstream', 'only upstream');
+  const target = commit('upstream');
+  git('switch', '-qc', 'feature/review', root);
+  write('a', 'after'); write('b', 'another'); git('add', 'b');
+  const tip = commit('a');
+  const work = () => snapshot(exec, { cwd, space: 'test' });
+  return { git, cwd, work, root, target, tip, write, exec };
+}
+
+test('branch comparison uses the unique merge base, pins both revisions and excludes dirty files', async t => {
+  const { git, cwd, work, root, target, tip, write, exec } = fixture(t);
+  write('a', 'unstaged'); write('extra', 'untracked');
+  const data = await work();
+  const index = readFileSync(join(cwd, '.git/index')), refs = git('for-each-ref');
+  const { refs: choices, selected } = await targets(exec, data);
+  assert.equal(selected, undefined);
+  assert.deepEqual(choices.map(r => r.ref), ['refs/heads/trunk']);
+  const choice = { kind: 'branch', ...choices[0] };
+  const { files, job } = await capture(exec, data, choice);
+  assert.deepEqual(files.map(f => f.path), ['a', 'b']);
+  assert.match(files[0].diff, /-before\n\+after/);
+  assert.equal(job.history.base, root); assert.equal(job.history.target, target); assert.equal(job.history.tip, tip);
+  assert.equal(git('for-each-ref'), refs);
+  assert.deepEqual(readFileSync(join(cwd, '.git/index')), index);
+  write('a', 'still dirty');
+  assert.ok(await current(exec, await work(), job));
+  const interrupted = (cmd, args, opts) => {
+    if (args.includes('for-each-ref')) throw new Error('timeout');
+    return exec(cmd, args, opts);
+  };
+  await assert.rejects(current(interrupted, data, job), /timeout/);
+  assert.ok(await current(exec, data, job));
+  git('branch', '-f', 'trunk', tip);
+  assert.equal(await current(exec, data, job), false);
+  await assert.rejects(capture(exec, data, choice), /moved/);
+  assert.equal(await patch(exec, { ...data.repo, history: job.history }, files[0], 5), files[0].diff);
+  git('branch', '-D', 'trunk');
+  assert.equal(await current(exec, data, job), false);
+  assert.equal((await targets(exec, data, choice.ref)).missing, choice.ref);
+});
+
+test('specific commit resolves abbreviations, handles roots, first-parent merges and rejects non-commits', async t => {
+  const { git, work, root, tip, exec } = fixture(t);
+  git('merge', '--no-ff', '-qm', 'merge', 'trunk');
+  const data = await work();
+  const review = hash => capture(exec, data, { kind: 'commit', hash });
+  const first = await review(root.slice(0, 10));
+  assert.equal(first.job.history.base, null);
+  assert.match(first.files[0].diff, /\+before/);
+  const merged = await review(data.head);
+  assert.equal(merged.job.history.base, tip);
+  assert.deepEqual(merged.files.map(f => f.path), ['upstream']);
+  await assert.rejects(review('--all'), /commit ID/);
+  await assert.rejects(review(git('rev-parse', 'HEAD:a')), /Not a commit/);
+  git('switch', '--detach', '-q', tip);
+  assert.equal(await current(exec, data, merged.job), false);
+  await assert.rejects(pin(exec, await work(), { kind: 'branch', ref: 'refs/heads/trunk' }), /source branch/);
+});
+
+test('review path selection includes mixed versions, ignores unrelated files and invalidates missing selections', async t => {
+  const { git, work, write, exec } = fixture(t);
+  write('a', 'staged'); git('add', 'a'); write('a', 'work'); write('b', 'different');
+  const { files, job } = await capture(exec, await work(), { kind: 'selected', paths: ['a'] });
+  assert.deepEqual(files.map(f => f.group), ['Staged', 'Unstaged']);
+  write('unrelated', 'unrelated');
+  assert.ok(await current(exec, await work(), job));
+  git('restore', '--source=HEAD', '--staged', '--worktree', 'a');
+  assert.equal(await current(exec, await work(), job), false);
+  await assert.rejects(capture(exec, await work(), { kind: 'selected', paths: ['a'] }), /changed/);
+});
+
+test('target preference uses exact refs, explicit fetch updates only the chosen remote tracking ref', async t => {
+  const { git, work, root, target, tip, exec } = fixture(t);
+  git('remote', 'add', 'origin', '.');
+  git('update-ref', 'refs/remotes/origin/trunk', root);
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk');
+  const data = await work();
+  const { selected } = await targets(exec, data);
+  assert.equal(selected.id, root);
+  git('config', 'watchdesk.reviewTarget', 'refs/heads/trunk');
+  assert.equal((await targets(exec, data)).selected.id, target);
+  assert.equal((await targets(exec, data, selected.ref)).selected.id, root);
+  assert.notEqual(targetKey(data), targetKey({ ...data, branch: 'other' }));
+  await fetchTarget(exec, data, selected);
+  assert.equal(git('rev-parse', selected.ref), target);
+  assert.equal(git('rev-parse', 'HEAD'), tip);
+  assert.equal(git('branch', '--show-current'), 'feature/review');
+  assert.equal(git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin/feature'), '');
+  await assert.rejects(fetchTarget(exec, data, selected), /changed/);
+  const fresh = (await targets(exec, data, selected.ref)).selected;
+  git('branch', '-f', 'trunk', root);
+  await assert.rejects(fetchTarget(exec, data, fresh), /rejected/);
+  assert.equal(git('rev-parse', selected.ref), target);
+});
+
+test('sensitive rename cannot escape through split deletion/addition or path-only selection', async t => {
+  const { git, work, write, exec } = fixture(t);
+  write('.env', 'DB_HOST=internal'); git('add', '.env'); git('commit', '-qm', 'fixture');
+  git('mv', '.env', 'settings.txt'); write('settings.txt', 'DB_HOST=private');
+  write('a', 'safe edit'); git('add', 'a', 'settings.txt');
+  write('settings.txt', 'DB_HOST=private\nextra');
+  await assert.rejects(capture(exec, await work(), { kind: 'selected', paths: ['settings.txt'] }), /No reviewable/);
+  git('commit', '-qm', 'renamed');
+  const data = await work();
+  const { files, job } = await capture(exec, data, { kind: 'commit', hash: data.head });
+  assert.deepEqual(files.map(f => f.path), ['a']);
+  assert.deepEqual(job.skipped.sort(), ['.env', 'settings.txt']);
+});
+
+test('shallow, unrelated and non-unique branch histories never silently choose a base', async t => {
+  const { git, work, root, target, exec } = fixture(t);
+  const data = await work(), choice = { kind: 'branch', ref: 'refs/heads/trunk', id: target };
+  const fake = (flag, stdout) => (cmd, args, opts) => {
+    assert.ok(args.includes('GIT_NO_LAZY_FETCH=1'));
+    return args.includes(flag) ? { code: 0, stdout } : exec(cmd, args, opts);
+  };
+  await assert.rejects(pin(fake('--is-shallow-repository', 'true\n'), data, choice), /Shallow/);
+  await assert.rejects(pin(fake('merge-base', `${target}\n${root}\n`), data, choice), /unique/);
+  const orphan = git('commit-tree', git('rev-parse', 'HEAD^{tree}'), '-m', 'unrelated');
+  git('branch', '-f', 'trunk', orphan);
+  await assert.rejects(pin(exec, data, { ...choice, id: orphan }), /No merge base/);
+});
+
+test('staged sensitive rename followed by another unstaged move protects the untracked path', async t => {
+  const { git, work, write, exec } = fixture(t);
+  write('.env', 'DB_HOST=internal'); git('add', '.env'); git('commit', '-qm', 'fixture');
+  git('mv', '.env', 'a.txt');
+  const { repo } = await work();
+  renameSync(join(repo.cwd, 'a.txt'), join(repo.cwd, 'b.txt'));
+  await assert.rejects(capture(exec, await work(), { kind: 'selected', paths: ['b.txt'] }), /No reviewable/);
+});
+
+test('sensitive rename chain with intent-to-add protects the last destination even in reverse order', async t => {
+  const { git, cwd, work, write, exec } = fixture(t);
+  const lines = 'DB_HOST=internal\nLINE_2=public\nLINE_3=public';
+  write('.env', lines); git('add', '.env'); git('commit', '-qm', 'fixture');
+  git('mv', '.env', 'a.txt');
+  renameSync(join(cwd, 'a.txt'), join(cwd, 'b.txt'));
+  write('b.txt', lines + '\nADDITION=here'); git('add', '-N', 'b.txt');
+  const data = await work();
+  data.files.reverse();
+  await assert.rejects(capture(exec, data, { kind: 'selected', paths: ['b.txt'] }), /No reviewable/);
+});
+
+test('real checkpoint helper supplies five context lines and net review revisions', async t => {
+  const { work, write, exec } = fixture(t);
+  const home = mkdtempSync(join(tmpdir(), 'wd-scope-app-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, 'mods/git'), { recursive: true });
+  const helper = join(home, 'mods/git/checkpoint.py');
+  copyFileSync(new URL('../mods/herdr-watchdesk-git/checkpoint.py', import.meta.url), helper);
+  exec.checkpoint = (repo, action, branch, id = '', path = '', context = 0, code = '') => {
+    const r = exec('python3', ['-I', '-B', helper, action, repo.space, branch, id, path, String(context), code], repo);
+    assert.equal(r.code, 0, r.stderr);
+    return r.stdout;
+  };
+  const { repo, branch } = await work();
+  write('a', 'omit\n1\n2\n3\n4\n5\noriginal');
+  const id = exec.checkpoint(repo, 'save', branch);
+  write('a', 'omit\n1\n2\n3\n4\n5\nchanged');
+  const data = await snapshot(exec, { ...repo, checkpoint: { id, branch } });
+  const { files, job } = await capture(exec, data);
+  assert.match(files[0].diff, /-original\n\+changed/);
+  // Git may repeat the previous function name in the hunk header.
+  assert.match(files[0].diff, /@@ -2,6 \+2,6 @@/);
+  assert.ok(await current(exec, data, job));
+  write('a', 'later');
+  assert.equal(await current(exec, data, job), false);
+});
+
+test('since review is scoped to its checkpoint and rechecks net file versions', async () => {
+  const repo = { cwd: '/project', space: 's', checkpoint: { id: '1'.repeat(32), branch: 'topic' } };
+  const before = 'a'.repeat(40); let after = 'b'.repeat(40);
+  const exec = { checkpoint: async (_, action) => action === 'list'
+    ? `:100644 100644 ${before} ${after} M\0file\0` + '1\t1\tfile\0'
+    : `index ${before}..${after} 100644\n@@ -1 +1 @@\n-old\n+new\n` };
+  const data = await snapshot(exec, repo);
+  const { job } = await capture(exec, data);
+  assert.equal(job.title, 'Since review');
+  assert.notEqual(reviewKey(data), reviewKey({ ...data, repo: { ...repo, checkpoint: null } }));
+  after = 'c'.repeat(40);
+  assert.equal(await current(exec, data, job), false);
+});

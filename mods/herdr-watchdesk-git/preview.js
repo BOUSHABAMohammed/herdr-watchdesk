@@ -76,7 +76,7 @@ export default class Preview extends View {
   }
 
   rebuild() {
-    const drafts = readReview(this.selection).drafts;
+    const drafts = this.selection.repo.history ? [] : readReview(this.selection).drafts;
     this.draftKey = JSON.stringify(drafts);
     const local = drafts.filter(d => sameFile(d.file, this.selection.file) && d.head === this.selection.head);
     const job = shared(reviewKey(this.selection));
@@ -85,7 +85,7 @@ export default class Preview extends View {
   }
 
   begin(index, side, cx) {
-    if (this.editor || !this.version) return;
+    if (this.editor || !this.version || this.selection.repo.history) return;
     this.drag = { index, side };
     this.extend(index, cx);
   }
@@ -133,7 +133,7 @@ export default class Preview extends View {
   }
 
   restore(cx) {
-    if (!this.version || this.editor || this.covered) return;
+    if (!this.version || this.editor || this.covered || this.selection.repo.history) return;
     const key = this.pendingKey();
     const pending = this.pending.get(key) ?? shared(key);
     if (!pending) return;
@@ -187,7 +187,7 @@ export default class Preview extends View {
   }
 
   comment(row) {
-    if (!this.version) return;
+    if (!this.version || this.selection.repo.history) return;
     const anchors = [];
     for (const side of ['after', 'before']) {
       if (!row?.[side]) continue;
@@ -280,7 +280,7 @@ export default class Preview extends View {
 
   mark(cx) {
     const item = this.selection, version = this.version;
-    if (!version || !item || this.busy) return;
+    if (!version || !item || item.repo.history || this.busy) return;
     const id = fileKey(item, item.file);
     const marks = shared(marksKey) ?? {};
     if (marks[id] === version) {
@@ -310,7 +310,8 @@ export default class Preview extends View {
       if (this.model) this.rebuild();
     }
     const item = this.selection;
-    const drafts = item ? readReview(item).drafts : [];
+    const history = item?.repo.history;
+    const drafts = item && !history ? readReview(item).drafts : [];
     if (this.model && !this.editor && !this.drag && (JSON.stringify(drafts) !== this.draftKey ||
         JSON.stringify(shared(reviewKey(item))) !== this.jobStamp)) this.rebuild();
     const marked = this.version && shared(marksKey)?.[fileKey(item, item.file)] === this.version;
@@ -335,10 +336,11 @@ export default class Preview extends View {
         .child(action('‹', (_, cx) => this.move(-1, cx), 'Previous change (P)'))
         .child(action('›', (_, cx) => this.move(1, cx), 'Next change (N)'))
         .when(Boolean(this.model && !this.model.binary), bar => bar.child(action(this.split ? 'Unified' : 'Split', (_, cx) => this.toggleMode(cx))))
-        .when(Boolean(this.version), bar => bar.child(action('File comment', () => this.comment(), 'Comment on this file, or click a line for inline feedback')))
+        .when(Boolean(history), bar => bar.child(div().text_color(t.muted).child(shared(reviewKey(item))?.outdated ? 'Outdated · pinned diff' : 'Pinned diff · read only')))
+        .when(Boolean(this.version && !history), bar => bar.child(action('File comment', () => this.comment(), 'Comment on this file, or click a line for inline feedback')))
         .child(div().flex_1())
         .when(drafts.length > 0, bar => bar.child(action(`Review · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
-        .when(Boolean(this.version), bar => bar.child(action(marked ? '✓ Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx))))))
+        .when(Boolean(this.version && !history), bar => bar.child(action(marked ? '✓ Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx))))))
       .when(Boolean(this.message), el => el.child(div().p(10).text_color(t.muted).child(this.message)))
       .when(Boolean(this.rows?.length), el => el.child(diffList(this, t)));
   }

@@ -10,6 +10,7 @@ import { sameFile } from './comments.js';
 import { checkMarks, fileKey, marksKey, orderedFiles } from './review.js';
 import { Commit, writable } from './commit.js';
 import { Jobs, findingView, outgoingView } from './jobs.js';
+import { reviewKey } from './independent.js';
 
 const green = '#54b886', red = '#e57b81';
 const page = 150;
@@ -115,9 +116,12 @@ export default class Git extends View {
     });
   }
 
-  open(file, cx, findingId = null) {
-    if (!visible() || this.key !== JSON.stringify(location()) || !this.data?.files.includes(file)) return;
-    const { repo, branch, head } = this.data;
+  open(file, cx, findingId = null, job = null) {
+    if (!visible() || this.key !== JSON.stringify(location()) || !this.data) return;
+    if (job && shared(reviewKey(this.data))?.token !== job.token) return;
+    if (!(job?.history ? job.manifest : this.data.files).includes(file)) return;
+    const { branch, head } = this.data;
+    const repo = job?.history ? { ...this.data.repo, history: job.history } : this.data.repo;
     try {
       // Only selection metadata crosses views. Never persist patch contents.
       setShared(selectionKey, { repo, branch, head, file, findingId, at: Date.now() });
@@ -204,7 +208,7 @@ export default class Git extends View {
       .when(Boolean(data && this.details), el => el.child(div().px(8).truncate().text_size(12).text_color(t.muted)
         .child(label((data.repo.on ? data.repo.on + ':' : '') + data.repo.cwd))))
       .when(Boolean(data && data.repo.on == null && (this.details || since || this.points.error)), el => el.child(this.points.render(this, t)))
-      .when(Boolean(data && !since && data.repo.on == null), el => el.child(this.jobs.render(this, t)))
+      .when(Boolean(data?.summary && data.repo.on == null), el => el.child(this.jobs.render(this, t)))
       .when(Boolean(summary?.count), el => el.child(h_flex().id('git-summary').h(32).px(8).gap(8).items_center()
         .tooltip(since ? 'Net worktree edits since the checkpoint, including untracked files.' : 'Line totals sum staged and unstaged edits. Untracked and binary files are excluded.')
         .child(div().flex_1().child(`${summary.count} changed ${summary.count === 1 ? 'file' : 'files'}`))

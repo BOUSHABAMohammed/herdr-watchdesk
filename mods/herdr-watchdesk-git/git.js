@@ -3,8 +3,10 @@ const flags = ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonit
   '-c', 'diff.autoRefreshIndex=false', '-c', 'color.ui=false', '-c', 'diff.suppressBlankEmpty=false'];
 const diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--find-renames'];
 
-async function git(exec, { cwd, on }, args, allowDifference = false) {
-  const r = await exec('git', [...flags, ...args], { cwd, on, timeout: 8000 });
+export async function git(exec, { cwd, on }, args, allowDifference = false) {
+  const local = on == null;
+  const prefix = local ? ['GIT_NO_LAZY_FETCH=1', 'git'] : [];
+  const r = await exec(local ? '/usr/bin/env' : 'git', [...prefix, ...flags, ...args], { cwd, on, timeout: 8000 });
   if (r.code !== 0 && !(allowDifference && r.code === 1 && r.stdout.startsWith('diff --git '))) {
     throw new Error(r.stderr.trim() || 'Git could not read this worktree.');
   }
@@ -87,7 +89,22 @@ export function checkpointFiles(text) {
   return files;
 }
 
+// Always read the pinned objects, never mutable refs or the working tree.
+function historyArgs(repo) {
+  const { base, tip, kind } = repo.history;
+  const oid = s => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s);
+  if (repo.on != null || !oid(tip) || !(oid(base) || (base === null && kind === 'commit'))) throw new Error('Invalid comparison.');
+  return ['--no-replace-objects', 'diff-tree', '--no-commit-id', '-r', '--no-renames', '--no-ext-diff',
+    '--no-textconv', '--no-color', '--ignore-submodules=none', '--submodule=short', ...(base ? [base, tip] : ['--root', tip])];
+}
+
 export async function snapshot(exec, location) {
+  if (location.history) {
+    const { source, branch, title } = location.history;
+    const raw = await git(exec, location, [...historyArgs(location), '--raw', '--no-abbrev', '--numstat', '-z', '--']);
+    const files = checkpointFiles(raw).map(file => ({ ...file, group: title }));
+    return { repo: location, branch, head: source, files, summary: summarize(files) };
+  }
   if (location.checkpoint) {
     const { id, branch } = location.checkpoint;
     const files = checkpointFiles(await exec.checkpoint(location, 'list', branch, id));
@@ -144,6 +161,11 @@ async function linkPatch(exec, repo, path) {
 
 export async function patch(exec, repo, file, context = 1000000) {
   const { path, from, group } = file;
+  if (repo.history) {
+    if (group !== repo.history.title || !/^[ADMT]$/.test(file.code)) throw new Error('Comparison changed.');
+    return git(exec, repo, [...historyArgs(repo), '-p', '--full-index', `--unified=${context}`,
+      '--diff-filter=' + file.code, '--', path]);
+  }
   if (repo.checkpoint) {
     if (group !== 'Since review') throw new Error('Comparison changed. Reopen the file.');
     return exec.checkpoint(repo, 'patch', repo.checkpoint.branch, repo.checkpoint.id, path, context, file.code);

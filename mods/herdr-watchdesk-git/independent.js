@@ -1,21 +1,45 @@
 import { patch, snapshot } from './git.js';
+import { historyCurrent, pin, selectedData } from './comparisons.js';
 import { parsePatch } from './diff.js';
 import { orderedFiles, revision } from './review.js';
 
-export const reviewKey = ({ repo, branch }) => 'watchdesk.git.independent.v1:' + JSON.stringify([repo.space, repo.cwd, branch]);
+export const reviewKey = ({ repo, branch }) => 'watchdesk.git.independent.v1:' + JSON.stringify([repo.space, repo.cwd, branch, ...(repo.checkpoint ? [repo.checkpoint.id] : [])]);
 export const pathKey = f => JSON.stringify([f.group, f.path, f.from ?? null]);
 export const sameRevision = (a, b) => a.head === b.head && a.branch === b.branch && a.repo.cwd === b.repo.cwd && a.repo.space === b.repo.space;
 const sensitive = /(?:^|\/)(?:(?:.*\.)?env(?:\..*)?|\.envrc|.*\.tfvars(?:\.json)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|\.aws|\.ssh|id_(?:rsa|ed25519|ecdsa)|(?:credentials|secrets?)(?:\..*)?|.*\.(?:pem|p12|pfx|key|jks|kdbx))(?:\/|$)/i;
 const secret = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[baprs]-[\w-]{10,})|(?:api[_-]?key|password|passwd|token|secret|authorization|private[_-]?key)[\w.-]*["']?\s*[:=]\s*["']?[^\s"'`]{6,}|:\/\/[^\s/:]+:[^\s@]+@/i;
 
-export function planned(data) {
-  if (data.repo.on != null || data.repo.checkpoint) throw new Error('Choose a local worktree and All changes.');
+const unsafePath = p => p && (sensitive.test(p) || secret.test(p) || /[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(p));
+
+function protectedNames(files) {
+  const blocked = new Set(), destinations = new Map();
+  for (const { path, from } of files) {
+    if (unsafePath(path) || unsafePath(from)) blocked.add(path);
+    if (!from) continue;
+    if (!destinations.has(from)) destinations.set(from, []);
+    destinations.get(from).push(path);
+  }
+  // Set iteration visits newly added paths too, so this follows staged →
+  // unstaged rename/copy chains irrespective of record order or cycles.
+  for (const source of blocked) {
+    for (const dest of destinations.get(source) ?? []) blocked.add(dest);
+  }
+  // Net comparisons split renames into D/A. Edited moves may also fall below
+  // Git's similarity threshold, so withhold all possible destinations.
+  if (files.some(f => f.code === 'D' && blocked.has(f.path))) {
+    for (const f of files) if (['A', '?', 'R', 'C'].includes(f.code)) blocked.add(f.path);
+  }
+  return blocked;
+}
+
+export function planned(data, inventoryFiles = data.files) {
+  if (data.repo.on != null) throw new Error('Choose a local worktree.');
   if (data.files.some(f => f.group === 'Conflicts')) throw new Error('Resolve conflicts first.');
   if (data.files.length > 60) throw new Error('Review up to 60 change entries at a time.');
   const included = [], skipped = [];
+  const protectedPaths = protectedNames(inventoryFiles);
   for (const file of orderedFiles(data.files)) {
-    const excluded = file.stats?.binary || file.path.endsWith('/') || [file.path, file.from].some(p => p &&
-      (sensitive.test(p) || secret.test(p) || /[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(p)));
+    const excluded = file.stats?.binary || file.path.endsWith('/') || protectedPaths.has(file.path);
     if (excluded) skipped.push(file.path);
     else included.push(file);
   }
@@ -34,8 +58,12 @@ async function batches(items, fn) {
 
 // Review the same staged / unstaged comparisons shown in Watchdesk. Only frozen
 // hunks and their context go to the reviewer, never a path it can open on demand.
-export async function capture(exec, data) {
-  const { included, skipped } = planned(data);
+export async function capture(exec, work, choice = {}) {
+  const history = ['branch', 'commit'].includes(choice.kind) ? await pin(exec, work, choice) : null;
+  const paths = choice.kind === 'selected' ? choice.paths : null;
+  const data = history ? await snapshot(exec, { ...work.repo, history }) : selectedData(work, paths);
+  if (!data.files.length) throw new Error('No changes in this comparison.');
+  const { included, skipped } = planned(data, paths ? work.files : data.files);
   let size = 0;
   const files = (await batches(included, async file => {
     const diff = await patch(exec, data.repo, file, 5);
@@ -47,29 +75,50 @@ export async function capture(exec, data) {
     if (model.binary || model.truncated) { skipped.push(file.path); return null; }
     const lines = model.rows.filter(r => r.kind === '+' || r.kind === '-').map(r =>
       (r.kind === '+' ? 'after:' : 'before:') + (r.after ?? r.before).number);
-    return { path: file.path, group: file.group, from: file.from, version, lines, diff };
+    return { path: file.path, group: file.group, from: file.from, code: file.code, version, lines, diff };
   })).filter(Boolean);
   if (!files.length) throw new Error('No reviewable text changes. Binary, sensitive or unsupported files excluded.');
   const manifest = files.map(({ diff, lines, ...entry }) => entry);
-  const job = { branch: data.branch, head: data.head, paths: inventory(data), manifest, skipped };
-  if (!await current(exec, data, job)) throw new Error('Changes moved while capturing. Try again.');
+  const job = { branch: data.branch, head: data.head, paths: inventory(data), manifest, skipped, history, selected: paths,
+    title: history?.title ?? (paths ? 'Selected files' : work.repo.checkpoint ? 'Since review' : 'Uncommitted changes') };
+  if (!await current(exec, work, job)) throw new Error('Changes moved while capturing. Try again.');
   return { job, files };
 }
 
-export async function current(exec, data, job) {
+export async function current(exec, work, job) {
+  if (job.history) return historyCurrent(exec, work, job.history);
+  let data;
+  try { data = selectedData(work, job.selected); } catch { return false; }
   if (data.head !== job.head || data.branch !== job.branch || inventory(data) !== job.paths) return false;
+  if (data.repo.checkpoint) {
+    // One net tree comparison already contains both full blob IDs and modes.
+    // Avoid rebuilding the entire worktree once per file on each refresh.
+    const latest = await snapshot(exec, data.repo);
+    const versions = new Map(latest.files.map(f => [pathKey(f), f.version]));
+    return sameRevision(data, latest) && inventory(latest) === job.paths &&
+      job.manifest.every(item => versions.get(pathKey(item)) === item.version);
+  }
   const byKey = new Map(data.files.map(f => [pathKey(f), f]));
   const matches = await batches(job.manifest, async item => {
     const file = byKey.get(pathKey(item));
     return file && revision(await patch(exec, data.repo, file, 0)) === item.version;
   });
   if (!matches.every(Boolean)) return false;
-  const after = await snapshot(exec, data.repo);
-  return Boolean(after && sameRevision(data, after) && inventory(after) === job.paths);
+  const fresh = await snapshot(exec, data.repo);
+  let after;
+  try { after = fresh && selectedData(fresh, job.selected); } catch { return false; }
+  if (!after || !sameRevision(data, after) || inventory(after) !== job.paths) return false;
+  if (job.selected) {
+    if (after.files.some(f => f.group === 'Conflicts')) return false;
+    const allowed = new Set(planned(after, fresh.files).included.map(pathKey));
+    if (job.manifest.some(entry => !allowed.has(pathKey(entry)))) return false;
+  }
+  return true;
 }
 
 export function attachFindings(rows, job, selection, version) {
   if (job?.state !== 'complete' || job.outdated || job.head !== selection.head || !version) return rows;
+  if (['kind', 'source', 'ref', 'target', 'base', 'tip'].some(k => job.history?.[k] !== selection.repo?.history?.[k])) return rows;
   const i = job.manifest.findIndex(f => f.version === version && pathKey(f) === pathKey(selection.file));
   if (i < 0) return rows;
   const byLine = new Map(), out = [];
