@@ -233,13 +233,13 @@ test('working animation stays with the tab counter when narrow and the agent whe
   checkWorking(0, 'row0')
 })
 
-test('open spaces and tabs keep their working counts but only the outermost folded row spins', () => {
+test('only the lowest visible row shows working status and spins', () => {
   pane.options.density = 'watchdesk'
   const [agentLoader] = spinners(report('working'))
   assert.equal(agentLoader.spinMs, 900)
   for (const id of ['row0', 'row1']) {
     assert.equal(spinners(rendered(id)).length, 0)
-    assert.ok(elements(rendered(id)).some(e => e.hint === 'Working · 1'))
+    assert.ok(!elements(rendered(id)).some(e => e.hint === 'Working · 1'))
   }
   view.state.folds.t = true
   checkWorking(1)

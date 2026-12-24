@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.1
+
+- Expanded spaces, tasks and teams no longer repeat working, waiting and failed totals. Fold a branch to see its counts. Hidden working helpers still count on their nearest visible parent.
+- Added **Done**, **Failed** and **Idle** quick filters. `is:done` now finds unread completions, and `is:idle` excludes them.
+
 ## v1.5.0
 
 - Watchdesk now calls tabs **Tasks**. In Spaces, an unnamed task with one live pane normally takes one row. A chat title changes what you see, not the task name. Split the pane or name the task to show the group.

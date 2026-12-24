@@ -197,6 +197,29 @@ test('quick filter chips search Agents',()=>{
   assert.deepEqual(ids(),['a'])
 })
 
+test('Done, Idle and Failed chips separate unread turns from idle agents and failures',()=>{
+  pane.terminals[0]=agent('a','done')
+  pane.terminals[1]=agent('b','idle')
+  pane.terminals[2]={...agent('c','failed'),parent:'a'}
+  for(const [word,id] of [['done','a'],['idle','b'],['failed','c']]) {
+    click('filters')
+    click('is-'+word)
+    render()
+    assert.equal(v.query,'is:'+word)
+    assert.deepEqual(ids(),[id])
+    assert.equal(v.list[0].id,'group:'+word)
+  }
+  v.query='IS:DONE Task a'
+  render()
+  assert.deepEqual(ids(),['a'])
+  pane.terminals[0]=agent('a','idle')
+  render()
+  assert.deepEqual(ids(),[])
+  v.query='is:idle'
+  render()
+  assert.deepEqual(ids().sort(),['a','b'])
+})
+
 test('quiet is an observation, never a failure. Journal is bounded and excludes output',()=>{
   supervise(v,Date.now()+901000)
   assert.ok(item('a').quiet)

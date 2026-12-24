@@ -296,12 +296,14 @@ export function commonWaitKind(waiting) {
   return first && waiting.every((i) => i.waitKind === first) ? first : undefined
 }
 
-export function totals(list) {
+export function totals(list, owner = undefined, visibleTabs = undefined) {
   /** @type {Record<string, number> & {waitKind?: string}} */
   const counts = { blocked: 0, failed: 0, working: 0, done: 0, idle: 0, unknown: 0 }
   const seen = new Set()
   const waiting = []
-  function add(i) {
+  function add(i, parent) {
+    // Prefer the native task, but keep an alias's alert if its task is outside the tree.
+    if (parent && !parent.kind && parent.tab !== i.tab && visibleTabs?.has(i.tab)) return
     if (seen.has(i.id)) return
     seen.add(i.id)
     if (i.agent && !i.history) {
@@ -309,9 +311,9 @@ export function totals(list) {
       if (!i.ended || i.status === 'failed') counts[i.status]++
       if (i.newReply) counts.done++
     }
-    i.children.forEach(add)
+    for (const child of i.children) add(child, i)
   }
-  list.forEach(add)
+  for (const item of list) add(item, owner)
   if (waiting.length) counts.waitKind = commonWaitKind(waiting)
   return counts
 }

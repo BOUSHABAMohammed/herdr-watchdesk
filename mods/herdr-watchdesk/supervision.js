@@ -94,6 +94,9 @@ export function matchesFilter(i, query, fields, state) {
     if (word === 'is:pinned') return !!state.pins[i.id] || i.nativePin === true
     if (word === 'is:quiet') return i.quiet
     if (word === 'is:waiting') return i.status === 'blocked'
+    // Detached agents can carry an old unread reply while actively working.
+    if (word === 'is:done') return i.status === 'idle' && (i.newReply || i.unread)
+    if (word === 'is:idle') return i.status === 'idle' && !i.ended && !i.newReply && !i.unread
     if (word.startsWith('is:')) return i.status === word.slice(3)
     if (word.startsWith('role:')) return i.role?.toLowerCase().includes(word.slice(5))
     return fields.some(field => typeof field === 'string' && field.toLowerCase().includes(word))
