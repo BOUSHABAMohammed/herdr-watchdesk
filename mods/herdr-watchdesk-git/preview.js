@@ -171,7 +171,7 @@ export default class Preview extends View {
       this.pending.delete(key);
     } catch {
       this.pending.set(key, state);
-      this.editor.error = 'Could not keep this text. Add or cancel before leaving.';
+      this.editor.error = 'Could not keep this text. Choose Save draft or Cancel before leaving.';
       return false;
     }
     return true;
@@ -384,7 +384,8 @@ export default class Preview extends View {
       return { key, version, text: shared(key)?.text };
     }).filter(row => row.text) : [];
     const marked = this.version && shared(marksKey)?.[fileKey(item, item.file)] === this.version;
-    const action = (title, click, tip = title, options = {}) => button(title, title, (cx, event) => click(event, cx), t, { tip, ...options });
+    const action = (title, click, tip = title, { id = title, ...options } = {}) =>
+      button(id, title, (cx, event) => click(event, cx), t, { tip, ...options });
     const mode = (title, split) => action(title, (_, cx) => {
       if (this.split !== split) this.toggleMode(cx);
     }, `${title} diff`, { selected: this.split === split });
@@ -422,15 +423,15 @@ export default class Preview extends View {
         .child(action('‹', (_, cx) => this.move(-1, cx), 'Previous change (P)'))
         .child(action('›', (_, cx) => this.move(1, cx), 'Next change (N)'))
         .when(Boolean(this.model && !this.model.binary), bar => this.back
-          ? bar.child(action(this.split ? 'Unified' : 'Split', (_, cx) => this.toggleMode(cx)))
+          ? bar.child(action(this.split ? 'Unified' : 'Split', (_, cx) => this.toggleMode(cx), undefined, { id: 'diff-mode' }))
           : bar.child(mode('Unified', false)).child(mode('Split', true)))
         .when(Boolean(history), bar => bar.child(div().text_color(t.muted).child(shared(reviewKey(item))?.outdated ? 'Outdated · pinned diff' : 'Pinned diff · read only')))
         .when(Boolean(this.version && !history), bar => bar.child(action('File comment', () => this.comment(), 'Comment on this file, or click a line for inline feedback')))
         .child(div().flex_1())
         .when(replies.length > 0, bar => bar.child(action('Conversations', () => openReplies(item, null, this.dialog ? props().overlay : null))))
-        .when(drafts.length > 0, bar => bar.child(action(`Drafts · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
+        .when(drafts.length > 0, bar => bar.child(action(`Drafts · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null), undefined, { id: 'diff-drafts' })))
         .when(Boolean(this.version && !history), bar => bar.child(action(marked ? 'Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx),
-          marked ? 'Remove review mark' : 'Mark this version reviewed', { selected: Boolean(marked) })))))
+          marked ? 'Remove review mark' : 'Mark this version reviewed', { id: 'mark-reviewed', selected: Boolean(marked) })))))
       .when(Boolean(this.split && this.rows?.length && !this.back), el => el.child(h_flex().bg(t.raised).text_color(t.muted).text_size(12)
         .child(div().flex_1().px(10).py(4).border_r(1).border_color(t.border).child('Before'))
         .child(div().flex_1().px(10).py(4).child('After'))))

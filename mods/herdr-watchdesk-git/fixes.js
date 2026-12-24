@@ -7,7 +7,7 @@ export const accepted = job => job.findings.filter(f => f.decision === 'accepted
 function batch(job, ids) {
   if (job.state !== 'complete' || job.outdated || job.attempt || !ids.length) throw new Error('No current approved findings.');
   const rows = accepted(job).filter(f => ids.includes(f.id));
-  if (rows.length !== ids.length) throw new Error('Finding decisions changed. Reopen Send fixes.');
+  if (rows.length !== ids.length) throw new Error('Finding decisions changed. Reopen Preview fixes…');
   return rows;
 }
 

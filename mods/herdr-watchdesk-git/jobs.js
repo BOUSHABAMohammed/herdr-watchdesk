@@ -9,7 +9,7 @@ import { capture, current, pathKey, reviewKey } from './independent.js';
 import { exec, label, location, visible } from './context.js';
 import { targetKey } from './comparisons.js';
 import { ScopePicker } from './scopes.js';
-import { button, closeButton, note as wrap, section } from './ui.js';
+import { button, closeButton, iconButton, note as wrap, section } from './ui.js';
 import { pickerList } from './picker-list.js';
 import { profile, describeReviewer } from './presets.js';
 import { reviewerFor, settings } from './reviewer-settings.js';
@@ -96,8 +96,10 @@ function decisionButtons(key, job, f, t, finish) {
     setShared(key, { ...latest, findings });
     finish(cx);
   };
-  return row.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
-    .child(action(f.decision === 'accepted' ? 'Undo acceptance' : 'Accept', decide(f.decision === 'accepted' ? null : 'accepted'), t, true));
+  return row.child(button('finding-dismiss', f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss',
+    decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
+    .child(button('finding-accept', f.decision === 'accepted' ? 'Undo acceptance' : 'Accept',
+      decide(f.decision === 'accepted' ? null : 'accepted'), t, { kind: 'primary' }));
 }
 
 // Virtual rows cannot own handlers. Dock real controls outside the scrolling list.
@@ -111,7 +113,7 @@ export function findingControls(view, t) {
   return v_flex().flex_none().p(10).gap(6).bg(t.surface).border_t(1).border_color(t.border)
     .child(line().child(div().flex_1().min_w(0).truncate().text_color(colors[f.severity])
       .child(visibleText(`#${f.id + 1} · ${f.request ? 'requested' : f.decision ?? f.severity} · ${f.title}`)))
-      .child(closeButton(cx => { view.inspected = null; cx.notify(); }, t, 'Hide finding controls')))
+      .child(iconButton('hide-finding', '✕', cx => { view.inspected = null; cx.notify(); }, t, 'Hide finding controls')))
     .child(line().child(decisionButtons(key, job, f, t, cx => cx.notify()))
       .child(action('Details', () => inspectFinding(data, f), t, false, 'preview'))
       .when(Boolean(taskFor(job, space)), el => el.child(action('Discuss with reviewer', () => discuss(job, space, props()?.overlay), t, false, 'chat')))
@@ -131,7 +133,7 @@ export function findingView({ finding: { key, token, id, space, parent }, overla
   const verdict = job.verification?.state === 'complete' && job.verification.decisions.find(d => d.number === id + 1);
   return box.child(wrap(visibleText(`${label(file.path)} · ${file.group} · ${f.unplaced ? 'Line could not be matched' : f.anchor || 'Whole file'}`)))
     .child(wrap(visibleText(`${f.severity.toUpperCase()} · ${f.title}`)).text_color(colors[f.severity]))
-    .child(v_flex().id('finding-body').flex_1().min_h(0).overflow_y_scrollbar().child(wrap(visibleText(f.detail))))
+    .child(v_flex().id('finding-body-' + id).flex_1().min_h(0).overflow_y_scrollbar().child(wrap(visibleText(f.detail))))
     .when(Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1} with reviewer`, () => discuss(job, space, overlay, parent), t, false, 'chat'))))
     .child(wrap(verdict ? `Verification · ${verdict.status}` : f.request ? `Fix requested · ${f.request.address}. No current verdict.` : job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
     .child(line().when(Boolean(next && navigate), el => el.child(action('Next undecided', cx => navigate(next.id, cx), t)))

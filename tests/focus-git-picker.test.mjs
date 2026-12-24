@@ -93,6 +93,8 @@ test('expanded diff docks real finding buttons, preserves decisions locally and 
   accept.keydown({ key: 'enter' }, cx);
   assert.equal(shared[key].findings[0].decision, 'accepted');
   assert.equal(shared[key].attempt, undefined);
+  assert.equal(control('Undo acceptance').elementId, accept.elementId);
+  assert.equal(control('✕').elementId, 'hide-finding');
   control('Next undecided').click({}, cx);
   assert.equal(view.inspected.id, 1);
   const stale = control('Accept');
@@ -100,6 +102,16 @@ test('expanded diff docks real finding buttons, preserves decisions locally and 
   stale.click({}, cx);
   assert.equal(shared[key].findings[1].decision, undefined);
   assert.equal(control('Accept'), undefined);
+});
+
+test('finding navigation isolates the scroll position of each detail body', async () => {
+  const { findingView } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const job = { token: 'token', state: 'complete', manifest: [{ path: 'x.js', group: 'Unstaged' }],
+    findings: [0, 1].map(id => ({ id, file: 0, title: 'Issue', severity: 'high', detail: 'long '.repeat(200) })) };
+  reset({ shared: { review: job } });
+  const body = id => nodes(findingView({ finding: { key: 'review', token: job.token, id } }, {}))
+    .find(el => String(el.elementId).startsWith('finding-body')).elementId;
+  assert.notEqual(body(0), body(1));
 });
 
 test('decision navigation skips requests and stops for stale or uncertain reviews', async () => {
