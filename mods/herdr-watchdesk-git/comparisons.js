@@ -122,7 +122,7 @@ export async function historyCurrent(exec, data, history) {
 
 export function selectedData(data, paths) {
   if (!paths) return data;
-  local(data);
+  if (!data.repo.history) local(data);
   const wanted = new Set(paths);
   const files = data.files.filter(f => wanted.has(f.path));
   if (!wanted.size || new Set(files.map(f => f.path)).size !== wanted.size) throw new Error('Selected files changed. Choose files again.');

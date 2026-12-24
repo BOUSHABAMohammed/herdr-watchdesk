@@ -167,13 +167,14 @@ export class Jobs {
     this.busy = true;
     this.error = null;
     const prepared = this.prepared;
+    const choice = prepared ? null : picker.choice();
     this.prepared = null;
     cx.notify();
     cx.spawn(async cx => {
       let token;
       try {
         const reviewer = profile(reviewerFor(data));
-        const snapshot = prepared || await capture(exec, data, picker.choice());
+        const snapshot = prepared || await capture(exec, data, choice);
         if (!active()) return;
         if (!prepared) {
           const origin = await reviewOrigin(exec, data.repo, agents(), terminals());
@@ -206,8 +207,10 @@ export class Jobs {
         this.show = false;
         if (job.history?.ref) setShared(targetKey(data), job.history.ref);
         if (prior && valid(prior.token)) await control(data, 'discard', prior.token).catch(() => {});
-      } catch (e) { this.error = String(e); }
-      finally {
+      } catch (e) {
+        if (!prepared && e?.scope && active()) picker.narrow(e.scope, choice);
+        else this.error = String(e);
+      } finally {
         if (valid(token)) await control(data, 'discard', token).catch(() => {});
         this.busy = false;
         cx.notify();
@@ -242,7 +245,7 @@ export class Jobs {
       const warning = plan.history ? 'Committed diff and context only.' : 'May include untracked text and context.';
       card.child(section(`Files · ${count} · ${String(size).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} chars${plan.skipped.length ? ` · ${plan.skipped.length} excluded` : ''}`, t))
         .child(pickerList('scope-list', 130, [
-          ...files.map((f, i) => scopeRow('scope-' + i, f.path, f.group === plan.title ? '' : f.group, t)),
+          ...files.map((f, i) => scopeRow('scope-' + i, f.path, f.group === (plan.history?.title ?? plan.title) ? '' : f.group, t)),
           ...plan.skipped.map((path, i) => scopeRow('excluded-' + i, path, 'Excluded', t, true)),
         ]).bg(t.background).rounded(5))
         .child(wrap(`⚠ Send ${count}? ${warning} Check for secrets. No tools.`).text_color(colors.medium))

@@ -15,6 +15,8 @@ export class ScopePicker {
     this.key = reviewKey(data);
     this.mode = data.repo.checkpoint ? 'since' : 'work';
     this.paths = new Set();
+    this.filter = InputState.new({ placeholder: 'Filter by file or folder' });
+    this.filter.on('change', (_, cx) => { this.limit = 60; cx.notify(); });
     this.search = InputState.new({ placeholder: 'Search branches' });
     this.hash = InputState.new({ placeholder: 'Search loaded commits or paste ID' });
     this.search.on('change', (_, cx) => { this.limit = 60; cx.notify(); });
@@ -95,7 +97,16 @@ export class ScopePicker {
     return Boolean(this.commit);
   }
 
+  narrow(scope, choice) {
+    this.subset = { ...scope, choice, selected: new Set() };
+    this.limit = 60;
+  }
+
   choice() {
+    if (this.subset) {
+      const { choice, history, selected } = this.subset;
+      return { ...choice, subset: { history, paths: [...selected] } };
+    }
     if (this.mode === 'branch') return { kind: 'branch', ...this.target };
     if (this.mode === 'commit') return { kind: 'commit', hash: this.commit?.id ?? '' };
     if (this.mode === 'selected') return { kind: 'selected', paths: [...this.paths] };
@@ -115,12 +126,33 @@ export class ScopePicker {
     const toggle = cx => { jobs.reset(); points.change(view, 'toggle', cx); };
     const option = (id, name, checked, fn) => div().id(id).flex_none().px(4).py(4).rounded(4).cursor_pointer()
       .tooltip(name).hover(s => s.bg(t.hover)).on_click((_, cx) => fn(cx))
-      .child(div().truncate().text_color(checked ? t.accent : t.foreground).child(`${mode === 'selected' ? (checked ? '☑' : '☐') : (checked ? '◉' : '○')} ${name}`));
+      .child(div().truncate().text_color(checked ? t.accent : t.foreground).child(`${this.subset || mode === 'selected' ? (checked ? '☑' : '☐') : (checked ? '◉' : '○')} ${name}`));
     const list = (id, items, renderItem, more) => {
       const rows = items.slice(0, this.limit).map(renderItem);
       if (items.length > this.limit) rows.push(action(more, cx => { this.limit += 60; cx.notify(); }, t).flex_none());
       return pickerList(id, 140, rows);
     };
+    if (this.subset) {
+      const { history, paths, selected, message } = this.subset;
+      const query = this.filter.value().trim().toLowerCase();
+      const matches = paths.filter(p => p.toLowerCase().includes(query));
+      const update = cx => { jobs.error = null; cx.notify(); };
+      const canAdd = matches.length <= 60 && matches.some(p => !selected.has(p)) && new Set([...selected, ...matches]).size <= 60;
+      return box.child(note(history.title)).child(note(message).text_color(t.muted))
+        .child(note('Choose a subset · up to 60 files and 96,000 diff characters per review.'))
+        .child(input(this.filter).bg(t.raised))
+        .child(row().child(`${selected.size} of ${paths.length} selected`)
+          .when(Boolean(canAdd), el => el.child(action('Select matches', cx => { for (const path of matches) selected.add(path); update(cx); }, t)))
+          .when(selected.size > 0, el => el.child(action('Clear', cx => { selected.clear(); update(cx); }, t))))
+        .child(matches.length ? list('history-paths', matches, (path, i) => option('history-' + i, label(path), selected.has(path), cx => {
+          if (selected.has(path)) selected.delete(path);
+          else if (selected.size < 60) selected.add(path);
+          else { jobs.error = 'Deselect a file before adding another.'; cx.notify(); return; }
+          update(cx);
+        }), 'More files') : note('No matching files.'))
+        .child(row().child(action('Back', cx => { this.subset = null; this.filter.set_value(''); update(cx); }, t))
+          .child(div().flex_1()).when(selected.size > 0, el => el.child(action('Check scope', cx => jobs.start(view, cx), t, true))));
+    }
     let ready = true;
     if (data.repo.checkpoint) {
       box.child(note('Since review · net changes since your saved checkpoint.'))

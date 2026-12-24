@@ -63,16 +63,33 @@ async function batches(items, fn) {
 export async function capture(exec, work, choice = {}) {
   const history = ['branch', 'commit'].includes(choice.kind) ? await pin(exec, work, choice) : null;
   const paths = choice.kind === 'selected' ? choice.paths : null;
-  const data = history ? await snapshot(exec, { ...work.repo, history }) : selectedData(work, paths);
+  const comparison = history ? await snapshot(exec, { ...work.repo, history }) : work;
+  if (choice.subset && (!history || JSON.stringify(history) !== JSON.stringify(choice.subset.history))) {
+    throw new Error('Comparison changed. Go back and check the scope again.');
+  }
+  // Select only after reading the full pinned inventory: a sensitive deletion
+  // must still protect a possible rename even when the deletion is unchecked.
+  const data = selectedData(comparison, choice.subset?.paths ?? paths);
   if (!data.files.length) throw new Error('No changes in this comparison.');
-  const { included, skipped } = planned(data, paths ? work.files : data.files);
+  function oversized(message) {
+    const error = new Error(message);
+    if (history && !choice.subset && comparison.files.length > 1) {
+      error.scope = { history, paths: orderedFiles(comparison.files).map(f => f.path), message };
+    }
+    return error;
+  }
+  if (history && data.files.length > 60) throw oversized(`${data.files.length} files exceed the 60-file limit.`);
+  const { included, skipped } = planned(data, comparison.files);
   let size = 0;
   const files = (await batches(included, async file => {
     const diff = await patch(exec, data.repo, file, 5);
     const version = revision(diff);
     if (!version || !diff || unsafeDiff(diff)) { skipped.push(file.path); return null; }
     size += diff.length;
-    if (size > 96000) throw new Error('Diff exceeds 96,000 characters. No review started.');
+    if (size > 96000) {
+      if (history && included.length === 1) throw new Error('One file exceeds 96,000 characters. Choose a smaller change or another commit.');
+      throw oversized('Diff exceeds 96,000 characters. No review started.');
+    }
     const model = parsePatch(diff, file);
     if (model.binary || model.truncated) { skipped.push(file.path); return null; }
     const lines = model.rows.filter(r => r.kind === '+' || r.kind === '-').map(r =>
@@ -82,7 +99,8 @@ export async function capture(exec, work, choice = {}) {
   if (!files.length) throw new Error('No reviewable text changes. Binary, sensitive or unsupported files excluded.');
   const manifest = files.map(({ diff, lines, ...entry }) => entry);
   const job = { branch: data.branch, head: data.head, paths: inventory(data), manifest, skipped, history, selected: paths,
-    title: history?.title ?? (paths ? 'Selected files' : work.repo.checkpoint ? 'Since review' : 'Uncommitted changes') };
+    title: choice.subset ? `${history.title} · ${data.files.length} of ${comparison.files.length} selected`
+      : history?.title ?? (paths ? 'Selected files' : work.repo.checkpoint ? 'Since review' : 'Uncommitted changes') };
   if (!await current(exec, work, job)) throw new Error('Changes moved while capturing. Try again.');
   return { job, files };
 }

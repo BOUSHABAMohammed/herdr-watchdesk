@@ -39,6 +39,37 @@ function fixture(t) {
   return { git, cwd, work, root, target, tip, write, exec };
 }
 
+test('oversized historical scopes allow explicit subsets without losing revision or privacy checks', async t => {
+  const { exec, work, git, target, write } = fixture(t);
+  for (let i = 0; i < 61; i++) write(`entry-${i}`, 'new');
+  write('large', 'a'.repeat(1000).concat('\n').repeat(100));
+  git('add', '--', 'large', ...Array.from({ length: 61 }, (_, i) => `entry-${i}`));
+  git('commit', '-qm', 'many');
+  const data = await work();
+  for (const choice of [{ kind: 'branch', ref: 'refs/heads/trunk', id: target }, { kind: 'commit', hash: data.head }]) {
+    let scope;
+    await assert.rejects(capture(exec, data, choice), e => { scope = e.scope; return Boolean(scope?.paths.includes('entry-60')); });
+    const choose = paths => capture(exec, data, { ...choice, subset: { history: scope.history, paths } });
+    await assert.rejects(choose(['large']), /96,000/);
+    await assert.rejects(choose(['missing']), /changed/);
+    await assert.rejects(choose([]), /changed/);
+    const result = await choose(['entry-60']);
+    assert.deepEqual(result.files.map(f => f.path), ['entry-60']);
+    assert.match(result.job.title, /1 of /);
+    assert.deepEqual(result.job.history, scope.history);
+    await assert.rejects(capture(exec, data, { ...choice, subset: { history: { ...scope.history, tip: target }, paths: ['entry-60'] } }), /changed/);
+  }
+});
+
+test('historical selection cannot bypass a sensitive deletion or silently include unselected files', async t => {
+  const { exec, work, git, write } = fixture(t);
+  write('.env', 'private data'); git('add', '.env'); git('commit', '-qm', 'before');
+  git('mv', '.env', 'public.txt'); write('a', 'updated'); git('commit', '-qam', 'after');
+  const data = await work(), choice = { kind: 'commit', hash: data.head };
+  const history = await pin(exec, data, choice);
+  await assert.rejects(capture(exec, data, { ...choice, subset: { history, paths: ['public.txt'] } }), /No reviewable/);
+});
+
 test('commit picker pages pinned history and hands the complete selected ID to review', async t => {
   const { git, work, root, target, tip, exec } = fixture(t);
   for (let i = 0; i < 39; i++) git('commit', '--allow-empty', '-qm', `Subject ${i} · café 👩‍💻\u202e!`);

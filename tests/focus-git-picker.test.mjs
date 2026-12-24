@@ -51,6 +51,29 @@ test('Check scope keeps a visible scroll thumb through the last included and exc
   assert.ok(nodes(tree).some(e => e.text === 'Start review · 5 diffs'));
 });
 
+test('oversized branch file picker scrolls, filters, and only checks explicit selections', () => {
+  reset({});
+  const picker = new ScopePicker(scope), cx = { notify() {} };
+  picker.mode = 'branch';
+  picker.target = { ref: 'refs/remotes/origin/main', id: 'a'.repeat(40) };
+  const history = { title: 'Against origin/main', target: picker.target.id };
+  const paths = Array.from({ length: 76 }, (_, i) => `src/feature-${i}.js`);
+  picker.narrow({ history, paths, message: 'Too many files' }, picker.choice());
+  const render = () => picker.render({ data: scope, jobs: {} }, {}, (label, fn) => div().child(label).on_click(() => fn(cx)));
+  const button = name => nodes(render()).find(el => el.text === name);
+  assert.equal(button('Check scope'), undefined);
+  button('More files').click();
+  scrollArea(render(), 'history-paths').childNodes.at(-1).click(null, cx);
+  picker.filter.set_value('feature-20.'); picker.filter.fire('change', cx);
+  button('Select matches').click();
+  assert.ok(button('Check scope'));
+  assert.deepEqual(picker.choice(), { kind: 'branch', ...picker.target, subset: { history, paths: [paths[75], paths[20]] } });
+  button('Clear').click();
+  assert.equal(button('Check scope'), undefined);
+  button('Back').click();
+  assert.equal(picker.choice().subset, undefined);
+});
+
 test('close and refresh icons have accessible labels and disabled actions cannot fire', async () => {
   const { button, closeButton, iconButton } = await import('../mods/herdr-watchdesk-git/ui.js');
   let count = 0;
