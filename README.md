@@ -22,7 +22,7 @@ See which coding agents need you across all your projects. Reply from **Inbox** 
 2. Extract the release ZIP. In the extracted folder, run `python3 install.py` with Python 3.9 or later.
 3. Reopen Herdr and select **Settings → Look → Herdr Watchdesk**.
 
-**From this checkout:** [Upgrade](GUIDE.md#upgrade-watchdesk) a verified copy with `python3 install.py --upgrade`. This preserves existing shortcuts. For fresh installs, see the [installation guide](GUIDE.md#install) for `--keys`, manual setup and removal. Older release ZIPs have different installers.
+**Integrated Git build (this checkout):** Run `python3 install.py --check` before installation. It checks app folders and runtime locations without starting agents. The [Pi companion](GUIDE.md#optional-pi-companion) is a separate opt-in for verified delivery and inline replies. [Upgrade](GUIDE.md#upgrade-watchdesk) a verified copy with `python3 install.py --upgrade`. This preserves existing shortcuts. For fresh installs, see the [installation guide](GUIDE.md#install) for `--keys`, manual setup and removal. Older release ZIPs have different installers.
 
 Open **Git** on the right and pick a changed file to open the review tab. Use **Esc** to return. [Review changes, comment, and commit selected files](prototypes/review/README.md).
 

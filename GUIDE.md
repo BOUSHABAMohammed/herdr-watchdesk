@@ -1,6 +1,6 @@
 # Herdr Watchdesk
 
-Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
+Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. The sidebar runs inside Herdr. The integrated Git panel can also show diffs, send feedback, request an independent review and commit selected files.
 
 [Download the 20-second sidebar demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.1/Herdr-Watchdesk.mp4) to see a single conversation expand into a named task, follow the active pane and track unread replies as you fold the sidebar. The demo uses simulated project and agent data.
 
@@ -8,7 +8,7 @@ Supervise coding-agent teams across projects inside Herdr. It covers the whole l
 
 - **Reusable teams.** Build a team from the programs you have installed, with a role and instructions for each agent. Start the whole team in one new task and follow it as one mission in the Teams view.
 - **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers a question in place. Finished work shows a **Done** badge instead of a button, and clears when Herdr marks it as seen. Each agent appears once, even after several turns. Closing a task from the sidebar or task strip warns about pending work and can offer to archive it first.
-- **Local and private.** No network. Reading agent conversations is off until you turn it on, and archives stay on your disk.
+- **Review before sharing.** Inspect diffs without starting an AI review. Preview the files and context before sending them to a reviewer. Reading CLI transcripts for History is off by default.
 
 ![The same checkout task as a single conversation, a named group with two Done badges and a folded task showing 2 done](preview.png)
 
@@ -72,7 +72,9 @@ Read this before installing. Herdr mods are trusted code.
 
 | | What | When |
 | --- | --- | --- |
-| Network | None. No `fetch`, no external service. | Never |
+| Network | Configured Git remotes, agent CLIs and their providers | Fetch target, push, agent requests, model discovery and reviews. A correction batch can authorize one follow-up review. Provider costs and policies apply. |
+| Git | Repository state, files, patches and history; Git and Python helpers | Opening Git and refreshing the visible panel reads repository data. Commit writes selected whole files; push also sends earlier unpushed commits. Use trusted repositories: Git configuration, filters and hooks can run programs. |
+| Review data | Paths, drafts, conversations, findings and settings in app state; plaintext checkpoints, review inputs and verification snapshots in the app cache | When using Git review. Other trusted mods can see shared state. Inline Pi replies are separate from the History setting. See [review privacy and limits](prototypes/review/README.md). |
 | Programs run | Herdr core commands `hc label`, `hc keep` and `hc get --json` | To place helpers, move local terminals and recover interrupted moves |
 | | `/usr/bin/python3`, then `python3` (Windows: `python3`, `python`, `py -3`) running the bundled `archive.py` | When you open History, to list, read, save or delete your own snapshots in `data/herdr-watchdesk-history/`. With **Local conversations** off it touches nothing else |
 | | The same Python running `transcripts.py` and `codex_answer.py` to read agent histories | Only with **Local conversations** on |
@@ -92,7 +94,17 @@ Read this before installing. Herdr mods are trusted code.
 
 Built against Herdr app 0.1.21. Open Herdr once so its bundled mods are present, then close the app before copying files.
 
-From the extracted Herdr-Watchdesk folder, run the following with Python 3.9 or later.
+From the extracted integrated distribution, use a maintained, security-patched Python (minimum 3.9). Run the check first:
+
+```sh
+python3 install.py --check
+```
+
+The check compares shell locations with an estimated minimal macOS GUI PATH, probes Apple developer tools, and locates optional reviewers without starting them. Use the same `--home PATH` for the check and install. Missing app folders or required tools produce a nonzero exit; optional agent availability and version advisories are informational. It does not test logins, Apple backports, model access or a running Herdr process. Do not share the output without redacting local paths.
+
+If the shell and app differ, updating shell tools alone may not update Herdr. Check Apple Command Line Tools for `/usr/bin/git` and `/usr/bin/python3`; do not replace system executables or bypass Pi peer checks. For Pi, use its managed Node, Homebrew or an exact NVM default such as `v22.3.4` (format example, not a version recommendation). Use current patched CLI releases. Reviewers are optional. Nothing is downloaded by the installer.
+
+For a fresh install:
 
 ```sh
 python3 install.py
@@ -117,6 +129,20 @@ herdr-app status
 For removal, switch to another layout and close Herdr. Run `python3 install.py --uninstall` with the same home. It moves the installed files to a timestamped backup and removes only unchanged shortcuts installed by this tool. It preserves history, local preferences, visibility markers, review conversations and caches. Checkpoints, drafts and reviewer files may contain plaintext code. Uninstall is not a data eraser and does not remove a separately installed Pi companion. Manual installs require moving the same five paths aside and removing the bindings you added.
 
 On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer stub. Graceful Pi close, history and archives then stay unavailable until you install them (`xcode-select --install`). The sidebar works without Python.
+
+## Optional Pi companion
+
+Skip this for ordinary Git review, independent reviewers or manual **Copy & go to Pi**. Install only if you want verified delivery to a working Pi conversation, inline replies or correlated one-shot verification. The extension runs with Pi’s permissions and loads globally for that agent directory. Review the [companion code](prototypes/review/watchdesk-review/) first. Tested on macOS with Pi 1.11.0, the standard `/Applications/Herdr.app` and Apple Git and Python.
+
+Wait for pending replies and verifications before restarting Pi. From the new distribution, choose **one** action and specify your existing Pi agent directory, not its `extensions` subfolder. These commands are separate from `--home` and never part of a Herdr upgrade.
+
+```sh
+python3 install.py --pi install --pi-agent-dir "$HOME/.pi/agent"
+```
+
+Replace `install` with `upgrade`, `rollback` or `uninstall` as needed. Start a new Pi terminal in Herdr in a Git checkout, or use `/reload` when idle, then **Recheck** in the review dialog. Only interactive Pi sessions in Herdr worktrees activate the bridge. No prompt is sent by installation. If a delivery is uncertain, inspect the original conversation before reloading or retrying.
+
+The installer refuses unmanaged or edited copies. If installed manually, keep managing it manually or move the existing `watchdesk-review` completely outside `extensions` before a fresh install. A renamed folder there can still load. Code backups and `.watchdesk-review-install.json` stay in the agent directory outside discovery. If you manually moved a managed folder, restore the original unmodified folder before running the installer. If it is gone and there is no pending operation, move the orphaned receipt to a safe location outside the agent directory before reinstalling. This starts a new rollback history; old backups remain on disk but are no longer managed. If `.watchdesk-review-pending` remains after an interruption, inspect it alongside the current extension and `watchdesk-review-backup-*` before recovering manually. Uninstall does not touch CLI transcripts, preferences or Watchdesk conversations.
 
 ## Moving work
 

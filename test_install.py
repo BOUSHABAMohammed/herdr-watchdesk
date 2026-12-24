@@ -1,9 +1,156 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 import install
+
+
+class SetupTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.agent = self.root / '.pi/agent'
+        self.agent.mkdir(parents=True, mode=0o700)
+        self.extensions = self.agent / 'extensions'
+        self.target = self.extensions / install.PI_NAME
+        self.receipt = self.agent / install.PI_RECEIPT
+        self.app = self.root / 'app'
+        (self.app / 'mods').mkdir(parents=True)
+        (self.app / 'layouts').mkdir()
+
+    def manage(self, action):
+        with patch.object(install.sys, 'platform', 'darwin'), patch.object(install.os, 'geteuid', return_value=self.agent.stat().st_uid, create=True):
+            install.companion(self.agent, action)
+
+    def test_separate_explicit_action_required(self):
+        env = dict(os.environ, HOME=str(self.root), HERDR_APP_HOME=str(self.app))
+        for args in (['--pi', 'install'], ['--pi-agent-dir', str(self.agent)],
+                     ['--pi', 'install', '--pi-agent-dir', str(self.agent), '--home', str(self.app)],
+                     ['--keys', '--pi', 'install', '--pi-agent-dir', str(self.agent)], ['--pi', 'remove']):
+            result = subprocess.run([sys.executable, '-B', install.__file__, *args], env=env, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+        self.assertEqual(list(self.agent.iterdir()), [])
+        self.assertEqual(list((self.app / 'mods').iterdir()), [])
+
+    @unittest.skipUnless(hasattr(os, 'geteuid') and os.geteuid() != 0, 'requires normal POSIX account')
+    def test_companion_lifecycle_and_rollback_outside_discovery(self):
+        self.extensions.mkdir(mode=0o700)
+        (self.extensions / 'other.ts').write_text('unrelated')
+        (self.agent / 'settings.json').write_text('unchanged')
+        self.manage('install')
+        before = self.receipt.read_bytes()
+        (self.target / '.DS_Store').touch()
+        (self.target / '__pycache__').mkdir()
+        (self.target / '__pycache__/peer.pyc').touch()
+        self.assertEqual(install.companion_files(self.target), install.companion_files(install.PI_SOURCE))
+        source = self.root / 'updated'
+        install.shutil.copytree(install.PI_SOURCE, source)
+        (source / 'index.ts').write_text('// new version')
+        with patch.object(install, 'PI_SOURCE', source):
+            self.manage('upgrade')
+        self.assertEqual((self.target / 'index.ts').read_text(), '// new version')
+        self.assertEqual({p.name for p in self.extensions.iterdir()}, {'other.ts', install.PI_NAME})
+        self.manage('rollback')
+        self.assertEqual(before, self.receipt.read_bytes())
+        self.assertEqual(install.companion_files(self.target), install.companion_files(install.PI_SOURCE))
+        self.manage('uninstall')
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.receipt.exists())
+        self.assertEqual((self.extensions / 'other.ts').read_text(), 'unrelated')
+        self.assertEqual((self.agent / 'settings.json').read_text(), 'unchanged')
+        self.assertEqual(len(list(self.agent.glob(install.PI_BACKUP + '*'))), 3)
+        self.assertFalse((self.app / install.RECEIPT).exists())
+
+    @unittest.skipUnless(hasattr(os, 'geteuid') and os.geteuid() != 0, 'requires normal POSIX account')
+    def test_refuse_manual_copies_symlinks_and_edits(self):
+        self.extensions.symlink_to(self.app, target_is_directory=True)
+        with self.assertRaises(SystemExit):
+            self.manage('install')
+        self.extensions.unlink()
+        self.extensions.mkdir(mode=0o700)
+        self.target.mkdir(mode=0o700)
+        for action in ('install', 'upgrade', 'rollback', 'uninstall'):
+            with self.assertRaises(SystemExit):
+                self.manage(action)
+        self.target.rmdir()
+        self.manage('install')
+        extra = self.target / 'extra.ts'
+        extra.write_text('unmanaged')
+        with self.assertRaises(SystemExit):
+            self.manage('upgrade')
+        extra.unlink()
+        (self.target / 'index.ts').write_text('edited')
+        with self.assertRaises(SystemExit):
+            self.manage('uninstall')
+        self.assertEqual((self.target / 'index.ts').read_text(), 'edited')
+
+    @unittest.skipUnless(hasattr(os, 'geteuid') and os.geteuid() != 0, 'requires normal POSIX account')
+    def test_failed_publication_and_altered_backup(self):
+        self.manage('install')
+        before = self.receipt.read_bytes()
+        rename = Path.rename
+
+        def fail(src, dest):
+            if dest == self.target and src.parent.name == '.watchdesk-review-pending':
+                raise OSError('publication failed')
+            return rename(src, dest)
+
+        with patch.object(Path, 'rename', fail), self.assertRaises(OSError):
+            self.manage('upgrade')
+        self.assertEqual(self.receipt.read_bytes(), before)
+        self.assertEqual(install.companion_files(self.target), install.companion_files(install.PI_SOURCE))
+        self.manage('upgrade')
+        backup = self.agent / install.read(self.receipt)['previous'][0]
+        (backup / install.PI_NAME / 'peer.py').write_text('edited')
+        with self.assertRaises(SystemExit):
+            self.manage('rollback')
+        self.assertEqual(install.companion_files(self.target), install.companion_files(install.PI_SOURCE))
+
+    def test_missing_dependencies_and_no_path_execution(self):
+        tool = self.root / 'git'
+        tool.write_text('#!/bin/sh\nexit 1\n')
+        tool.chmod(0o700)
+        out = StringIO()
+        with patch.dict(os.environ, HOME=str(self.root), PATH=str(self.root)), patch.object(install.sys, 'platform', 'linux'), \
+                patch.object(subprocess, 'run', side_effect=AssertionError('unexpected execution')), redirect_stdout(out):
+            self.assertFalse(install.check_runtime(self.app))
+        self.assertIn('python3', out.getvalue())
+        self.assertIn('not found at ~/.pi/agent/bin/pi', out.getvalue())
+        self.assertEqual(list(self.agent.iterdir()), [])
+        self.assertFalse((self.app / install.RECEIPT).exists())
+
+    def test_only_fixed_apple_tools_and_current_nvm_default(self):
+        alias = self.root / '.nvm/alias/default'
+        alias.parent.mkdir(parents=True)
+        alias.write_text('v22.3.4\n')
+        node = self.root / '.nvm/versions/node/v22.3.4/bin/node'
+        node.parent.mkdir(parents=True)
+        node.touch()
+        node.chmod(0o700)
+        self.assertEqual(install.node_location(self.root, str(self.root)), str(node))
+        alias.write_text('relative/path')
+        self.assertNotEqual(install.node_location(self.root, str(self.root)), str(node))
+        responses = [subprocess.CompletedProcess([], 0, value) for value in ('tools', 'git version 2.54.0', 'Python 3.9.6')]
+        text = StringIO()
+        with patch.object(subprocess, 'run', side_effect=responses) as run, redirect_stdout(text):
+            self.assertTrue(install.apple_versions())
+        self.assertIn('backports', text.getvalue())
+        self.assertIn('CVE-2026-113408', text.getvalue())
+        self.assertIn('CVE-2026-12345', text.getvalue())
+        self.assertEqual([c.args[0][0] for c in run.call_args_list], ['/usr/bin/xcode-select', '/usr/bin/git', '/usr/bin/python3'])
+        patched = [subprocess.CompletedProcess([], 0, value) for value in ('tools', 'git version 2.54.1', 'Python 3.13.18')]
+        with patch.object(subprocess, 'run', side_effect=patched), redirect_stdout(StringIO()) as output:
+            self.assertTrue(install.apple_versions())
+        self.assertNotIn('CVE-', output.getvalue())
+        with patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('probe', 5)):
+            self.assertFalse(install.apple_versions())
 
 
 class InstallTest(unittest.TestCase):
