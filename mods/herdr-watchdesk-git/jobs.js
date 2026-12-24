@@ -132,7 +132,7 @@ export class Jobs {
         }
       }
       if ((update.state || job.state) === 'complete') {
-        update.outdated = !await current(exec, data, job);
+        update.outdated = !await current(exec, data, job, { polling: true });
       }
       if (this.checking !== check) return;
       if (this.error === verificationError) { this.error = null; cx.notify(); }

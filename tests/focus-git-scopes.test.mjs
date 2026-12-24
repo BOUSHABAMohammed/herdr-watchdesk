@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { symlinkSync, chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { patch, snapshot } from '../mods/herdr-watchdesk-git/git.js';
@@ -59,6 +59,91 @@ test('oversized historical scopes allow explicit subsets without losing revision
     assert.deepEqual(result.job.history, scope.history);
     await assert.rejects(capture(exec, data, { ...choice, subset: { history: { ...scope.history, tip: target }, paths: ['entry-60'] } }), /changed/);
   }
+});
+
+function pollingFixture(t) {
+  const repo = fixture(t), calls = [];
+  const exec = (cmd, args, opts) => {
+    calls.push(args);
+    return repo.exec(cmd, args, opts);
+  };
+  const script = fileURLToPath(new URL('../mods/herdr-watchdesk-git/verify_fixes.py', import.meta.url));
+  exec.verifyFiles = (where, paths, action) => {
+    assert.equal(action, 'plain-blobs');
+    const r = exec('python3', ['-I', '-B', script, JSON.stringify(paths), action], where);
+    assert.equal(r.code, 0, r.stderr);
+    return r.stdout;
+  };
+  async function poll(job) {
+    calls.length = 0;
+    return current(exec, await snapshot(exec, { cwd: repo.cwd, space: 'test' }), job, { polling: true });
+  }
+  return { ...repo, exec, calls, poll };
+}
+
+test('idle selected reviews batch plain untracked files, still recheck inventory and never cache action checks', async t => {
+  const { exec, work, calls, write, git, cwd, poll } = pollingFixture(t);
+  const paths = Array.from({ length: 18 }, (_, i) => `file ${i}.md`);
+  for (const path of paths) write(path, 'plain');
+  const { job } = await capture(exec, await work(), { kind: 'selected', paths });
+  assert.ok(await poll(job));
+  assert.equal(calls.length, 7); // two snapshots, check-attr, ls-files, one no-follow helper
+  assert.equal(calls.filter(a => a.includes('status')).length, 2);
+  calls.length = 0;
+  assert.ok(await current(exec, await work(), job));
+  assert.equal(calls.filter(a => a.includes('--no-index')).length, paths.length);
+  write(paths[3], 'other');
+  assert.equal(await poll(job), false);
+  write(paths[3], 'plain');
+  assert.ok(await poll(job));
+  chmodSync(join(cwd, paths[1]), 0o755);
+  assert.equal(await poll(job), false);
+  chmodSync(join(cwd, paths[1]), 0o644);
+  write('.gitignore', paths[2]);
+  assert.equal(await poll(job), false);
+  write('.gitignore', 'ignore-me');
+  git('add', paths[0]);
+  assert.equal(await poll(job), false);
+});
+
+test('polling honors attributes, CRLF, replacements, helper failure and excluded paths', async t => {
+  const { exec, work, calls, write, git, cwd, poll } = pollingFixture(t);
+  const paths = ['normal', 'line', 'formatted', ...Array.from({ length: 16 }, (_, i) => `plain${i}`)];
+  paths.forEach(p => write(p, 'content'));
+  write('line', 'content\r');
+  git('config', 'core.autocrlf', 'input');
+  write('.gitattributes', 'formatted text');
+  write('.env', 'hidden');
+  const { job } = await capture(exec, await work(), { kind: 'selected', paths: [...paths, '.env'] });
+  assert.ok(await poll(job));
+  const probes = calls.filter(a => a.includes('plain-blobs'));
+  assert.equal(probes.length, 1);
+  assert.ok(!probes[0].at(-2).includes('formatted') && !probes[0].at(-2).includes('.env'));
+  assert.ok(calls.some(a => a.includes('--no-index') && a.includes('./line')));
+  write('.gitattributes', 'formatted -diff');
+  assert.equal(await poll(job), false);
+  write('.gitattributes', 'formatted text');
+  const helper = exec.verifyFiles;
+  exec.verifyFiles = () => { throw Error('unavailable'); };
+  assert.ok(await poll(job));
+  exec.verifyFiles = helper;
+  rmSync(join(cwd, 'normal'));
+  symlinkSync('formatted', join(cwd, 'normal'));
+  assert.equal(await poll(job), false);
+});
+
+test('tracked polling batches staged and unstaged versions separately and detects same-size edits', async t => {
+  const { exec, work, calls, write, git, poll } = pollingFixture(t);
+  for (const name of ['a', 'b']) { write(name, 'index'); git('add', name); write(name, 'later'); }
+  const { job } = await capture(exec, await work());
+  assert.ok(await poll(job));
+  assert.equal(calls.filter(a => a.includes('--full-index')).length, 2);
+  write('a', 'other');
+  assert.equal(await poll(job), false);
+  git('add', 'a'); write('a', 'later');
+  assert.equal(await poll(job), false);
+  git('mv', 'b', 'moved');
+  assert.equal(await poll(job), false);
 });
 
 test('historical selection cannot bypass a sensitive deletion or silently include unselected files', async t => {

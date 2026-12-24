@@ -17,7 +17,7 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
 ENV.update(GIT_NO_LAZY_FETCH='1', GIT_OPTIONAL_LOCKS='0', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
 
 
-def read(path):
+def read(path, limit=LIMIT):
     parts = path.split('/')
     if any(p in ('', '.', '..') or p.casefold() == '.git' for p in parts):
         raise ValueError('Unsafe path')
@@ -27,6 +27,9 @@ def read(path):
             child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
             os.close(directory)
             directory = child
+        entry = os.stat(parts[-1], dir_fd=directory, follow_symlinks=False)
+        if not stat.S_ISREG(entry.st_mode) or entry.st_size > limit:
+            raise ValueError('Unsupported file')
         fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     except FileNotFoundError:
         return None, None, None
@@ -34,13 +37,36 @@ def read(path):
         os.close(directory)
     with os.fdopen(fd, 'rb') as source:
         before = os.fstat(fd)
-        if not stat.S_ISREG(before.st_mode) or before.st_size > LIMIT:
+        if not os.path.samestat(entry, before) or not stat.S_ISREG(before.st_mode) or before.st_size > limit:
             raise ValueError('Unsupported file')
-        content = source.read(LIMIT + 1)
+        content = source.read(limit + 1)
         after = os.stat(path, follow_symlinks=False)
         if not os.path.samestat(before, after) or before.st_ctime_ns != after.st_ctime_ns or len(content) != before.st_size:
             raise ValueError('File changed')
         return content, '100755' if before.st_mode & stat.S_IXUSR else '100644', after.st_ctime_ns // 1000000
+
+
+def plain_blobs(paths):
+    # Poll only. Never open symlink targets or apply filters here. Report no
+    # match for CRLF (core.autocrlf), large files, races and special files.
+    result = []
+    remaining = LIMIT
+    for path in paths:
+        result.append(None)
+        if remaining <= 0:
+            break
+        try:
+            data, mode, _ = read(path, remaining)
+        except (OSError, ValueError):
+            continue
+        if data is None:
+            continue
+        remaining -= len(data)
+        if b'\r\n' in data:
+            continue
+        blob = b'blob %d\0' % len(data) + data
+        result[-1] = [mode, hashlib.sha1(blob).hexdigest(), hashlib.sha256(blob).hexdigest()]
+    return result
 
 
 def capture(checks):
@@ -127,6 +153,9 @@ def compare(folder, files):
 
 def main(arg, action='check'):
     os.umask(0o077)
+    if action == 'plain-blobs':
+        print(json.dumps(plain_blobs(json.loads(arg))))
+        return
     if action == 'check':
         capture(json.loads(arg))
         return

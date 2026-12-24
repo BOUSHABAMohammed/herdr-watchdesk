@@ -1,4 +1,52 @@
-import { folders, patch } from './git.js';
+import { folders, git, modifiedPatches, patch } from './git.js';
+
+// Positive matches only. Missing, ambiguous or changed entries go through
+// the normal single-file comparison, never a guessed stale verdict.
+export async function pollMatches(exec, repo, entries) {
+  const matched = new Set();
+  if (repo.on != null || repo.history || repo.checkpoint) return matched;
+  // Apple Python startup costs more than individual checks for small sets.
+  const minPlain = 16;
+  for (const group of ['Untracked', 'Staged', 'Unstaged']) {
+    const items = entries.filter(f => f.group === group && !f.from &&
+      (group === 'Untracked' ? f.code === '?' : f.code === 'M'));
+    if (items.length < (group === 'Untracked' ? minPlain : 2)) continue;
+    const paths = items.map(f => f.path);
+    if (JSON.stringify(paths).length > 32000) continue;
+    try {
+      if (group === 'Untracked') {
+        // A raw blob isn't a Git comparison if attributes can transform it.
+        const attrs = await git(exec, repo, ['check-attr', '-z', '--all', '--', ...paths]);
+        if (attrs && !attrs.endsWith('\0')) continue;
+        const fields = attrs.split('\0');
+        if (fields.length % 3 !== 1) continue;
+        const special = new Set(fields.filter((_, i) => i % 3 === 0));
+        const candidates = items.filter(f => !special.has(f.path) && !f.path.endsWith('/'));
+        if (candidates.length < minPlain) continue;
+        // As in patch(), confirm the exact untracked paths just before reading.
+        const listed = await git(exec, repo, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...candidates.map(f => f.path)]);
+        if (!listed.endsWith('\0')) continue;
+        const live = new Set(listed.split('\0'));
+        const plain = candidates.filter(f => live.has(f.path));
+        if (plain.length < minPlain) continue;
+        const blobs = JSON.parse(await exec.verifyFiles(repo, plain.map(f => f.path), 'plain-blobs'));
+        plain.forEach((f, i) => {
+          const [mode, ...ids] = blobs[i] || [];
+          if (ids.some(id => f.version === `index ${'0'.repeat(id.length)}..${id}|new file mode ${mode}`)) matched.add(f);
+        });
+      } else {
+        const text = await modifiedPatches(exec, repo, group, paths);
+        const headers = new Map(items.map(f => [`diff --git a/${f.path} b/${f.path}`, f]));
+        const sections = text.split(/\n(?=diff --git )/);
+        for (const section of sections) {
+          const f = headers.get(section.split('\n', 1)[0]);
+          if (f && revision(section) === f.version) matched.add(f);
+        }
+      }
+    } catch { /* Unsupported batching or transient errors: compare individually. */ }
+  }
+  return matched;
+}
 
 export const marksKey = 'watchdesk.git.reviewed.v1';
 export const groups = ['Since review', 'Conflicts', 'Staged', 'Unstaged', 'Untracked'];

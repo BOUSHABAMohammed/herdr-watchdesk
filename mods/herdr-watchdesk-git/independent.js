@@ -1,7 +1,7 @@
 import { patch, snapshot } from './git.js';
 import { historyCurrent, pin, selectedData } from './comparisons.js';
 import { parsePatch } from './diff.js';
-import { orderedFiles, revision } from './review.js';
+import { orderedFiles, pollMatches, revision } from './review.js';
 
 export const reviewKey = ({ repo, branch }) => 'watchdesk.git.independent.v1:' + JSON.stringify([repo.space, repo.cwd, branch, ...(repo.checkpoint ? [repo.checkpoint.id] : [])]);
 export const pathKey = f => JSON.stringify([f.group, f.path, f.from ?? null]);
@@ -105,7 +105,7 @@ export async function capture(exec, work, choice = {}) {
   return { job, files };
 }
 
-export async function current(exec, work, job) {
+export async function current(exec, work, job, { polling = false } = {}) {
   if (job.history) return historyCurrent(exec, work, job.history);
   let data;
   try { data = selectedData(work, job.selected); } catch { return false; }
@@ -119,7 +119,10 @@ export async function current(exec, work, job) {
       job.manifest.every(item => versions.get(pathKey(item)) === item.version);
   }
   const byKey = new Map(data.files.map(f => [pathKey(f), f]));
-  const matches = await batches(job.manifest, async item => {
+  // Never pass persisted paths to a batch reader without matching the live inventory.
+  if (job.manifest.some(item => byKey.get(pathKey(item))?.code !== item.code)) return false;
+  const matched = polling ? await pollMatches(exec, data.repo, job.manifest) : new Set();
+  const matches = await batches(job.manifest.filter(item => !matched.has(item)), async item => {
     const file = byKey.get(pathKey(item));
     return file && revision(await patch(exec, data.repo, file, 0)) === item.version;
   });

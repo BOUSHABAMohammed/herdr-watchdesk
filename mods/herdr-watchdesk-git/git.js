@@ -160,6 +160,13 @@ async function linkPatch(exec, repo, path) {
     lines.map(line => '+' + line + '\n').join('') + (trailing ? '' : '\\ No newline at end of file\n');
 }
 
+// Only ordinary modifications share one pathspec batch. Explicit prefixes
+// let the caller match whole headers without decoding Git's quoted paths.
+export function modifiedPatches(exec, repo, group, paths) {
+  return git(exec, repo, ['-c', 'core.quotePath=false', ...diff, '--no-renames', '--full-index',
+    '--unified=0', '--src-prefix=a/', '--dst-prefix=b/', ...(group === 'Staged' ? ['--cached'] : []), '--', ...paths]);
+}
+
 export async function patch(exec, repo, file, context = 1000000) {
   const { path, from, group } = file;
   if (repo.history) {
