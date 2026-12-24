@@ -112,6 +112,21 @@ if (Path.home() / 'slow-close').exists(): time.sleep(5)
 import json, os, sys, time
 from pathlib import Path
 home = Path.home()
+if '--input-format' in sys.argv:
+    assert '--restricted' in sys.argv and '--no-session-persistence' in sys.argv
+    assert sys.argv[sys.argv.index('--tools')+1] == '' and '--model' not in sys.argv
+    request = json.loads(sys.stdin.read())
+    assert request['type'] == 'control_request' and request['request'] == {'subtype': 'initialize'}
+    rows = [dict(value='default', resolvedModel='claude-future-7', supportedEffortLevels=['high','max']),
+            dict(value='opus', resolvedModel='claude-future-7'), dict(value='claude-small-9', supportsEffort=False),
+            dict(value='--bad'), dict(value='claude-bad path')]
+    if (home / 'slow-init').exists():
+        (home / 'initializing').touch()
+        time.sleep(15)
+    if (home / 'empty').exists(): rows = []
+    print(json.dumps(dict(type='control_response',response=dict(request_id=request['request_id'],subtype='success',
+         response=dict(models=rows,account='SECRET_METADATA')))))
+    sys.exit(0)
 assert Path.cwd().parent.name == 'watchdesk-independent'
 assert 'FROZEN' not in str(sys.argv) and 'PRIVATE_CONTEXT' not in str(sys.argv)
 assert not any(k.startswith(('HC_', 'GIT_', 'PI_', 'CODEX_', 'CLAUDE_')) for k in os.environ)
@@ -130,6 +145,7 @@ if Path(sys.argv[0]).name == 'codex':
     if not failed: print(json.dumps(dict(type='turn.completed')))
 else:
     assert '--restricted' in args and '--strict-mcp-config' in args and '--no-session-persistence' in args
+    if args[args.index('--model')+1] != 'claude-future-7': assert '--effort' not in args
     assert args[args.index('--tools')+1] == '' and '--disable-slash-commands' in args
     print(json.dumps(dict(type='result', subtype='success', is_error=failed, result=reply, stop_reason='end_turn')))
 ''')
@@ -150,6 +166,41 @@ else:
 
     def test_native_claude_review(self):
         self.native_fixture('claude')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'complete')
+
+    def test_native_claude_discovery_deduplicates_and_filters_private_metadata(self):
+        self.native_fixture('claude')
+        raw = self.call('models', 'claude').stdout
+        self.assertNotIn('SECRET_METADATA', raw)
+        self.assertEqual(json.loads(raw)['models'], [dict(model='anthropic/claude-future-7', levels=['high','max']),
+                                                       dict(model='anthropic/claude-small-9', levels=['default'])])
+        self.assertFalse((self.home / 'native-pid').exists())
+        (self.home / 'empty').touch()
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'failed')
+        self.assertFalse((self.home / 'native-pid').exists())
+
+    def test_cancel_during_claude_discovery_does_not_start_review(self):
+        self.native_fixture('claude')
+        (self.home / 'slow-init').touch()
+        with subprocess.Popen([sys.executable, '-I', '-B', str(self.script), 'run', self.token], cwd=self.repo,
+                              env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as process:
+            for _ in range(100):
+                if (self.home / 'initializing').exists(): break
+                time.sleep(.03)
+            self.assertTrue((self.home / 'initializing').exists())
+            self.call('cancel', self.token)
+            process.wait(timeout=3)
+        self.assertIn('cancelled', self.result()['error'])
+        self.assertFalse((self.home / 'native-pid').exists())
+
+    def test_native_claude_custom_id_explicit_only_omits_effort(self):
+        self.native_fixture('claude')
+        data = json.loads(self.input.read_text())
+        data['reviewer'].update(custom=True, model='anthropic/claude-personal-9', effort='default')
+        self.input.write_text(json.dumps(data))
+        (self.home / 'empty').touch()
         self.call('run', self.token)
         self.assertEqual(self.result()['state'], 'complete')
 

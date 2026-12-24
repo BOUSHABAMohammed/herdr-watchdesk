@@ -10,6 +10,19 @@ test('runtime identity survives saving, legacy presets default to Pi, unknown ru
   assert.throws(() => profile({ ...p, runtime: 'shell' }), /runtime/);
 });
 
+test('Claude custom IDs are explicit and cannot bypass catalog checks in other runtimes', () => {
+  const manual = { ...standard, name: 'Custom Claude', runtime: 'claude', custom: true, effort: 'default' };
+  assert.deepEqual(profile(manual, []), manual);
+  assert.match(describeReviewer(manual), /unverified/);
+  assert.deepEqual(updateLibrary([], manual.name, manual), [manual]);
+  for (const change of [{ runtime: 'codex' }, { runtime: 'pi' }, { effort: 'high' }, { model: 'anthropic/opus' },
+    { model: 'anthropic/claude-../bad' }, { model: 'anthropic/--model' }, { custom: false }]) {
+    assert.throws(() => profile({ ...manual, ...change }, []));
+  }
+  const { custom: ignored, ...listed } = manual;
+  assert.deepEqual(profile(listed, [{ model: listed.model, levels: ['default'] }]), listed);
+});
+
 const custom = { name: 'Boundaries', model: 'cloud/@cf/team/reviewer~1', effort: 'low', instructions: 'Check cancellation.\nLook for stale state.' };
 const catalog = [{ model: custom.model, levels: ['low', 'high'] }];
 

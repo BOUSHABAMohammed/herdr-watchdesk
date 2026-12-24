@@ -18,6 +18,8 @@ export class ReviewerSettings {
     this.key = props().reviewerSettings;
     this.original = shared(this.key);
     this.library = shared(libraryKey) ?? [];
+    this.customID = InputState.new({ placeholder: 'Exact model ID, e.g. claude-sonnet-4-6' });
+    this.customID.on('change', (_, cx) => this.change(cx));
     this.search = InputState.new({ placeholder: 'Search models…' });
     this.search.on('change', (_, cx) => { this.limit = 40; cx.notify(); });
     this.limit = 40;
@@ -27,6 +29,8 @@ export class ReviewerSettings {
   load(p, cx) {
     const runtime = p.runtime ?? 'pi';
     if (runtime !== this.runtime) this.refresh(cx, runtime);
+    this.custom = runtime === 'claude' && p.custom === true;
+    this.customID.set_value(this.custom ? p.model.slice('anthropic/'.length) : '');
     this.model = p.model;
     this.effort = p.effort;
     this.name = InputState.new({ placeholder: 'Preset name', value: p.name });
@@ -57,7 +61,7 @@ export class ReviewerSettings {
           if (!Array.isArray(models)) throw new Error();
           this.models = models;
           this.info = notice;
-          if (!models.length) this.error = 'No models found. Check the native CLI installation and login.';
+          if (!models.length && runtime !== 'claude') this.error = 'No models found. Check the native CLI installation and login.';
           return;
         }
         if (r.code === 20) { this.error = 'Pi launcher not found at ~/.pi/agent/bin/pi.'; return; }
@@ -76,8 +80,10 @@ export class ReviewerSettings {
     try {
       const name = this.name.value().trim();
       const existing = this.library.find(row => row.name === name);
-      const value = action === 'delete' ? null : profile({ name: !name && action === 'use' ? 'Custom' : name, runtime: this.runtime, model: this.model,
-        effort: this.effort, instructions: this.instructions.value() }, this.models);
+      const slug = this.customID.value().trim().replace(/^anthropic\//, '');
+      const value = action === 'delete' ? null : profile({ name: !name && action === 'use' ? 'Custom' : name, runtime: this.runtime,
+        custom: this.custom, model: this.custom ? 'anthropic/' + slug : this.model,
+        effort: this.custom ? 'default' : this.effort, instructions: this.instructions.value() }, this.models);
       if (action === 'use') {
         if (JSON.stringify(shared(this.key)) !== JSON.stringify(this.original)) throw new Error('Reviewer changed. Reopen settings.');
         setShared(this.key, value);
@@ -105,13 +111,20 @@ export class ReviewerSettings {
       .child(row().children([standard, ...this.library].map((p, i) => button('preset-' + i, p.name, cx => this.load(p, cx)))))
       .child(row().child('Reviewer').children(Object.entries(runtimes).map(([id, name]) => button('runtime-' + id, name, cx => {
         if (id === this.runtime) return;
+        this.custom = false; this.customID.set_value('');
         this.search.set_value(''); this.model = ''; this.name.set_value(''); this.limit = 40;
         this.refresh(cx, id);
       }, id === this.runtime))))
       .when(Boolean(this.info), el => el.child(note(this.info).text_color(t.muted)))
       .child(row().child('Model').child(div().flex_1()).child(button('reload', this.loading ? 'Loading…' : 'Reload models', cx => this.refresh(cx))))
-      .child(Input.new(this.search).w_full().h(30).px(8).rounded(5).bg(t.raised))
-      .child(v_flex().id('pi-models').h(110).flex_none().overflow_y_scrollbar().gap(2)
+      .when(this.runtime === 'claude', el => el.child(row()
+        .child(button('custom-model', this.custom ? 'Back to discovered models' : 'Use custom ID…', cx => {
+          this.custom = !this.custom; this.change(cx);
+        })).when(!this.loading, r => r.child(`${this.models.length} discovered`))))
+      .when(this.custom, el => el.child(Input.new(this.customID).w_full().h(30).px(8).rounded(5).bg(t.raised))
+        .child(note('Unverified ID · Claude Code controls routing and uses its default effort.')))
+      .when(!this.custom, el => el.child(Input.new(this.search).w_full().h(30).px(8).rounded(5).bg(t.raised))
+      .child(v_flex().id('pi-models').h(145).flex_none().overflow_y_scrollbar().gap(2)
         .children(matches.slice(0, this.limit).map((r, i) => button('model-' + i, r.model, cx => {
           this.model = r.model;
           if (!r.levels.includes(this.effort)) this.effort = r.levels.includes('high') ? 'high' : r.levels[0];
@@ -122,7 +135,7 @@ export class ReviewerSettings {
       .child(row().child('Effort').children(levels.map(level => button('effort-' + level, level, cx => {
         this.effort = level; this.change(cx);
       }, this.effort === level))))
-      .when(!this.loading && Boolean(this.model) && this.models.length > 0 && !levels.includes(this.effort), el => el.child(note('Unavailable model or effort. Choose another.')))
+      .when(!this.loading && Boolean(this.model) && this.models.length > 0 && !levels.includes(this.effort), el => el.child(note('Unavailable model or effort. Choose another.'))))
       .child(note(`Review instructions · ${this.instructions.value().length}/2000`))
       .child(Textarea.new(this.instructions).w_full().p(8).rounded(6).bg(t.raised))
       .child(note('Stored locally in plain text and sent with reviews and follow-ups. Do not include secrets.').text_color(t.muted))

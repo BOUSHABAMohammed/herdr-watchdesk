@@ -110,14 +110,18 @@ def native():
 
 def reviewer(value):
     model, effort, instructions = value['model'], value['effort'], value['instructions']
-    if not IDENTIFIER.fullmatch(model) or effort not in LEVELS or not isinstance(instructions, str):
+    runtime = value.get('runtime', 'pi')
+    custom = value.get('custom', False)
+    if type(custom) is not bool or (custom and runtime != 'claude'):
+        raise ValueError('Invalid custom model')
+    valid_effort = effort in LEVELS or (runtime == 'claude' and effort == 'default')
+    if not IDENTIFIER.fullmatch(model) or not valid_effort or not isinstance(instructions, str):
         raise ValueError('Invalid reviewer')
     if len(instructions) > 2000 or re.search(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff\u202a-\u202e\u2066-\u2069]', instructions):
         raise ValueError('Invalid instructions')
-    runtime = value.get('runtime', 'pi')
     if runtime != 'pi' and runtime not in native().ADAPTERS:
         raise ValueError('Unknown reviewer runtime')
-    return dict(model=model, effort=effort, instructions=instructions, runtime=runtime)
+    return dict(model=model, effort=effort, instructions=instructions, runtime=runtime, custom=custom)
 
 
 def catalog(models):
