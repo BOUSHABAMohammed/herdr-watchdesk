@@ -98,10 +98,13 @@ test('Look defaults to hiding ended sessions independently of History, while pre
 test('native option and saved state survive remount without overwriting review preferences', t => {
   draw()
   const saved = JSON.stringify(view.state)
+  const migrated = JSON.parse(saved)
+  migrated.records.old.results[1] = { olderUnread: true, key: 'older-unread' }
+  let written
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: key => { assert.equal(key, 'herdr-watchdesk.v1'); return saved },
-    setItem: (_, value) => assert.deepEqual(JSON.parse(value), JSON.parse(saved)),
+    setItem: (_, value) => { written = JSON.parse(value) },
   } })
   t.after(() => before ? Object.defineProperty(globalThis, 'localStorage', before) : delete globalThis.localStorage)
   pane.checking = false
@@ -113,7 +116,8 @@ test('native option and saved state survive remount without overwriting review p
     draw()
     settle(cx)
     assert.equal(locate('gone') >= 0, enabled)
-    assert.deepEqual(view.state.records.old.results, JSON.parse(saved).records.old.results)
+    assert.deepEqual(view.state.records.old.results, migrated.records.old.results)
+    assert.deepEqual(written, migrated)
     assert.equal(view.options.review_rows, false)
     assert.ok(calls.every(([ids]) => Array.isArray(ids) && !ids.includes('old')))
   }

@@ -2,12 +2,12 @@ import { openIdleReview } from './idleReview.js'
 import { keepHelper } from './keep.js'
 import { extraActions } from './tools.js'
 import { translate } from './strings.js'
-import { run, panes, spaces, terminalRows, terminals } from 'herdr'
+import { notify, run, panes, spaces, terminalRows, terminals } from 'herdr'
 import { hideTip, showDetails, tipKey } from './tips.js'
 import { splitFromRow } from './split.js'
 import { closeKind, requestClose, requestSpaceClose } from './closing.js'
 import { reattach, requestTerminate, togglePin } from './detached.js'
-import { scrollLines } from './history.js'
+import { hasOlderUnread, scrollLines } from './history.js'
 import { offerEndedReview, offerReview } from './reader.js'
 import { openHistory } from './conversations.js'
 import { chooseAgent } from './discussion.js'
@@ -35,6 +35,7 @@ export function occupies({ id, pane, tab, raw }, created = raw?.created_ms) {
 }
 
 export function openItem(i, result, cx) {
+  if (result?.olderUnread) return
   if (i.kind) return run(i.kind + '.select', { id: i.targetId ?? i.id })
   if (i.ended) return offerEndedReview(i, result)
   if (!i.pane) {
@@ -172,6 +173,31 @@ export function openSettings(view) {
     choices: actions.map(([title, run]) => ({ id: title, label: translate(view, title), run })) })
 }
 
+// Include detached and hidden agents too. The selection acknowledges only
+// the specific older warning shown here, never the latest or a future turn.
+function olderReplies(view) {
+  const choices = [{ id: 'keep', label: translate(view, 'Keep all warnings'), run() {} }]
+  const live = new Map(terminals().map(t => [t.address, t]))
+  for (const [id, record] of Object.entries(view.state.records)) {
+    if (!hasOlderUnread(record)) continue
+    const { results, tab } = record
+    const stamp = t => JSON.stringify([!!t, t?.created_ms, t?.turn, t?.state])
+    const identity = stamp(live.get(id))
+    const item = view.model?.items.get(id)
+    const name = [item?.crumb, item?.role || record.name, id].filter(Boolean).join(' · ')
+    choices.push({ id: 'older-' + choices.length, label: name,
+      hint: translate(view, 'Clear older warning only. Latest reply unchanged.'), warn: true,
+      run: () => {
+        if (view.state.records[id] !== record || record.results !== results || record.tab !== tab ||
+            stamp(terminals().find(t => t.address === id)) !== identity)
+          return notify({ title: translate(view, 'Agent changed. Reopen older replies.'), level: 'warning' })
+        record.results = [results[0]]
+        view.flush()
+      } })
+  }
+  openPicker(view, { title: translate(view, 'Acknowledge older replies'), choices })
+}
+
 export function settingsActions(view) {
   return [
     ['Watchdesk options in Look…', () => run('app.settings', { section: 'look' })],
@@ -182,6 +208,8 @@ export function settingsActions(view) {
     ['Reset Watchdesk width to 300 px', () => run('layout.resize', { id: 'sidebar', px: 300 })],
     ['Reset Watchdesk pins and folds', () => Object.assign(view.state, { pins: {}, folds: {}, last: null })],
     ['Review idle agents…', () => openIdleReview(view)],
+    ...(Object.values(view.state.records || {}).some(hasOlderUnread)
+      ? [['Acknowledge older replies…', () => olderReplies(view)]] : []),
     ['Keyboard shortcuts', () => openDialog(view, 'shortcuts', {})],
     ['Hidden Spaces', () => view.change('Hidden Spaces')],
     ['Conversation history', () => openHistory(undefined, view)],

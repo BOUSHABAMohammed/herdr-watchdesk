@@ -30,4 +30,6 @@ In **Settings → Look**, choose **Minimal**, **Watchdesk** (default) or **Detai
 
 In **Spaces**, right-click a row for its actions. The letters shown there, such as **R** to rename or **P** to pin, work while the menu is open or when the sidebar has the keyboard. Press **?** for the full list.
 
+Watchdesk keeps just the latest reply bookmark per agent. Upgrading removes older bookmark details without a backup, retaining a warning for older unread replies. CLI transcripts and manual archives are unaffected.
+
 Terminal previews and local conversation access are off by default. Archives are stored locally as unencrypted JSON. [What Watchdesk accesses](GUIDE.md#what-it-accesses) · [Apache 2.0](LICENSE)

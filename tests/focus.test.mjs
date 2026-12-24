@@ -147,7 +147,7 @@ test('a later turn keeps its own bookmark and never backfills the previous TUI r
   assert.equal(results.length, 2)
   assert.equal(results[1].end, undefined)
   assert.equal(results[0].end, 100)
-  assert.equal(results[1].codexCwd, '/repo')
+  assert.deepEqual(results[1], { olderUnread: true, key: 'older-unread' })
   view.activate(first, cx)
   assert.equal(calls[1][0], 'overlay')
 })

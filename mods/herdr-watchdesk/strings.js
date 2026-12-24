@@ -1,6 +1,11 @@
 // Keep stable command IDs and user-provided names independent of display language.
 const french = {
   'Close space…': 'Fermer le projet…',
+  'Acknowledge older replies…': 'Confirmer les anciennes réponses…',
+  'Acknowledge older replies': 'Confirmer les anciennes réponses',
+  'Keep all warnings': 'Conserver tous les avertissements',
+  'Clear older warning only. Latest reply unchanged.': 'Effacer l’ancienne alerte, pas la dernière réponse.',
+  'Agent changed. Reopen older replies.': 'Agent modifié. Rouvrez les anciennes réponses.',
   'Review idle agents…': 'Examiner les agents en veille…', 'Review idle agents': 'Examiner les agents en veille',
   'Review…': 'Examiner…', 'Hidden space': 'Projet masqué', 'h since status change': ' h depuis le changement d’état',
   'No eligible agents.': 'Aucun agent à examiner.',

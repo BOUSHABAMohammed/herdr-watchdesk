@@ -1,4 +1,4 @@
-import { bookmark, recordSeenTurn } from './history.js'
+import { bookmark, latestOnly, recordSeenTurn } from './history.js'
 import { spaceLocations } from './projects.js'
 
 export const labels = {
@@ -172,13 +172,13 @@ function recordResult(item, record, now, readRows) {
   const fresh = done && (!record.done || (stamp && stamp !== record.stamp))
   if (fresh || (finished && !record.ended && !record.done && !record.reviewedTurn)) {
     const at = (done && item.since) || t.finished_ms || now
-    record.results.unshift({
+    record.results = latestOnly([{
       at,
       ...bookmark(item, readRows),
       codexCwd: item.codexCwd && (done && item.since ? item.codexCwd : null),
       title: item.title.slice(0, 180) || item.name,
       key: at + '-' + (t.turn ?? 0),
-    })
+    }, ...record.results])
   }
   if (item.status === 'working') record.reviewedTurn = false
   if (done) record.reviewedTurn = true

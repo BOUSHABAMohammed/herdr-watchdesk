@@ -1,3 +1,17 @@
+// Only slot zero is a bookmark. A tiny, deliberately unseen sentinel keeps
+// existing close guards (including older readers) conservative without saving
+// any previous reply's title, folder, timestamp or scroll position.
+export function latestOnly(results) {
+  if (results.length < 2) return results
+  const latest = results[0]
+  for (let n = 1; n < results.length; n++) {
+    if (!results[n].seen) return [latest, { olderUnread: true, key: 'older-unread' }]
+  }
+  return [latest]
+}
+
+export const hasOlderUnread = record => record?.results?.[1]?.olderUnread === true
+
 // Match a native read receipt to its exact turn. Never infer a read from focus,
 // or apply the latest receipt to older bookmarks.
 export function recordSeenTurn(item, results) {
@@ -14,7 +28,7 @@ export const hasUnseenBookmark = item => item.results.some(r => !r.seen)
 // Scroll offsets and hashes cannot reconstruct text once a terminal is gone.
 // Require the marker stored with this reply, never the current project folder.
 export function endedReply(item, result = item.results?.[0]) {
-  if (!item.ended || item.id.includes('/') || !item.results?.includes(result)) return
+  if (!item.ended || item.id.includes('/') || result !== item.results?.[0]) return
   if (result?.codexCwd && result.title && Number.isSafeInteger(result.at) && result.at > 0) return result
 }
 

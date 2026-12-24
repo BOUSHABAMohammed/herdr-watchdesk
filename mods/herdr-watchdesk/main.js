@@ -47,13 +47,13 @@ import { pruneColors, spaceTints } from './colors.js'
 import { visibleProjects } from './projects.js'
 import { reconcileUnresolved } from './transfer.js'
 import { persist, readStore } from './storage.js'
+import { latestOnly } from './history.js'
 
 const SAVE_DELAY = 250
 
 // Record fields outside results are scalars. The model shares the results
-// array; reconciliation reads only its length and newest receipt. History
-// rows and close guards read older bookmarks directly on every check.
-// Do not keep a second serialized copy of the entire history.
+// array. New turns and acknowledgment replace it; only the latest native
+// receipt can change in place.
 function recordState(records) {
   const state = new Map()
   for (const id in records) {
@@ -135,6 +135,8 @@ export default class Focus extends View {
     this.list = []
     this.ownsState = true
     this.state = load()
+    // Migrate only sidebar-owned state. Dialogs read the published revision.
+    for (const record of Object.values(this.state.records)) record.results = latestOnly(record.results ?? [])
     this.savedReplies = replySignature(this.state.records)
     this.handle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
@@ -192,7 +194,7 @@ export default class Focus extends View {
       this.explicitReveal = true
       return this.change('Spaces')
     }
-    const review = /^review:(blocked|failed|done|working|idle|unknown):(.+)$/.exec(name)
+    const review = /^review:(blocked|failed|done|working|idle|unknown|ended):(.+)$/.exec(name)
     if (!review) return
     const item = this.model?.items.get(review[2])
     const group = review[1] === 'done' && !item?.newReply ? item?.status : review[1]
@@ -217,8 +219,8 @@ export default class Focus extends View {
       folds: this.options.remember ? folds : {},
     }
     // Only timer saves may reuse a settled result. Explicit flushes (dialogs,
-    // shutdown, replies) always compare full history. Bookmarks are prepended
-    // and only the newest receipt can change (recordSeenTurn). Check at timer
+    // shutdown, replies) always compare all records. Only the newest receipt
+    // can change in place (recordSeenTurn). Check at timer
     // execution, not scheduling: preferences and records can change meanwhile.
     const cache = this.modelCache
     const preferences = JSON.stringify({ ...data, records: undefined })

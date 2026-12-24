@@ -1,4 +1,4 @@
-import { hasUnseenBookmark } from './history.js'
+import { hasOlderUnread, hasUnseenBookmark } from './history.js'
 import { agents, run, layout, layoutOptions, machines, notify, openOverlay, panes, settings, setShared, spaces, terminals } from 'herdr'
 import { keepSpaces } from './keepSpace.js'
 import { translate } from './strings.js'
@@ -97,7 +97,9 @@ function reviewTarget(list) {
   for (const group of ['blocked', 'failed', 'done', 'working', 'idle', 'unknown']) {
     const match = list.find(i => group === 'done' ? i.newReply || hasUnseenBookmark(i) :
       i.status === group && (!i.ended || group === 'failed'))
-    if (match) return { group, id: match.id }
+    // Only current unread turns appear in Inbox. A saved warning alone
+    // must lead to the agent's actual group, not an empty Done list.
+    if (match) return { group: group === 'done' && !match.newReply ? (match.ended ? 'ended' : match.status) : group, id: match.id }
   }
 }
 
@@ -115,7 +117,8 @@ export function closeWarnings(list, unknown = false) {
   if (permissions) parts.push('Needs approval (' + permissions + ')')
   if (fresh) parts.push(fresh + (fresh === 1 ? ' new reply' : ' new replies'))
   if (unknown) parts.push('Unreviewed replies unknown: the sidebar could not share its saved state. Check Inbox before closing')
-  else if (saved) parts.push('Unreviewed replies')
+  else if (saved) parts.push(list.some(hasOlderUnread)
+    ? 'Unreviewed replies · See Watchdesk settings → Acknowledge older replies…' : 'Unreviewed replies')
   return parts.join(' · ')
 }
 
@@ -201,7 +204,10 @@ function describeClose(model, tab, pane, unknown, agentList = [], strict = false
     replacement: keepSpaces() && tab.lastTab && (!pane || tab.members.length === 1) ? space.id : null,
     title, context, reference, reason: consequences(tab, pane),
     warnings: closeWarnings(list, unknown) + (outsideUnread.length ? ' · Closing this task also removes other unreviewed replies.' : ''),
-    review: reviewTarget(list.filter(i => visibleItem(i, options))), archive: related.length > 0 && options.warn !== false && options.conversations === true,
+    // Ended panes may still appear in Spaces while their Agents group is off.
+    // Never offer a Review shortcut to a group that cannot show the target.
+    review: reviewTarget(list.filter(i => visibleItem(i, options) && (!i.ended || i.status === 'failed' || options.show_ended))),
+    archive: related.length > 0 && options.warn !== false && options.conversations === true,
     processGuard: JSON.stringify([safe, processes]),
     revision: JSON.stringify([title, context, state, unknown, keepSpaces(), plan.automatic, outsideUnread]),
     agents: list,
@@ -215,7 +221,8 @@ function unreadWarning(item) {
   // A restored record has saved bookmarks but no terminal.
   const unseen = !!t && t.turn > 0 && t.labels?.['herdr.seen'] !== String(t.turn)
   if (!item.newReply && !hasUnseenBookmark(item) && !unseen) return ''
-  return 'This agent has unreviewed replies. Check Inbox before closing. '
+  return hasOlderUnread(item) ? 'Check older replies in the agent conversation before closing. ' :
+    'This agent has unreviewed replies. Check Inbox before closing. '
 }
 
 // Read a disposable snapshot. No writes, navigation, terminal output or review acknowledgements.
