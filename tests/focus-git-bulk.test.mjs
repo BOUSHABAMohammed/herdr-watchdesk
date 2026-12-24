@@ -90,7 +90,7 @@ test('select all covers folded, mixed, renamed and paginated paths once, without
   assert.equal(stops(), 1);
   assert.equal(view.folded.has('research'), true);
   assert.equal(commit.selected.size, 167);
-  assert.deepEqual(batches.map(b => b.length), [75, 75, 17]);
+  assert.deepEqual(batches.map(b => b.length), [167]);
   assert.deepEqual(commit.selected.get('research/1.md').paths, ['old.md', 'research/1.md']);
   assert.equal(commit.confirm, null);
   assert.equal(find('bulk:').text, '◩');
@@ -100,13 +100,56 @@ test('select all covers folded, mixed, renamed and paginated paths once, without
   assert.equal(find('bulk:').text, '☑');
   await click('bulk:');
   assert.equal(commit.selected.size, 0);
-  assert.equal(batches.length, 4);
+  assert.equal(batches.length, 2);
   await click('bulk:');
   view.data.files.push({ path: 'new', group: 'Untracked', code: '?' });
   assert.equal(find('bulk:').text, '◩');
   assert.equal(commit.selected.has('new'), false);
   await click('clear-commit-selection');
   assert.equal(commit.selected.size, 0);
+});
+
+test('a second click cancels a pending batch; a late read cannot replace or unlock a newer selection', async () => {
+  const { commit, click, find, tree } = fixture(310);
+  const calls = [];
+  pane.exec = (_, argv) => new Promise((resolve, reject) => {
+    const [, , paths] = JSON.parse(argv.at(-1));
+    calls.push({ paths, reject, finish: () => resolve({ code: 0, stdout: JSON.stringify(paths.map(() => ({ token: 'b'.repeat(64) }))) }) });
+  });
+  commit.selected.set('README.md', { paths: ['README.md'], token: 'a'.repeat(64) });
+  const first = click('bulk:research');
+  assert.match(find('bulk:research').hint, /Cancel selection/);
+  assert.equal(calls[0].paths.length, 300);
+  click('bulk:research');
+  assert.equal(commit.busy, null);
+  assert.deepEqual([...commit.selected.keys()], ['README.md']);
+  const second = click('bulk:');
+  assert.equal(calls.length, 1);
+  assert.ok(tree().some(el => el.text === 'Waiting for previous check…'));
+  calls[0].reject(new Error('old failure')); await first;
+  assert.equal(commit.notice, null);
+  assert.equal(calls.length, 2);
+  assert.equal(commit.busy.id, '');
+  assert.equal(commit.selected.size, 1);
+  click('clear-commit-selection');
+  assert.equal(commit.busy, null);
+  assert.equal(commit.selected.size, 0);
+  calls[1].finish(); await second;
+  assert.equal(commit.selected.size, 0);
+  assert.equal(calls.length, 2);
+});
+
+test('large selections publish once and deselect locally without another Git request', async () => {
+  const { commit, click, find, batches } = fixture(305);
+  const pending = click('bulk:');
+  assert.equal(find('bulk:').text, '…');
+  assert.equal(commit.selected.size, 0);
+  assert.ok(find('clear-commit-selection').click);
+  await pending;
+  assert.equal(commit.selected.size, 305);
+  await click('bulk:');
+  assert.equal(commit.selected.size, 0);
+  assert.deepEqual(batches.map(b => b.length), [300, 5]);
 });
 
 test('missing upstream leaves local commits enabled and blocks even direct push submission', async () => {

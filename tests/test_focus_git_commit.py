@@ -62,6 +62,74 @@ class CommitTests(unittest.TestCase):
         self.call('commit', items, 'bulk')
         self.assertEqual(len(self.git('ls-tree', '-r', '--name-only', 'HEAD', 'research').splitlines()), 68)
 
+    def test_bulk_git_reads_are_bounded_and_match_single_file_tokens(self):
+        self.git('mv', 'a', 'z renamed')
+        (self.repo / 'z renamed').write_text('newer\n')
+        (self.repo / 'b').write_text('stage\n')
+        self.git('add', 'b')
+        (self.repo / 'b').write_text('work\n')
+        groups = [['a', 'z renamed'], ['b']]
+        for path in ['new\nname', 'tab\there', ':(glob)*', '-dash', 'file with spaces']:
+            (self.repo / path).write_text('data')
+            groups.append([path])
+        expected = [self.pick(*paths)['token'] for paths in groups]
+        for i in range(100):
+            name = 'change-%03d' % i
+            (self.repo / name).write_text('extra')
+            groups.append([name])
+        trace = self.home / 'git.jsonl'
+        self.env['GIT_TRACE2_EVENT'] = str(trace)
+        results = self.call('selectMany', groups)
+        self.assertEqual([r['token'] for r in results[:len(expected)]], expected)
+        self.assertTrue(all('token' in r for r in results))
+        starts = [json.loads(line) for line in trace.read_text().splitlines() if json.loads(line)['event'] == 'start']
+        self.assertLessEqual(len(starts), 24)
+        self.assertEqual(sum('status' in s['argv'] for s in starts), 1)
+
+    def test_bulk_rejects_replacements_net_zero_and_directory_pathspecs_individually(self):
+        self.git('rm', '-q', 'a')
+        (self.repo / 'a').write_text('replacement')
+        (self.repo / 'b').write_text('staged')
+        self.git('add', 'b')
+        (self.repo / 'b').write_text('initial\n')
+        (self.repo / 'safe').write_text('selected')
+        safe = self.pick('safe')['token']
+        result = self.call('selectMany', [['a'], ['b'], ['safe']])
+        self.assertIn('replacement', result[0]['error'])
+        self.assertIn('No net', result[1]['error'])
+        self.assertEqual(result[2]['token'], safe)
+        (self.repo / 'dir').mkdir()
+        (self.repo / 'dir/file').write_text('not selected')
+        result = self.call('selectMany', [['dir'], ['safe']])
+        self.assertIn('error', result[0])
+        self.assertEqual(result[1]['token'], safe)
+
+    def test_ambiguous_directory_does_not_force_every_file_through_slow_fallback(self):
+        (self.repo / 'folder').mkdir()
+        (self.repo / 'folder/extra').write_text('not selected')
+        groups = [['folder']]
+        for i in range(63):
+            name = 'added-%02d' % i
+            (self.repo / name).write_text('new')
+            groups.append([name])
+        expected = self.pick('added-62')['token']
+        trace = self.home / 'git.jsonl'
+        self.env['GIT_TRACE2_EVENT'] = str(trace)
+        results = self.call('selectMany', groups)
+        self.assertIn('error', results[0])
+        self.assertTrue(all('token' in r for r in results[1:]))
+        self.assertEqual(results[-1]['token'], expected)
+        self.assertLess(sum(json.loads(line)['event'] == 'start' for line in trace.read_text().splitlines()), 80)
+
+    def test_bulk_initial_branch_matches_single_file_selection(self):
+        self.git('switch', '--orphan', 'empty')
+        self.scope.update(branch='empty', head='(initial)')
+        for name in ['tracked', 'untracked']:
+            (self.repo / name).write_text('new')
+        self.git('add', 'tracked')
+        groups = [['tracked'], ['untracked']]
+        self.assertEqual(self.call('selectMany', groups), [{'token': self.pick(*p)['token']} for p in groups])
+
     def test_mixed_and_untracked_preserve_unrelated_index(self):
         for name in ('a', 'b'):
             (self.repo / name).write_text('staged\n')

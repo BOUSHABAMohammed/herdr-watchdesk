@@ -66,23 +66,33 @@ export class Commit {
     const count = files.reduce((n, f) => n + Number(this.selected.has(f.path)), 0);
     const all = count === files.length;
     const where = id ? `directly in ${label(id)}` : 'in the whole worktree';
-    const hint = `${all ? 'Deselect' : 'Select'} all ${files.length} changed files ${where} for commit, including hidden and untracked files. ${count} selected.`;
+    const pending = Boolean(this.busy?.total && this.busy.id === id);
+    const hint = pending ? `Cancel selection ${where}. Keep previously selected files.`
+      : `${all ? 'Deselect' : 'Select'} all ${files.length} changed files ${where} for commit, including hidden and untracked files. ${count} selected.`;
     return div().id('bulk:' + id).role('button').accessibility_label(hint).tooltip(hint)
       .w(18).flex_none().text_size(16).text_color(count ? t.accent : t.foreground)
-      .when(!this.busy, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
-      .on_click((_, cx) => { cx.stop_propagation(); this.toggleMany(files, cx); })
-      .child(all ? '☑' : count ? '◩' : '☐');
+      .when(!this.busy || pending, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
+      .on_click((_, cx) => { cx.stop_propagation(); this.toggleMany(files, cx, id); })
+      .child(pending ? '…' : all ? '☑' : count ? '◩' : '☐');
   }
 
   clear(cx) {
-    if (!this.active() || this.busy) return;
+    if (!this.active() || (this.busy && !this.busy.total)) return;
+    this.busy = null;
     this.confirm = this.notice = null;
     this.selected.clear();
     cx.notify();
   }
 
-  toggleMany(files, cx) {
-    if (!this.active() || this.busy || !files.length) return;
+  toggleMany(files, cx, id = '') {
+    if (!this.active() || !files.length) return;
+    if (this.busy) {
+      if (this.busy.total && this.busy.id === id) {
+        this.busy = null;
+        cx.notify();
+      }
+      return;
+    }
     this.confirm = this.notice = null;
     const missing = files.filter(f => !this.selected.has(f.path));
     if (!missing.length) {
@@ -90,22 +100,31 @@ export class Commit {
       cx.notify();
       return;
     }
-    const batch = this.busy = { done: 0, total: missing.length };
+    const batch = this.busy = { id, done: 0, total: missing.length, waiting: Boolean(this.pendingRead) };
     const scope = { ...this.scope }, snapshot = this.view.data;
     const active = () => this.active() && this.scope.head === scope.head && this.busy === batch && this.view.data === snapshot;
     cx.notify();
     cx.spawn(async cx => {
       const additions = new Map(), skipped = [];
       try {
+        // A cancelled read may still be running. Don't stack up helper processes.
+        if (this.pendingRead) {
+          await this.pendingRead.catch(() => {});
+          if (!active()) return;
+          batch.waiting = false;
+          cx.notify();
+        }
         // Bound argv and helper runtime. Publish only once, after all chunks succeed.
         while (batch.done < batch.total) {
           if (!active()) return;
-          let chunk = missing.slice(batch.done, batch.done + 75);
+          let chunk = missing.slice(batch.done, batch.done + 300);
           while (chunk.length > 1 && JSON.stringify(chunk.map(pathsFor)).length > 48000) {
             chunk = chunk.slice(0, Math.ceil(chunk.length / 2));
           }
           const paths = chunk.map(pathsFor);
-          const results = await helper('selectMany', scope, paths);
+          const read = this.pendingRead = helper('selectMany', scope, paths);
+          const results = await read.finally(() => { if (this.pendingRead === read) this.pendingRead = null; });
+          if (!active()) return;
           if (!Array.isArray(results) || results.length !== chunk.length) throw new Error('Incomplete selection. Try again.');
           for (const [i, result] of results.entries()) {
             const path = chunk[i].path;
@@ -114,7 +133,7 @@ export class Commit {
             else throw new Error('Incomplete selection. Try again.');
           }
           batch.done += chunk.length;
-          cx.notify();
+          if (batch.done < batch.total) cx.notify();
         }
         if (!active()) return;
         const next = new Map([...this.selected, ...additions]);
@@ -125,9 +144,11 @@ export class Commit {
         if (skipped.length) this.notice = `${skipped.length} skipped · ${skipped.join('\n')}`;
       } catch (e) { if (active()) this.notice = String(e); }
       finally {
-        if (this.active() && this.view.data !== snapshot) this.notice = 'Git refreshed during selection. Check the files and try again.';
-        this.busy = null;
-        cx.notify();
+        if (this.busy === batch) {
+          if (this.active() && this.view.data !== snapshot) this.notice = 'Git refreshed during selection. Check the files and try again.';
+          this.busy = null;
+          cx.notify();
+        }
       }
     });
   }
@@ -201,11 +222,11 @@ export class Commit {
       .when(Boolean(this.uncertain), el => el.child(pickerList('commit-unknown', 92, [div().flex_none().whitespace_normal().child(this.uncertain)]))
         .child(button('I checked Git', cx => { this.uncertain = null; cx.notify(); }, t, !this.busy)))
       .when(Boolean(this.notice), el => el.child(pickerList('git-result', 84, [div().flex_none().whitespace_normal().child(this.notice)])))
-      .when(Boolean(this.busy?.total), el => el.child(`Checking files… ${this.busy.done}/${this.busy.total}`))
-      .when(Boolean(n), el => el.child(h_flex().items_center().gap(4)
+      .when(Boolean(this.busy?.total), el => el.child(this.busy.waiting ? 'Waiting for previous check…' : `Checking files… ${this.busy.done}/${this.busy.total}`))
+      .when(Boolean(n || this.busy?.total), el => el.child(h_flex().items_center().gap(4)
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).tooltip(this.scope.branch)
           .child(`${n} selected${hidden ? ` · ${hidden} not shown` : ''} · ${this.scope.branch}`))
-        .child(control('clear-commit-selection', 'Clear', cx => this.clear(cx), t, { enabled: !this.busy, tip: 'Clear commit selection' }))))
+        .child(control('clear-commit-selection', 'Clear', cx => this.clear(cx), t, { enabled: !this.busy || Boolean(this.busy.total), tip: 'Clear commit selection and cancel pending selection' }))))
       .child(Input.new(this.input).w_full().h(32).px(8).rounded(6).bg(t.raised))
       .when(Boolean(n && !upstream && !this.uncertain), el => el.child(div().whitespace_normal().text_size(12).text_color(t.muted)
         .child('No upstream. Commit locally, then set a tracking branch in Git to enable push.')))

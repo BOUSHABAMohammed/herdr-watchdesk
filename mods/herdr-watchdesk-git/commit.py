@@ -33,7 +33,7 @@ def validate(scope):
         raise ValueError('Resolve conflicts before committing.')
 
 
-def fingerprint(paths):
+def validate_paths(paths):
     if not paths or len(paths) != len(set(paths)):
         raise ValueError('Select distinct changed files.')
     for path in paths:
@@ -41,7 +41,79 @@ def fingerprint(paths):
             raise ValueError('Invalid path.')
     if len(paths) == 2 and paths[0].casefold() == paths[1].casefold():
         raise ValueError('Commit case-only renames in the terminal.')
-    records = git('status', '--porcelain=v1', '--no-renames', '--untracked-files=all', '-z', '--', *paths)
+
+
+def status_records(paths):
+    return git('status', '--porcelain=v1', '--no-renames', '--untracked-files=all', '-z', '--', *paths)
+
+
+def index_records(paths):
+    return git('ls-files', '--stage', '-z', '--', *paths)
+
+
+def net_paths(paths):
+    if git('rev-parse', '--verify', '--quiet', 'HEAD', optional=True):
+        return git('diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '-z', 'HEAD', '--', *paths)
+    return None
+
+
+def bulk_inputs(groups):
+    # Isolate ambiguous pathspecs without sending hundreds of unrelated files
+    # through the single-file fallback. Small ambiguous groups use it directly.
+    result = partition_inputs(groups)
+    if result is not None:
+        return result
+    if len(groups) <= 4:
+        return {}
+    mid = len(groups) // 2
+    return {**bulk_inputs(groups[:mid]), **bulk_inputs(groups[mid:])}
+
+
+def partition_inputs(groups):
+    # Only partition exact, independent literal paths. Git can also match a
+    # directory's descendants; never attribute those records to a single file.
+    owners = {}
+    for group in groups:
+        try:
+            validate_paths(group)
+        except ValueError:
+            continue
+        for path in group:
+            if path in owners:
+                return None
+            owners[path] = tuple(group)
+    if len(owners) < 2:
+        return {}
+    if any(str(parent) in owners for p in owners for parent in Path(p).parents):
+        return None
+    try:
+        ordered = sorted(owners)
+        records = status_records(ordered)
+        index = index_records(ordered)
+        net = net_paths(ordered)
+    except (ValueError, OSError):
+        return None
+    # Preserve Git's order within rename pairs, including each NUL terminator.
+    result = {group: ['', '', None if net is None else ''] for group in owners.values()}
+    for column, raw in enumerate((records, index, net)):
+        if not raw:
+            continue
+        for entry in raw.removesuffix('\0').split('\0'):
+            if column == 0:
+                path = entry[3:]
+            elif column == 1:
+                path = entry.partition('\t')[2]
+            else:
+                path = entry
+            if path not in owners:
+                return None
+            result[owners[path]][column] += entry + '\0'
+    return result
+
+
+def fingerprint(paths, inputs=None):
+    validate_paths(paths)
+    records = inputs[0] if inputs is not None else status_records(paths)
     changes = {}
     for entry in records.rstrip('\0').split('\0'):
         path = entry[3:]
@@ -50,12 +122,12 @@ def fingerprint(paths):
         changes[path] = entry[:2]
     if set(changes) != set(paths):
         raise ValueError('Paths changed or contain a nested repository. Refresh Git.')
-    index = git('ls-files', '--stage', '-z', '--', *paths)
+    index = inputs[1] if inputs is not None else index_records(paths)
     for entry in index.split('\0'):
         if entry and (entry.startswith('160000 ') or entry.partition('\t')[2] not in paths):
             raise ValueError('Review submodules and directory replacements separately.')
-    if git('rev-parse', '--verify', '--quiet', 'HEAD', optional=True):
-        net = git('diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '-z', 'HEAD', '--', *paths)
+    net = inputs[2] if inputs is not None else net_paths(paths)
+    if net is not None:
         if set(net.split('\0')) - {''} != {p for p, xy in changes.items() if xy != '??'}:
             raise ValueError('No net working change for a selected path. Review the index separately.')
     digest = hashlib.sha256((records + index).encode())
@@ -115,10 +187,12 @@ def run(action, scope, selected, message='', target=None):
     if action == 'selectMany':
         # Selection is read-only. Reuse the exact single-file and rename checks;
         # never turn a directory or an unvalidated path into a commit pathspec.
+        inputs = bulk_inputs(selected)
         results = []
         for paths in selected:
             try:
-                results.append({'token': fingerprint(paths)[0]})
+                raw = inputs.get(tuple(paths))
+                results.append({'token': fingerprint(paths, raw)[0]})
             except (ValueError, OSError) as error:
                 results.append({'error': str(error)[:240]})
         validate(scope)
