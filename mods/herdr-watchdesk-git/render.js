@@ -5,7 +5,7 @@ import { palette } from './reviewer/palette.js';
 import { changedRange } from './diff.js';
 import { replySummary } from './replies.js';
 import { describe } from './comments.js';
-import { wrapCell } from './lines.js';
+import { wrappedHeight, wrapCell } from './lines.js';
 import { inspectFinding } from './jobs.js';
 
 export const height = 24;
@@ -30,7 +30,7 @@ function code(spans, range, colors, t, emphasis) {
 function column(view, entry, side, t, colors, gutter) {
   const { row, index, size } = entry;
   const both = !view.split, left = side === 'before';
-  const cell = row[side], lines = entry[side];
+  const cell = row[side], lines = wrapCell(cell, entry.cols);
   const kind = row.kind === 'pair' ? (left ? '-' : '+') : row.kind;
   const color = kind === '-' ? red : green;
   const changed = cell && kind !== ' ';
@@ -93,8 +93,8 @@ export function diffList(view, t) {
   const cols = Math.max(4, Math.floor((width - (split ? gutter : 2 * gutter) - 42) / 8.5));
   if (view.paint?.rows !== rows || view.paint.cols !== cols || view.paint.editor !== view.editor) {
     const entries = rows.map((row, index) => {
-      const before = wrapCell(row.before, cols), after = wrapCell(row.after, cols);
-      return { row, index, before, after, size: height * Math.max(row.draft?.reply ? 2 : 1, before.length, after.length) };
+      const lines = Math.max(row.draft?.reply ? 2 : 1, wrappedHeight(row.before, cols), wrappedHeight(row.after, cols));
+      return { row, index, cols, size: height * lines };
     });
     if (view.editor) entries.splice(view.editor.at, 0, { row: { kind: 'editor' }, size: 144 });
     let y = 0;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { annotate, bucket, excerpt, formatReview, lineAnchor, updateDraft, validateDrafts } from '../mods/herdr-watchdesk-git/comments.js';
 import { parsePatch, displayRows } from '../mods/herdr-watchdesk-git/diff.js';
 import { revision } from '../mods/herdr-watchdesk-git/review.js';
-import { selectLines, wrapCell } from '../mods/herdr-watchdesk-git/lines.js';
+import { selectLines, wrapCell, wrappedHeight } from '../mods/herdr-watchdesk-git/lines.js';
 import { canRecover, deliver, recipients, renew, resolveTargets, sendProblem } from '../mods/herdr-watchdesk-git/delivery.js';
 
 const scope = { repo: { cwd: '/project', space: 's', on: null }, head: 'abcdef', branch: 'demo' };
@@ -26,6 +26,16 @@ test('wrapped code preserves tokens and line numbers regardless of the longest l
   assert.equal(lines[1][0].offset, 4);
   assert.equal(lines[1][0].cls, 'var');
   assert.equal(wrapCell({ spans: [{ text: '界'.repeat(200) }] }, 20).length, 20);
+});
+
+test('virtual diff heights match visible wrapping without constructing offscreen fragments', () => {
+  assert.equal(wrappedHeight(null, 10), 0);
+  const offscreen = { text: 'a'.repeat(8000), get spans() { assert.fail('offscreen styling'); } };
+  assert.equal(wrappedHeight(offscreen, 80), 100);
+  for (const text of ['', 'plain', 'abc界x', 'a🙂bc界ef', 'éèß', 'a\tb\t界', 'a👩‍💻b'.repeat(10)]) {
+    const cell = { text, spans: Array.from(text, (text, i) => ({ text, cls: String(i % 2) })) };
+    for (let cols = 4; cols < 50; cols++) assert.equal(wrappedHeight(cell, cols), wrapCell(cell, cols).length);
+  }
 });
 
 test('drag ranges work backwards, stop at folds, cap length and stay on the selected side', () => {

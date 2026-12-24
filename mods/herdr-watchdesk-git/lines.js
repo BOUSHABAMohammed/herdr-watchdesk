@@ -1,3 +1,18 @@
+// Layout needs every height, but only visible cells need styled fragments.
+// Parsed tabs are already expanded. Wide characters cannot straddle a wrap.
+export function wrappedHeight(cell, columns) {
+  if (!cell) return 0;
+  const text = cell.text;
+  if (!/[\t\u1100-\uffff]/.test(text)) return Math.max(1, Math.ceil(text.length / columns));
+  let lines = 1, n = 0;
+  for (const c of text) {
+    const size = c === '\t' ? 4 - n % 4 : c.codePointAt(0) >= 0x1100 ? 2 : 1;
+    if (n && n + size > columns) { lines++; n = 0; }
+    n += size;
+  }
+  return lines;
+}
+
 // Keep source coordinates intact. Wrapped fragments are only for painting.
 export function wrapCell(cell, columns) {
   if (!cell) return [];
