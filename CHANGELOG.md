@@ -4,10 +4,11 @@
 
 ### Git review
 
-- Open unified or equal-width split diffs in a reusable Review tab. Expand context, mark revisions reviewed, save checkpoints and draft questions on selected lines.
+- Open unified or equal-width split diffs in the Git panel, or in a reusable Review tab with verified Watchdesk close shortcuts. Expand context, mark revisions reviewed, save checkpoints and draft questions on selected lines.
 - Request a read-only independent review with Pi, Claude Code or Codex. Compare uncommitted changes, selected files, a branch, a commit or changes since a checkpoint. Preview the outgoing context before starting.
 - Approve correction requests separately. The optional macOS Pi companion can mirror verified replies and support one authorized follow-up check. Manual verification remains available.
 - Fold or unfold all folders and select whole files for local commits. Bulk selection is cancellable. Push requires confirmation and a supported same-name upstream.
+- Check committed contents and modes before pushing. If hooks change the selection, keep the local commit and stop for review.
 
 ### Installation and migration
 

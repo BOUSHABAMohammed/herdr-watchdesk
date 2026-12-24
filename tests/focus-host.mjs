@@ -4,7 +4,7 @@ export function resolve(name, context, next) {
   return next(name, context)
 }
 
-export const home = () => '/home', keys = () => []
+export const home = () => '/home', keys = () => pane?.bindings ?? []
 export const calls = []
 export let pane
 export function reset(current) {

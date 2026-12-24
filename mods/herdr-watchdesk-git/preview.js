@@ -2,9 +2,9 @@ import { View, div } from 'gpui-kit';
 import { button, closeButton } from './ui.js';
 import { pickerList } from './picker-list.js';
 import { h_flex, v_flex, TextareaState, VirtualListScrollHandle } from 'gpui-base';
-import { checking, closeOverlay, nextCommand, openOverlay, props, run, setShared, shared, theme } from 'herdr';
+import { checking, closeOverlay, layout, nextCommand, openOverlay, props, run, setShared, shared, theme } from 'herdr';
 import { patch, snapshot } from './git.js';
-import { exec, label, location, selectionKey } from './context.js';
+import { centerSafe, exec, label, location, selectionKey } from './context.js';
 import { displayRows, parsePatch } from './diff.js';
 import { diffList } from './render.js';
 import { inlineRows } from './replies.js';
@@ -17,16 +17,29 @@ import { adjacent, changeMark, fileKey, marksKey, revision } from './review.js';
 
 const modeKey = 'watchdesk.git.split';
 
+function showingReview(node) {
+  return node?.id === 'review-stack' ? node.active === 'review-preview' : node?.children?.some(showingReview);
+}
+
 export default class Preview extends View {
-  init(_, cx) {
+  choice() { return this.localChoice ?? shared(selectionKey); }
+
+  initPreview(cx) {
     this.handle = cx.focus_handle();
     this.scroll = VirtualListScrollHandle.new();
-    this.pending = new Map(); // Fallback if mod storage is full.
+    this.pending ??= new Map(); // Fallback if mod storage is full.
     this.dialog = Boolean(props()?.overlay);
     this.handle.focus();
     this.split = Boolean(shared(modeKey));
     if (!checking()) this.load(cx);
-    if (!this.dialog && !checking()) cx.spawn(async cx => {
+  }
+
+  init(_, cx) {
+    this.initPreview(cx);
+    if (this.dialog || checking()) return;
+    // keys.json can change without a view redraw. Retire stale Review tabs too.
+    cx.timer.every(500, () => { if (this.selection) this.protectCenter(); });
+    cx.spawn(async cx => {
       for (;;) {
         const command = await nextCommand();
         if (command === 'resume') {
@@ -53,13 +66,22 @@ export default class Preview extends View {
     });
   }
 
+  protectCenter() {
+    if (this.back || centerSafe()) return true;
+    if (showingReview(layout())) run('layout.select', { stack: 'review-stack', child: 'main' });
+    this.stash();
+    this.editor = this.key = this.selection = null;
+    if (shared(selectionKey)) setShared(selectionKey, null);
+    return false;
+  }
+
   async close() {
     this.stash();
     if (this.dialog) run('herdr-watchdesk-git.resume');
   }
 
   expand() {
-    if (!this.selection || !this.model || this.editor) return;
+    if (this.back || !centerSafe() || !this.selection || !this.model || this.editor) return;
     let top = 0, offset = this.scroll.offset().y;
     const sizes = this.paint?.sizes ?? [];
     while (top < sizes.length && offset >= sizes[top]) offset -= sizes[top++];
@@ -70,8 +92,9 @@ export default class Preview extends View {
     this.covered = true;
   }
 
-  closePreview() {
+  closePreview(cx) {
     if (!this.stash()) return;
+    if (this.back) return this.back(cx);
     if (this.dialog) closeOverlay(props().overlay);
     else {
       if (shared(selectionKey)?.at === this.selection?.at) setShared(selectionKey, null);
@@ -91,7 +114,7 @@ export default class Preview extends View {
   }
 
   begin(index, side, cx) {
-    if (this.editor || !this.version || this.selection.repo.history) return;
+    if (this.editor || !this.version || !this.selection || this.selection.repo.history) return;
     this.drag = { index, side };
     this.extend(index, cx);
   }
@@ -241,7 +264,7 @@ export default class Preview extends View {
   }
 
   load(cx) {
-    const choice = shared(selectionKey);
+    const choice = this.choice();
     const here = location();
     const selection = choice && here && choice.repo.space === here.space && choice.repo.tab === here.tab ? choice : null;
     const key = JSON.stringify(selection);
@@ -281,10 +304,14 @@ export default class Preview extends View {
     cx.spawn(async cx => {
       try {
         const data = await snapshot(exec, item.repo);
-        if (item !== this.selection || shared(selectionKey)?.at !== item.at) return;
+        if (item !== this.selection || this.choice()?.at !== item.at) return;
         const file = adjacent(data, item, direction);
         if (!file) this.message = 'No other change in this comparison. Choose a file in Git.';
-        else setShared(selectionKey, { ...item, file, findingId: null, at: Date.now() });
+        else {
+          const next = { ...item, file, findingId: null, at: Date.now() };
+          if (this.back) this.localChoice = next;
+          else setShared(selectionKey, next);
+        }
       } catch (e) { if (item === this.selection) this.message = String(e); }
       finally { if (item === this.selection) this.busy = false; cx.notify(); }
     });
@@ -303,7 +330,7 @@ export default class Preview extends View {
     cx.spawn(async cx => {
       try {
         const current = revision(await patch(exec, item.repo, item.file, 0));
-        if (item !== this.selection || shared(selectionKey)?.at !== item.at) return;
+        if (item !== this.selection || this.choice()?.at !== item.at) return;
         if (current !== version) this.message = 'Changed since opening. Reselect the file before marking it reviewed.';
         else {
           setShared(marksKey, changeMark(shared(marksKey) ?? {}, id, version));
@@ -316,6 +343,7 @@ export default class Preview extends View {
 
   render(cx) {
     const t = theme();
+    if (!checking() && !this.back && !this.dialog && !this.protectCenter()) return div();
     if (!checking() && !this.covered) this.load(cx);
     if (!this.editor && !this.drag && this.split !== Boolean(shared(modeKey))) {
       this.split = !this.split;
@@ -347,7 +375,7 @@ export default class Preview extends View {
           else this.scroll.scroll_to_bottom();
           return cx.notify();
         }
-        if (e.key === 'escape') this.closePreview();
+        if (e.key === 'escape') this.closePreview(cx);
         if (!this.dialog && e.key === 'e') this.expand();
         if (e.key === 'n' || e.key === 'p') this.move(e.key === 'n' ? 1 : -1, cx);
       })
@@ -356,8 +384,11 @@ export default class Preview extends View {
           .when(Boolean(item), el => el.tooltip(`${label(item.file.path)} · Home / End: first / last line`))
           .child(item ? `${item.branch} · ${item.file.group} / ${label(item.file.path)}` : 'Review'))
         .when(Boolean(this.keyboard), bar => bar.child('Keyboard: ' + this.keyboard))
-        .when(!this.dialog && Boolean(this.model) && !this.editor, bar => bar.child(action('Expand', () => this.expand(), 'Expand (E)')))
-        .child(this.dialog ? action('Back', () => this.closePreview(), 'Return (Escape)') : closeButton(() => this.closePreview(), t)))
+        .when(!this.dialog && !this.back && Boolean(this.model) && !this.editor, bar => bar.child(action('Expand', () => this.expand(), 'Expand (E)')))
+        .child(this.dialog || this.back ? action('Back', (_, cx) => this.closePreview(cx), 'Return (Escape)') : closeButton(() => this.closePreview(), t)))
+      .when(Boolean(this.back), el => el.child(div().px(10).pb(5).text_size(12).whitespace_normal().text_color(t.muted)
+        .child('Side preview · Esc to return. Close shortcuts may close the terminal.')
+        .tooltip('Use Watchdesk’s layout close shortcuts to enable the center Review tab.')))
       .when(Boolean(item && !this.editor), el => el.child(h_flex().px(10).pb(7).gap(5).items_center().flex_wrap()
         .child(action('‹', (_, cx) => this.move(-1, cx), 'Previous change (P)'))
         .child(action('›', (_, cx) => this.move(1, cx), 'Next change (N)'))

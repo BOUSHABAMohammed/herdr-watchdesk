@@ -1,6 +1,6 @@
 import { div } from 'gpui-kit';
 import { h_flex, v_flex, Input, InputState } from 'gpui-base';
-import { appHome } from 'herdr';
+import { appHome, setShared, shared } from 'herdr';
 import { exec, label, location, visible } from './context.js';
 import { button as control } from './ui.js';
 import { pickerList } from './picker-list.js';
@@ -24,8 +24,10 @@ async function helper(action, scope, files, message, target) {
       throw new Error(result.stderr.trim() || 'No response from Git.');
     }
     const value = JSON.parse(result.stdout);
-    if (action === 'commit' && (typeof value !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value) || value === scope.head)) {
-      throw new Error('Missing commit receipt.');
+    if (action === 'commit') {
+      const head = target ? value?.head : value;
+      if (typeof head !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head) || head === scope.head ||
+          (target && typeof value?.verified !== 'boolean')) throw new Error('Missing commit receipt.');
     }
     if (action === 'push' && value !== 'Pushed') throw new Error('Missing push receipt.');
     return value;
@@ -52,9 +54,26 @@ export class Commit {
   constructor(view, data) {
     this.view = view;
     this.scope = { cwd: data.repo.cwd, branch: data.branch, head: data.head };
+    this.holdKey = `watchdesk.git.push-hold:${this.scope.cwd}`;
     this.selected = new Map();
     this.input = InputState.new({ placeholder: 'Commit message' });
     this.input.on('change', (_, cx) => { this.confirm = null; cx.notify(); });
+  }
+
+  // A later push from the same checkout may include this unverified ancestor.
+  // Do not clear it merely because HEAD changed or the panel was reloaded.
+  get pushHold() {
+    const head = this.unsavedHold || shared(this.holdKey);
+    return head && `Committed ${head.slice(0, 8)} locally. Not pushed: Git could not confirm the selected contents and modes. Review git show ${head} before pushing.`;
+  }
+
+  acknowledgeHold(held, cx) {
+    if (this.busy || this.pushHold !== held) return;
+    try {
+      if (!this.unsavedHold) setShared(this.holdKey, null);
+      this.unsavedHold = null;
+    } catch { this.notice = 'Could not save acknowledgment. Check local storage.'; }
+    cx.notify();
   }
 
   active() {
@@ -171,7 +190,7 @@ export class Commit {
 
   submit(push, cx) {
     const files = [...this.selected.values()], message = this.input.value().trim();
-    if (!this.active() || this.busy || this.uncertain || !files.length || !message || (push && !this.view.data.upstream)) return;
+    if (!this.active() || this.busy || this.uncertain || !files.length || !message || (push && (this.pushHold || !this.view.data.upstream))) return;
     const target = push && this.confirm?.message === message ? this.confirm.target : null;
     this.confirm = this.notice = null;
     this.busy = true;
@@ -185,11 +204,24 @@ export class Commit {
           return;
         }
         if (!this.active()) return;
-        head = await helper('commit', this.scope, files, message, target);
+        const receipt = await helper('commit', this.scope, files, message, target);
+        head = target ? receipt.head : receipt;
         this.selected.clear();
         if (this.input.value().trim() === message) this.input.set_value('');
         this.scope.head = head;
+        if (target && receipt.verified !== true) {
+          try { setShared(this.holdKey, head); }
+          catch {
+            this.unsavedHold = head;
+            this.notice = 'Could not persist the push warning. Review the commit before reloading.';
+          }
+          return;
+        }
         this.notice = `Committed ${head.slice(0, 8)}`;
+        if (target && this.pushHold) {
+          this.notice += ' · Push held. Review the earlier commit first.';
+          return;
+        }
         if (target) {
           await helper('push', this.scope, [], '', target);
           this.notice += ` · Pushed to ${target.remote}`;
@@ -215,12 +247,14 @@ export class Commit {
   }
 
   render(t, hidden = 0) {
-    const n = this.selected.size, target = this.confirm?.target;
+    const n = this.selected.size, target = this.confirm?.target, held = this.pushHold;
     const can = Boolean(!this.busy && !this.uncertain && n && this.input.value().trim());
     const upstream = this.view.data.upstream;
     return v_flex().gap(6).px(8).flex_none()
       .when(Boolean(this.uncertain), el => el.child(pickerList('commit-unknown', 92, [div().flex_none().whitespace_normal().child(this.uncertain)]))
         .child(button('I checked Git', cx => { this.uncertain = null; cx.notify(); }, t, !this.busy)))
+      .when(Boolean(held), el => el.child(pickerList('git-held', 92, [div().flex_none().whitespace_normal().child(held)]))
+        .child(button('I reviewed the commit', cx => this.acknowledgeHold(held, cx), t, !this.busy)))
       .when(Boolean(this.notice), el => el.child(pickerList('git-result', 84, [div().flex_none().whitespace_normal().child(this.notice)])))
       .when(Boolean(this.busy?.total), el => el.child(this.busy.waiting ? 'Waiting for previous check…' : `Checking files… ${this.busy.done}/${this.busy.total}`))
       .when(Boolean(n || this.busy?.total), el => el.child(h_flex().items_center().gap(4)
@@ -230,11 +264,11 @@ export class Commit {
       .child(Input.new(this.input).w_full().h(32).px(8).rounded(6).bg(t.raised))
       .when(Boolean(n && !upstream && !this.uncertain), el => el.child(div().whitespace_normal().text_size(12).text_color(t.muted)
         .child('No upstream. Commit locally, then set a tracking branch in Git to enable push.')))
-      .when(Boolean(target), el => el.child(div().whitespace_normal().child(`Push ${this.scope.branch} and earlier unpushed commits to ${target.remote}/${target.ref.slice(11)}?`)))
+      .when(Boolean(target), el => el.child(div().whitespace_normal().child(`Push ${this.scope.branch} and earlier unpushed commits to ${target.remote}/${target.ref.slice(11)}?${target.separatePushUrl ? ' Push URL differs from fetch. Check the remote in Git first.' : ''}`)))
       .child(h_flex().gap(5).flex_wrap()
         .child(button(target ? 'Cancel' : 'Commit', cx => {
           if (target) { this.confirm = null; cx.notify(); } else this.submit(false, cx);
         }, t, Boolean(target || can)))
-        .child(div().flex_1()).child(button(target ? 'Confirm commit & push' : 'Commit and Push', cx => this.submit(true, cx), t, Boolean(can && upstream))));
+        .child(div().flex_1()).child(button(target ? 'Confirm commit & push' : 'Commit and Push', cx => this.submit(true, cx), t, Boolean(can && upstream && !held))));
   }
 }

@@ -111,7 +111,7 @@ def partition_inputs(groups):
     return result
 
 
-def fingerprint(paths, inputs=None):
+def fingerprint(paths, inputs=None, expected=None, algorithm=None):
     validate_paths(paths)
     records = inputs[0] if inputs is not None else status_records(paths)
     changes = {}
@@ -141,14 +141,28 @@ def fingerprint(paths, inputs=None):
             digest.update(b'deleted\0')
             continue
         digest.update(f'{info.st_mode}:{info.st_size}:'.encode())
+        # For Commit and Push derive the expected tree from the very same bytes
+        # as the selection token. The index may still contain a different version.
+        blob = hashlib.new(algorithm) if expected is not None else None
         if stat.S_ISLNK(info.st_mode):
-            digest.update(os.readlink(os.fsencode(path)))
+            mode = '120000'
+            link = os.readlink(os.fsencode(path))
+            digest.update(link)
+            if blob:
+                blob.update(f'blob {len(link)}\0'.encode() + link)
         elif stat.S_ISREG(info.st_mode):
+            mode = '100755' if info.st_mode & stat.S_IXUSR else '100644'
+            if blob:
+                blob.update(f'blob {info.st_size}\0'.encode())
             with p.open('rb') as source:
                 for block in iter(lambda: source.read(1024 * 1024), b''):
                     digest.update(block)
+                    if blob:
+                        blob.update(block)
         else:
             raise ValueError('Only regular files and symbolic links can be committed here.')
+        if blob:
+            expected[path] = (mode, blob.hexdigest())
     return digest.hexdigest(), [p for p, xy in changes.items() if xy == '??']
 
 
@@ -177,7 +191,28 @@ def destination(scope):
     urls = git('remote', 'get-url', '--push', '--all', remote).splitlines()
     if len(urls) != 1 or git('config', '--bool', '--get', f'remote.{remote}.mirror', optional=True) == 'true':
         raise ValueError('Use a single non-mirror push destination.')
-    return {'remote': remote, 'ref': branch, 'urlId': hashlib.sha256(urls[0].encode()).hexdigest()}
+    fetch = git('remote', 'get-url', remote)
+    return {'remote': remote, 'ref': branch, 'urlId': hashlib.sha256(urls[0].encode()).hexdigest(),
+            'separatePushUrl': urls[0] != fetch}
+
+
+def preflight_tree(expected, head):
+    regular = [path for path, (mode, _) in expected.items() if mode != '120000']
+    if not regular:
+        return
+    # Do not run extra custom clean filters just to verify a push. For ordinary
+    # files compare Git's would-be blob (including CRLF conversion) to raw bytes.
+    attrs = git('check-attr', '-z', 'filter', '--', *regular).split('\0')[2::3]
+    if len(attrs) != len(regular) or any(value not in ('unset', 'unspecified') for value in attrs):
+        raise ValueError('Selected files use a Git filter. Commit locally and review before pushing.')
+    if git('hash-object', '--', *regular).splitlines() != [expected[path][1] for path in regular]:
+        raise ValueError('Git would store different bytes. Check normalization or changes; commit locally instead.')
+    if git('config', '--get', '--bool', 'core.fileMode', optional=True) == 'false':
+        # commit --only starts its temporary index at HEAD, not the user's index.
+        prior = committed_entries(head, regular)
+        for path in regular:
+            mode = prior.get(path, ('100644',))[0]
+            expected[path] = ('100755' if mode == '100755' else '100644', expected[path][1])
 
 
 def run(action, scope, selected, message='', target=None):
@@ -210,8 +245,13 @@ def run(action, scope, selected, message='', target=None):
     # before intent-to-add rather than consume the host's entire 180s timeout.
     deadline = time.monotonic() + 90
     paths, fresh = [], []
+    expected = {} if target else None
+    # A push always has an existing, validated HEAD.
+    algorithm = {40: 'sha1', 64: 'sha256'}.get(len(scope['head'])) if target else None
+    if target and not algorithm:
+        raise ValueError('Cannot verify Git object format. Commit locally instead.')
     for item in selected:
-        token, new = fingerprint(item['paths'])
+        token, new = fingerprint(item['paths'], expected=expected, algorithm=algorithm)
         if time.monotonic() >= deadline:
             raise ValueError('Checking files took too long. Commit smaller groups instead.')
         if token != item['token']:
@@ -220,12 +260,16 @@ def run(action, scope, selected, message='', target=None):
         fresh.extend(new)
     if len(paths) != len(set(paths)):
         raise ValueError('Overlapping paths. Refresh Git.')
-    if target and destination(scope) != target:
-        raise ValueError('Push destination changed.')
+    if target:
+        if destination(scope) != target:
+            raise ValueError('Push destination changed.')
+        preflight_tree(expected, scope['head'])
+        if time.monotonic() >= deadline:
+            raise ValueError('Checking files took too long. Commit smaller groups instead.')
     validate(scope)
     # Anything after this boundary may have written to Git, including on timeout.
     try:
-        return commit(scope, paths, fresh, message)
+        return commit(scope, paths, fresh, message, expected)
     except Exception as error:
         raise UnconfirmedCommit(str(error)) from error
 
@@ -234,7 +278,20 @@ class UnconfirmedCommit(Exception):
     pass
 
 
-def commit(scope, paths, fresh, message):
+def committed_entries(head, paths):
+    # Missing paths (including the source of a rename) represent deletions.
+    entries = {}
+    for line in git('ls-tree', '-r', '-z', head, '--', *paths).split('\0'):
+        if line:
+            meta, path = line.split('\t', 1)
+            mode, kind, oid = meta.split()
+            if kind != 'blob' or path in entries:
+                raise ValueError('Unexpected tree entry.')
+            entries[path] = (mode, oid)
+    return entries
+
+
+def commit(scope, paths, fresh, message, expected):
     # --only ignores unrelated staged changes. Git needs an intent entry for new files.
     if fresh:
         git('add', '--intent-to-add', '--', *fresh)
@@ -246,9 +303,20 @@ def commit(scope, paths, fresh, message):
         raise
     head = git('rev-parse', 'HEAD')
     parents = git('rev-list', '--parents', '-n', '1', head).split()[1:]
-    expected = [] if scope['head'] == '(initial)' else [scope['head']]
+    expected_parents = [] if scope['head'] == '(initial)' else [scope['head']]
     actual = git('diff-tree', '--root', '--no-renames', '--no-commit-id', '--name-only', '-r', '-z', head)
-    if parents != expected or set(actual.rstrip('\0').split('\0')) != set(paths):
+    if parents != expected_parents:
+        raise ValueError('Unexpected commit history. Inspect Git before pushing.')
+    same_paths = set(actual.rstrip('\0').split('\0')) == set(paths)
+    if expected is not None:
+        # The commit exists. Return a distinct receipt, never a push permit,
+        # if hooks, concurrent writers, filters or normalization changed it.
+        try:
+            verified = same_paths and committed_entries(head, paths) == expected
+        except (ValueError, OSError):
+            verified = False
+        return {'head': head, 'verified': verified}
+    if not same_paths:
         raise ValueError('Commit completed with unexpected changes. Inspect Git before pushing.')
     return head
 

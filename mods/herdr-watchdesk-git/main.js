@@ -3,7 +3,7 @@ import { h_flex, v_flex, Scrollbar, ScrollHandle } from 'gpui-base';
 import { agents, checking, nextCommand, props, run, setShared, shared, theme } from 'herdr';
 import { Checkpoints } from './checkpoints.js';
 import { folders, snapshot } from './git.js';
-import { exec, label, location, selectionKey, visible } from './context.js';
+import { centerSafe, exec, label, location, selectionKey, visible } from './context.js';
 import Preview from './preview.js';
 import ReviewDialog, { openReview, readReview } from './dialog.js';
 import { sameFile } from './comments.js';
@@ -66,12 +66,20 @@ export default class Git extends View {
     });
   }
 
-  async close() { this.settings?.close?.(); await this.preview?.close(); }
+  async close() { this.settings?.close?.(); this.dismissSide(); await this.preview?.close(); }
+
+  dismissSide() {
+    if (!this.side) return;
+    this.side.stash();
+    this.side.editor = this.side.key = this.side.selection = null;
+    this.side = null;
+  }
 
   sync(cx, force = false) {
     const target = visible() ? location() : null;
     const key = JSON.stringify(target);
     if (key !== this.key) {
+      this.dismissSide();
       this.key = key;
       this.points.reset();
       this.jobs.reset();
@@ -148,14 +156,27 @@ export default class Git extends View {
   }
 
   open(file, cx, findingId = null, job = null) {
-    if (!visible() || this.key !== JSON.stringify(location()) || !this.data) return;
+    if (this.side || !visible() || this.key !== JSON.stringify(location()) || !this.data) return;
     if (job && shared(reviewKey(this.data))?.token !== job.token) return;
     if (!(job?.history ? job.manifest : this.data.files).includes(file)) return;
     const { branch, head } = this.data;
     const repo = job?.history ? { ...this.data.repo, history: job.history } : this.data.repo;
     try {
+      const choice = { repo, branch, head, file, findingId, at: Date.now() };
+      if (!centerSafe()) {
+        // Keep the real terminal in view. No shared selection or Review tab:
+        // neither a native close command nor a restored stack can target a hidden task.
+        const side = new Preview();
+        side.localChoice = choice;
+        side.pending = this.sidePending ??= new Map();
+        side.back = event => { this.dismissSide(); event.notify(); };
+        side.initPreview(cx);
+        this.side = side;
+        cx.notify();
+        return;
+      }
       // Only selection metadata crosses views. Never persist patch contents.
-      setShared(selectionKey, { repo, branch, head, file, findingId, at: Date.now() });
+      setShared(selectionKey, choice);
       run('layout.select', { stack: 'review-stack', child: 'review-preview' });
     } catch (e) { this.error = String(e); cx.notify(); }
   }
@@ -258,6 +279,7 @@ export default class Git extends View {
     if (this.outgoing) return outgoingView(this.outgoing, theme());
     if (this.finding) return findingView(this.finding, theme());
     if (this.preview) return this.preview.render(cx);
+    if (this.side && this.key === JSON.stringify(location())) return this.side.render(cx);
     if (!checking()) this.sync(cx);
     const t = theme(), data = this.data, summary = data?.summary;
     const drafts = data ? readReview(data).drafts : [];

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import test from 'node:test';
-import { div, pane, reset } from './focus-host.mjs';
+import { calls, div, pane, reset } from './focus-host.mjs';
 
 register('./focus-host.mjs', import.meta.url);
 const { default: Git } = await import('../mods/herdr-watchdesk-git/main.js');
 const { Commit } = await import('../mods/herdr-watchdesk-git/commit.js');
-const { location } = await import('../mods/herdr-watchdesk-git/context.js');
+const { centerSafe, location, selectionKey } = await import('../mods/herdr-watchdesk-git/context.js');
 const nodes = el => typeof el === 'object' && el ? [el, ...el.childNodes.flatMap(nodes)] : [];
 
 function fixture(count, respond) {
@@ -32,6 +32,49 @@ function fixture(count, respond) {
   const click = id => { find(id).click(null, cx); return pending; };
   return { view, commit, tree, click, find, batches, stops: () => stops };
 }
+
+test('only both verified close bindings allow a center preview; stock and conflicting shortcuts keep terminals visible', () => {
+  const stock = [{ keys: 'cmd-w', action: 'tab.close', section: 'global' }, { keys: 'cmd-shift-w', action: 'pane.close', section: 'global' }];
+  const tab = { keys: 'cmd-w', action: 'herdr-watchdesk.close-tab', section: 'layout:fixture' };
+  const closePane = { keys: 'cmd-shift-w', action: 'herdr-watchdesk.close-pane', section: 'layout:fixture' };
+  const cx = { focus_handle: () => ({ focus() {} }), notify() {} };
+  for (const overrides of [[], [tab], [closePane], [tab, { ...closePane, section: 'layout:other' }],
+    [tab, closePane, { ...stock[0], keys: 'ctrl-w' }], [tab, closePane, { ...stock[0], section: 'terminal' }], [tab, closePane, { ...stock[1], section: 'mod:herdr-watchdesk-git' }]]) {
+    const { view } = fixture(2);
+    pane.bindings = [...stock, ...overrides];
+    pane.shared = { layout: 'fixture' };
+    assert.equal(centerSafe(), false);
+    view.open(view.data.files[0], cx);
+    assert.equal(view.side.choice().file.path, 'README.md');
+    assert.equal(pane.shared[selectionKey], undefined);
+    view.side.expand();
+    assert.equal(calls.length, 0);
+    view.side.closePreview(cx);
+    assert.equal(view.side, null);
+  }
+  const { view } = fixture(2);
+  pane.shared = { layout: 'fixture' };
+  pane.bindings = [...stock, tab, closePane, { ...stock[0], section: 'layout:other' },
+    { ...stock[0], section: 'mod:other', action: 'overlay.close' }];
+  view.open(view.data.files[0], cx);
+  assert.equal(pane.shared[selectionKey].file.path, 'README.md');
+  assert.deepEqual(calls.at(-1), ['layout.select', { stack: 'review-stack', child: 'review-preview' }]);
+});
+
+test('removing a close binding retires a saved center preview and keeps its editor draft', async () => {
+  const { default: Preview } = await import('../mods/herdr-watchdesk-git/preview.js');
+  const { view } = fixture(3);
+  pane.layout = { children: [{ id: 'review-stack', active: 'review-preview' }] };
+  const selection = { ...view.data, file: view.data.files[0] };
+  pane.shared = { layout: 'fixture', [selectionKey]: selection };
+  const preview = Object.assign(new Preview(), { selection, version: 'old', expanded: new Set(), pending: new Map(),
+    editor: { input: { value: () => 'still typing' } } });
+  const pending = preview.pendingKey();
+  assert.equal(preview.protectCenter(), false);
+  assert.equal(pane.shared[pending].text, 'still typing');
+  assert.equal(pane.shared[selectionKey], null);
+  assert.deepEqual(calls.at(-1), ['layout.select', { stack: 'review-stack', child: 'main' }]);
+});
 
 test('Git totals distinguish unavailable counts, measured zeroes and partial coverage', () => {
   const { view, find, tree } = fixture(3);
@@ -227,9 +270,51 @@ test('a confirmed pre-write rejection keeps the selection and does not claim an 
   assert.equal(commit.selected.size, 2);
 });
 
+test('a known local commit only proceeds to push with positive tree verification', async () => {
+  for (const verified of [false, true]) {
+    const { view, commit, click, find } = fixture(2);
+    await click('bulk:');
+    view.data.upstream = 'origin/main';
+    view.sync = () => {};
+    commit.input.set_value('example');
+    const actions = [], head = 'b'.repeat(40);
+    pane.exec = async (_, argv) => {
+      const [action] = JSON.parse(argv.at(-1));
+      actions.push(action);
+      const result = action === 'destination' ? { remote: 'origin', ref: 'refs/heads/main', urlId: 'a'.repeat(64) }
+        : action === 'commit' ? { head, verified } : 'Pushed';
+      return { code: 0, stdout: JSON.stringify(result) };
+    };
+    await click('Commit and Push');
+    await click('Confirm commit & push');
+    assert.deepEqual(actions, verified ? ['destination', 'commit', 'push'] : ['destination', 'commit']);
+    assert.equal(commit.scope.head, head);
+    assert.equal(commit.input.value(), '');
+    assert.equal(commit.selected.size, 0);
+    assert.ok(!commit.uncertain);
+    if (!verified) {
+      assert.match(commit.pushHold, /Committed .* locally.*Not pushed/);
+      const reloaded = new Commit(view, { ...view.data, head });
+      assert.equal(reloaded.pushHold, commit.pushHold);
+      const stale = commit.pushHold;
+      pane.shared[commit.holdKey] = 'c'.repeat(40);
+      commit.acknowledgeHold(stale, { notify() {} });
+      assert.match(commit.pushHold, /cccccccc/);
+      view.data.head = head;
+      commit.input.set_value('next');
+      commit.selected.set('another', {});
+      commit.submit(true, { spawn: assert.fail });
+      assert.equal(Object.hasOwn(find('Commit and Push'), 'click'), false);
+      await click('I reviewed the commit');
+      assert.equal(Object.hasOwn(find('Commit and Push'), 'click'), true);
+    }
+  }
+});
+
 test('lost or malformed commit receipts block retries and never start a push', async () => {
   for (const result of [new Error('host timeout'), { code: -1, stdout: '', stderr: 'stopped' },
-    { code: 0, stdout: 'null' }, { code: 0, stdout: 'truncated' }]) {
+    { code: 0, stdout: 'null' }, { code: 0, stdout: JSON.stringify('b'.repeat(40)) },
+    { code: 0, stdout: JSON.stringify({ head: 'b'.repeat(40), verified: 'false' }) }, { code: 0, stdout: 'truncated' }]) {
     const { view, commit, click, find } = fixture(2);
     await click('bulk:');
     view.data.upstream = 'origin/main';

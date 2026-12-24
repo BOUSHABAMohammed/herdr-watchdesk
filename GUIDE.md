@@ -116,7 +116,7 @@ This copies the sidebar, tabs and Git mods, the layout and its preview. The opti
 
 Optional shortcuts: `python3 install.py --keys` also adds Cmd Shift I, J and E to `keys.json`, plus Watchdesk overrides for the default Cmd W and Cmd Shift W close commands. Custom bindings are preserved. Herdr then treats `keys.json` as yours and stops adding new default shortcuts to it on upgrades. The installer refuses a missing or symlinked `keys.json`. You can instead bind `herdr-watchdesk.inbox`, `herdr-watchdesk.next` and `herdr-watchdesk.reveal` by hand.
 
-For manual installation, copy all three folders under `mods` and both files under `layouts` into the corresponding Herdr directories. Use **Esc** or the Review tab’s close button to leave a diff. Native close commands can target the hidden terminal unless the layout has Watchdesk’s `close-tab` and `close-pane` bindings.
+For manual installation, copy all three folders under `mods` and both files under `layouts` into the corresponding Herdr directories. By default, diffs open in the Git panel so the terminal stays visible. Use **Back** or **Esc**. For the center Review tab and **Expand**, bind Cmd W to `herdr-watchdesk.close-tab` and Cmd Shift W to `herdr-watchdesk.close-pane` in `layout:herdr-watchdesk`, as in `keys.json`. Watchdesk falls back to the panel if it cannot verify both shortcuts or detects conflicting native close bindings. Close the preview before editing bindings. Direct native close commands can still end a terminal; Watchdesk does not intercept them.
 
 Restart Herdr and choose **Herdr Watchdesk** in Settings → Look. To verify from the Herdr home, run
 
@@ -150,11 +150,11 @@ The installer refuses unmanaged or edited copies. If installed manually, keep ma
 
 ![A question drafted on the new side of a split diff, with the original task and six changed files visible.](git-review.png)
 
-1. In a trusted checkout, open **Git** and click a file name, not its checkbox. **Split** puts the old and new versions side by side. Click the unchanged-lines row for context. **E** expands the diff, **N** and **P** move between changes, and **Esc** returns or cancels an editor.
+1. In a trusted checkout, open **Git** and click a file name, not its checkbox. **Split** puts the old and new versions side by side. Click the unchanged-lines row for context. In the center Review tab, **E** expands the diff. **N** and **P** move between changes, and **Esc** returns or cancels an editor.
 2. Click or drag across lines on one side. Type a question such as “Should express delivery still cost $12 on orders over $50?” and choose **Add**. This saves a draft. Use **Review comments** to check the recipient and preview the message. A shared worktree does not prove which agent made the change.
 3. For a second opinion, choose **AI review…**, check the scope, reviewer and outgoing diff, then decide whether to start. Accepting a finding does not authorize edits. Sending a correction request requires separate approval. [Reviewer setup, scopes and verification](prototypes/review/README.md).
 4. **Mark reviewed** tracks this version; it does not select it for commit. Use checkboxes for whole files, including both staged and unstaged edits. A folder checkbox covers its direct files. Folding does not deselect anything. Inspect the selected count before committing.
-5. **Commit** is local. **Commit and Push** requires a supported same-name upstream and can include earlier unpushed commits. If the outcome is unknown, wait for hooks to finish, then check `git log -1` and `git status` before retrying.
+5. **Commit** is local. **Commit and Push** requires a supported same-name upstream and can include earlier unpushed commits. Check the remote if its push URL differs from its fetch URL. Filters or line-ending conversions may require a local commit instead. If the resulting commit differs from the selected contents or modes, Watchdesk skips the push. Inspect `git show <commit>` before acknowledging the warning. Acknowledging does not push. If the outcome is unknown, wait for hooks to finish, then check `git log -1` and `git status` before retrying.
 
 ## Moving work
 

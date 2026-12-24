@@ -211,6 +211,64 @@ class CommitTests(unittest.TestCase):
         self.scope.update(branch='first', head='(initial)')
         self.call('destination', [], error='tracking branch')
 
+    def push_target(self):
+        remote = self.home / 'bare'
+        self.git('clone', '-q', '--bare', '.', str(remote))
+        self.git('remote', 'add', 'origin', str(remote))
+        self.git('fetch', '-q', 'origin')
+        self.git('branch', '--set-upstream-to=origin/feature/new')
+        return self.call('destination', [])
+
+    def test_rewriting_hook_keeps_local_commit_without_push_permit(self):
+        target = self.push_target()
+        hook = self.repo / '.git/hooks/pre-commit'
+        for change in ('printf "reformatted\\n" > a', 'chmod +x a'):
+            (self.repo / 'a').write_text('selected\n')
+            hook.write_text('#!/bin/sh\nset -e\n' + change + '\ngit add -- a\n')
+            hook.chmod(0o700)
+            result = self.call('commit', [self.pick('a')], 'formatted', target)
+            self.assertEqual(result, {'head': self.git('rev-parse', 'HEAD'), 'verified': False})
+            self.scope['head'] = result['head']
+            self.assertNotEqual(self.git('rev-parse', '@{u}'), result['head'])
+
+    def test_tree_verification_covers_absence_rename_links_and_mixed_changes(self):
+        target = self.push_target()
+        self.git('mv', 'a', 'renamed')
+        (self.repo / 'renamed').write_text('working version\n')
+        (self.repo / 'b').unlink()
+        (self.repo / 'link').symlink_to('renamed')
+        (self.repo / 'new\tfile').write_text('new\n')
+        result = self.call('commit', [self.pick('a', 'renamed'), self.pick('b'), self.pick('link'),
+                                      self.pick('new\tfile')], 'checked paths', target)
+        self.assertEqual(result, {'head': self.git('rev-parse', 'HEAD'), 'verified': True})
+        self.assertEqual(self.git('show', 'HEAD:renamed'), 'working version')
+
+    def test_normalization_does_not_silently_authorize_different_bytes(self):
+        target = self.push_target()
+        self.git('config', 'core.autocrlf', 'true')
+        (self.repo / 'a').write_bytes(b'new line\r\n')
+        chosen = self.pick('a')
+        self.call('commit', [chosen], 'normalized', target, error='different bytes')
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.scope['head'])
+        self.call('commit', [chosen], 'normalized')
+        self.assertEqual(self.git('show', 'HEAD:a'), 'new line')
+
+    def test_filter_refusal_precedes_commit_and_ignored_file_mode_follows_head(self):
+        target = self.push_target()
+        (self.repo / 'a').write_text('changed\n')
+        (self.repo / '.gitattributes').write_text('a filter=example\n')
+        self.call('commit', [self.pick('a')], 'filtered', target, error='Git filter')
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.scope['head'])
+        (self.repo / '.gitattributes').unlink()
+        self.git('config', 'core.fileMode', 'false')
+        (self.repo / 'a').chmod(0o755)
+        self.git('update-index', '--chmod=+x', 'a')
+        self.assertTrue(self.git('ls-files', '--stage', 'a').startswith('100755'))
+        (self.repo / 'a').write_text('additional work\n')
+        result = self.call('commit', [self.pick('a')], 'text only', target)
+        self.assertTrue(result['verified'])
+        self.assertTrue(self.git('ls-tree', 'HEAD', 'a').startswith('100644'))
+
     def test_push_only_confirmed_commit_to_local_upstream(self):
         remote = str(self.home / 'origin.git')
         self.git('init', '-q', '--bare', remote)
@@ -219,8 +277,12 @@ class CommitTests(unittest.TestCase):
         self.git('push', '-qu', 'origin', 'HEAD')
         target = self.call('destination', [])
         (self.repo / 'a').write_text('changed')
-        self.scope['head'] = self.call('commit', [self.pick('a')], 'push test', target)
+        receipt = self.call('commit', [self.pick('a')], 'push test', target)
+        self.assertIs(receipt['verified'], True)
+        self.scope['head'] = receipt['head']
+        self.assertFalse(target['separatePushUrl'])
         self.git('remote', 'set-url', '--push', 'origin', remote + '.elsewhere')
+        self.assertTrue(self.call('destination', [])['separatePushUrl'])
         self.call('push', [], '', target, error='destination changed')
         self.git('remote', 'set-url', '--push', 'origin', remote)
         self.call('push', [], '', target)

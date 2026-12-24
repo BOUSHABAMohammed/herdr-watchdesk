@@ -1,4 +1,4 @@
-import { appHome, exec as hostExec, focused, layout, panes, spaces, writeTextFile } from 'herdr';
+import { appHome, exec as hostExec, focused, keys, layout, panes, shared, spaces, writeTextFile } from 'herdr';
 
 // Resolve the bundled helper only from the host, never from saved selections or the worktree.
 export const exec = Object.assign((...args) => hostExec(...args), {
@@ -39,6 +39,26 @@ export const exec = Object.assign((...args) => hostExec(...args), {
 
 export const selectionKey = 'watchdesk.git.selection';
 export const label = text => text.replace(/[\x00-\x1f\x7f]/g, c => JSON.stringify(c).slice(1, -1));
+
+// The center stack hides a real terminal. Never assume that a previous install,
+// the active layout, or a more specific focus section still protects it.
+export function centerSafe() {
+  try {
+    const name = shared('layout');
+    if (!name) return false;
+    const section = `layout:${name}`;
+    const specific = new Set(['terminal', 'mod:herdr-watchdesk', 'mod:herdr-watchdesk-tabs', 'mod:herdr-watchdesk-git']);
+    const bindings = keys().filter(b => b.section === 'global' || b.section === section || specific.has(b.section));
+    const local = new Set(bindings.filter(b => b.section === section).map(b => b.keys));
+    const active = bindings.filter(b => b.section !== 'global' || !local.has(b.keys));
+    if (active.some(b => /^(?:tab|pane|space)\.close(?::|$)/.test(b.action))) return false;
+    return [['cmd-w', 'herdr-watchdesk.close-tab'], ['cmd-shift-w', 'herdr-watchdesk.close-pane']]
+      .every(([key, action]) => {
+        const matches = active.filter(b => b.keys === key);
+        return matches.filter(b => !specific.has(b.section)).length === 1 && matches.every(b => b.action === action);
+      });
+  } catch { return false; }
+}
 
 export function location() {
   const space = spaces().find(s => s.active);
