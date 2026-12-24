@@ -11,12 +11,14 @@ import { checkMarks, fileKey, marksKey, orderedFiles } from './review.js';
 import { Commit, writable } from './commit.js';
 import { Jobs, findingView, outgoingView } from './jobs.js';
 import { reviewKey } from './independent.js';
+import { ReviewerSettings } from './reviewer-settings.js';
 
 const green = '#54b886', red = '#e57b81';
 const page = 150;
 
 export default class Git extends View {
   init(args, cx) {
+    if (props()?.reviewerSettings) { this.settings = new ReviewerSettings(); return this.settings.init(cx); }
     if (props()?.outgoing) { this.outgoing = props(); return; }
     if (props()?.finding) { this.finding = props(); return; }
     if (props()?.preview || props()?.reviewDialog) {
@@ -187,6 +189,7 @@ export default class Git extends View {
   }
 
   render(cx) {
+    if (this.settings) return this.settings.render(theme());
     if (this.outgoing) return outgoingView(this.outgoing, theme());
     if (this.finding) return findingView(this.finding, theme());
     if (this.preview) return this.preview.render(cx);

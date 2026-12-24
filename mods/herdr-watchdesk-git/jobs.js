@@ -5,6 +5,8 @@ import { capture, current, pathKey, reviewKey } from './independent.js';
 import { exec, label, location, visible } from './context.js';
 import { targetKey } from './comparisons.js';
 import { ScopePicker } from './scopes.js';
+import { profile, describeReviewer } from './presets.js';
+import { reviewerFor, settings } from './reviewer-settings.js';
 import { savePoint, savedPoint } from './checkpoints.js';
 
 const script = () => `${appHome()}/mods/herdr-watchdesk-git/review_task.py`;
@@ -80,9 +82,10 @@ export class Jobs {
         const result = raw && JSON.parse(raw);
         if (result?.state === 'complete' && Array.isArray(result.findings)) {
           update = { state: 'complete', digest: result.digest, findings: result.findings };
-        } else if (result?.state === 'failed' || Date.now() - job.at > (result ? 480000 : 30000)) {
+        } else if (result?.state === 'failed' || (!result && Date.now() - job.at > 30000)) {
           update = { state: 'failed', error: result?.error || 'Review interrupted or incomplete. Check the reviewer task.' };
         } else if (result?.state === 'running') {
+          // Wall time advances during system sleep. The live helper owns its monotonic deadline.
           if (await control(data, 'alive', job.token) === 'missing') {
             update = { state: 'failed', error: 'Reviewer stopped. No verdict.' };
           } else update.state = 'running';
@@ -130,12 +133,14 @@ export class Jobs {
     cx.spawn(async cx => {
       let token;
       try {
+        const reviewer = profile(reviewerFor(data));
         const snapshot = prepared || await capture(exec, data, picker.choice());
         if (!active()) return;
         if (!prepared) {
-          this.prepared = snapshot;
+          this.prepared = { ...snapshot, reviewer };
           return;
         }
+        if (JSON.stringify(reviewer) !== JSON.stringify(snapshot.reviewer)) throw new Error('Reviewer changed. Check the scope again.');
         if (!await current(exec, data, snapshot.job)) throw new Error('Changes moved. Capture a fresh review.');
         if (!active()) return;
         if (prepared && this.save && !snapshot.job.history && !snapshot.job.selected && !data.repo.checkpoint) {
@@ -147,9 +152,10 @@ export class Jobs {
         if (!active()) return;
         token = await control(data, 'prepare');
         if (!valid(token)) throw new Error('Could not prepare the review.');
-        await writeTextFile(`${directory(token)}/input.json`, JSON.stringify(snapshot.files), null);
+        await writeTextFile(`${directory(token)}/input.json`, JSON.stringify({ files: snapshot.files, reviewer }), null);
         if (!active()) return;
-        const job = { ...snapshot.job, at: Date.now(), token, state: 'starting', findings: [] };
+        if (JSON.stringify(profile(reviewerFor(data))) !== JSON.stringify(reviewer)) throw new Error('Reviewer changed. Check the scope again.');
+        const job = { ...snapshot.job, reviewer: { model: reviewer.model, effort: reviewer.effort }, at: Date.now(), token, state: 'starting', findings: [] };
         setShared(key, job);
         try {
           run('tab.new', { name: taskName(token), space: data.repo.space, focus: false, folder: directory(token),
@@ -176,7 +182,7 @@ export class Jobs {
     if (this.busy) return box.child('Checking comparison…');
     if (this.error) box.child(wrap(this.error));
     if (this.prepared) {
-      const { files, job: plan } = this.prepared;
+      const { files, job: plan, reviewer } = this.prepared;
       const size = files.reduce((sum, f) => sum + f.diff.length, 0);
       box.child(wrap(plan.title));
       if (plan.history) {
@@ -186,7 +192,10 @@ export class Jobs {
         box.child(line().child(action(`${this.save ? '☑' : '☐'} Save review checkpoint`, cx => { this.save = !this.save; cx.notify(); }, t)));
         if (this.save) box.child(wrap('Caches all changed and untracked files locally, including excluded files and possible secrets.'));
       }
-      return box.child(wrap(`Send ${files.length} ${files.length === 1 ? 'diff' : 'diffs'} · ${size.toLocaleString()} chars to Anthropic Opus 5.6?`))
+      box.child(wrap(describeReviewer(reviewer)).text_color(t.accent));
+      if (reviewer.instructions) box.child(v_flex().id('review-instructions').max_h(78).overflow_y_scrollbar()
+        .child(wrap('Instructions: ' + reviewer.instructions)));
+      return box.child(wrap(`Send ${files.length} ${files.length === 1 ? 'diff' : 'diffs'} · ${size.toLocaleString()} chars?`))
         .child(wrap(plan.history ? 'Committed diff and context only. Check for secrets. No tools.' : 'May include untracked text and context. Check for secrets. No tools.'))
         .child(v_flex().id('scope-list').max_h(100).overflow_y_scrollbar()
           .children(files.map(f => wrap(`${f.group} · ${label(f.path)}`)))
@@ -197,10 +206,12 @@ export class Jobs {
           .child(action('Back', cx => { this.save = false; this.prepared = null; cx.notify(); }, t))
           .child(action('Start review', cx => this.start(view, cx), t, true)));
     }
-    if (!pending(job) && this.picker) return box.child(this.picker.render(view, t, action));
-    if (!pending(job)) box.child(line().child(action(job ? 'New review…' : 'Review with Opus 5.6…', cx => {
+    if (!pending(job) && this.picker) return box.child(wrap(describeReviewer(reviewerFor(data))))
+      .child(line().child(action('Change reviewer…', () => settings(data), t))).child(this.picker.render(view, t, action));
+    if (!pending(job)) box.child(line().child(action(job ? 'New review…' : 'AI review…', cx => {
       this.reset(); this.picker = new ScopePicker(data); cx.notify();
-    }, t)));
+    }, t)).child(action('Reviewer…', () => settings(data), t)));
+    if (job?.reviewer) box.child(wrap(describeReviewer(job.reviewer)).text_color(t.muted));
     if (!job) return box;
     const task = spaces().find(s => s.id === data.repo.space)?.tabs.find(tab => tab.name === taskName(job.token));
     if (pending(job)) box.child(line().child('Reviewing frozen changes…').child(action('Cancel', cx => this.cancel(data, job, cx), t)));

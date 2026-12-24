@@ -9,6 +9,7 @@ import time
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1] / 'mods/herdr-watchdesk-git/review_task.py'
+PROFILE = dict(model='trusted/model-v2', effort='high', instructions='Focus on PRIVATE_CONTEXT')
 FINDING = dict(file=0, severity='medium', title='Example', detail='Trigger.\nFix.', anchor='after:2')
 
 
@@ -29,23 +30,40 @@ class ReviewerTaskTests(unittest.TestCase):
 import json, os, sys, time
 from pathlib import Path
 assert 'HC_TERMINAL_ID' not in os.environ and 'PI_CODING_AGENT_DIR' not in os.environ
-assert all(flag in sys.argv for flag in ['-nt','-nbt','-ne','-na','-nc','-ns','-np','--no-mcp','--no-session','-p'])
-assert 'FROZEN' not in str(sys.argv)
+assert all(flag in sys.argv for flag in ['-nt','-nbt','-ne','-na','-nc','-ns','-np','--no-mcp','--no-session','--offline','--mode','rpc'])
+assert 'FROZEN' not in str(sys.argv) and 'PRIVATE_CONTEXT' not in str(sys.argv)
 assert not Path('.git').exists() and Path.cwd().name == 'watchdesk-independent'
+def emit(**msg): print(json.dumps(msg),flush=True)
+def respond(req,**data): emit(type='response',id=req['id'],command=req['type'],success=True,data=data)
+first=json.loads(input())
+model=dict(provider='trusted',id='model-v2',reasoning=True,thinkingLevelMap={'off':None,'max':'max'},headers={'key':'NEVER_EXPOSE'})
+if first['type']=='get_available_models':
+    respond(first,models=[model,dict(provider='plain',id='simple',reasoning=False),dict(provider='cloud',id='@cf/meta/v~1',reasoning=False)])
+    sys.exit(0)
+assert first['type']=='get_state'
+for flag,value in [('--provider','trusted'),('--model','model-v2'),('--thinking','high')]: assert sys.argv[sys.argv.index(flag)+1]==value
+if (Path.home() / 'wrong-model').exists(): model['id']='model-v3'
+respond(first,model=model,thinkingLevel='medium' if (Path.home() / 'wrong-effort').exists() else 'high')
 if (Path.home() / 'slow-reader').exists(): time.sleep(2)
-body=sys.stdin.read()
-assert 'FROZEN' in body
+req=json.loads(input())
+assert req['type']=='prompt'
+body=req['message']
+assert 'FROZEN' in body and 'PRIVATE_CONTEXT' in body
 if (Path.home() / 'slow-reader').exists(): assert 'x'*90000 in body
 with (Path.home() / 'calls').open('a') as f: print('call',file=f)
 reply=(Path.home() / 'reply').read_text()
 if reply=='delay': time.sleep(15)
-print(reply)
+respond(req,disposition='started')
+if (Path.home() / 'retry').exists(): emit(type='message_end',message=dict(role='assistant',stopReason='error'))
+emit(type='message_end',message=dict(role='assistant',content=[dict(type='text',text=reply)],stopReason='stop'))
+emit(type='agent_settled',aborted=(Path.home() / 'abort').exists())
+if (Path.home() / 'slow-close').exists(): time.sleep(5)
 ''')
         pi.chmod(0o700)
         self.token = self.call('prepare').stdout.strip()
         self.folder = self.home / 'app/cache/watchdesk-independent' / self.token
         self.input = self.folder / 'input.json'
-        self.input.write_text(json.dumps([dict(path='a.js', group='Unstaged', diff='FROZEN', lines=['after:2'])]))
+        self.input.write_text(json.dumps(dict(reviewer=PROFILE, files=[dict(path='a.js', group='Unstaged', diff='FROZEN', lines=['after:2'])])))
 
     def call(self, *args, check=True, question=''):
         return subprocess.run([sys.executable, '-I', '-B', str(self.script), *args], cwd=self.repo,
@@ -53,6 +71,38 @@ print(reply)
 
     def result(self):
         return json.loads((self.folder / 'result.json').read_text())
+
+    def test_catalog_contains_only_model_names_and_supported_levels(self):
+        rows = json.loads(self.call('models').stdout)
+        self.assertEqual(rows, [dict(model='cloud/@cf/meta/v~1', levels=['off']), dict(model='plain/simple', levels=['off']),
+                                dict(model='trusted/model-v2', levels=['minimal', 'low', 'medium', 'high', 'max'])])
+        self.assertFalse((self.home / 'calls').exists())
+
+    def check_refused(self, marker):
+        (self.home / marker).touch()
+        self.call('run', self.token)
+        self.assertIn('No diff sent', self.result()['error'])
+        self.assertFalse((self.home / 'calls').exists())
+
+    def test_fuzzy_resolution_rejected_before_prompt(self):
+        self.check_refused('wrong-model')
+
+    def test_effort_clamping_rejected_before_prompt(self):
+        self.check_refused('wrong-effort')
+
+    def test_pi_retry_and_delayed_shutdown_preserve_settled_result_without_resending(self):
+        (self.home / 'retry').touch()
+        (self.home / 'slow-close').touch()
+        (self.home / 'reply').write_text('{"reviewed":[0],"findings":[]}')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'complete')
+        self.assertEqual((self.home / 'calls').read_text().count('call'), 1)
+
+    def test_abort_overrides_valid_result(self):
+        (self.home / 'abort').touch()
+        (self.home / 'reply').write_text('{"reviewed":[0],"findings":[]}')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'failed')
 
     def test_single_claim_structured_snapshot_and_discussion(self):
         (self.home / 'reply').write_text(json.dumps(dict(reviewed=[0], findings=[FINDING, dict(FINDING, anchor='before:99', title='x' * 200)])))
@@ -101,7 +151,7 @@ print(reply)
     def test_slow_reader_gets_large_prompt_past_first_poll(self):
         (self.home / 'slow-reader').touch()
         data = json.loads(self.input.read_text())
-        data[0]['diff'] += 'x' * 90000
+        data['files'][0]['diff'] += 'x' * 90000
         self.input.write_text(json.dumps(data))
         (self.home / 'reply').write_text('{"reviewed":[0],"findings":[]}')
         self.call('run', self.token)
