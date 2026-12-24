@@ -1,7 +1,22 @@
 # Changelog
 
-## v1.5.1
+## v1.6.0
 
+### Git review
+
+- Open unified or equal-width split diffs in a reusable Review tab. Expand context, mark revisions reviewed, save checkpoints and draft questions on selected lines.
+- Request a read-only independent review with Pi, Claude Code or Codex. Compare uncommitted changes, selected files, a branch, a commit or changes since a checkpoint. Preview the outgoing context before starting.
+- Approve correction requests separately. The optional macOS Pi companion can mirror verified replies and support one authorized follow-up check. Manual verification remains available.
+- Fold or unfold all folders and select whole files for local commits. Bulk selection is cancellable. Push requires confirmation and a supported same-name upstream.
+
+### Installation and migration
+
+- The standard installer includes the Git panel. Check dependencies with `--check`, update verified installations with `--upgrade` and restore the previous code with `--rollback`. The Pi companion has a separate installer action.
+- **Before opening the new layout:** automatic bookmarks now keep only the latest reply per agent. Older details are discarded without a backup. A warning preserves older unread status. Code rollback cannot recover discarded details. Manual archives and CLI histories are unchanged.
+
+### Sidebar and performance
+
+- Reduced repeated work when terminal titles change or stored replies are unchanged. Large diffs now wrap styled text only for visible rows.
 - Expanded spaces, tasks and teams no longer repeat working, waiting and failed totals. Fold a branch to see its counts. Hidden working helpers still count on their nearest visible parent.
 - Added **Done**, **Failed** and **Idle** quick filters. `is:done` now finds unread completions, and `is:idle` excludes them.
 

@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. The sidebar runs inside Herdr. The integrated Git panel can also show diffs, send feedback, request an independent review and commit selected files.
 
-[Download the 20-second sidebar demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.1/Herdr-Watchdesk.mp4) to see a single conversation expand into a named task, follow the active pane and track unread replies as you fold the sidebar. The demo uses simulated project and agent data.
+[Watch the 20-second Git review demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.mp4). These silent screen captures use a synthetic shop project. They stop at a draft and file selection: nothing is sent, committed or pushed.
 
 **Why Watchdesk**
 
@@ -48,11 +48,13 @@ In **Review idle agents**, focused, pinned, working, waiting and unreviewed sess
 
 ## Upgrade Watchdesk
 
-These instructions are for the integrated Git installer in this checkout. Quit Herdr first. From the **new** distribution, run `python3 install.py --upgrade` with the same `--home` as before. Do not uninstall first. The installer checks the previous receipt and code, backs up the mods, layout, preview and receipt under the app home, and installs all three mods. It does not change shortcuts, settings, sessions or history. Do not run another installer or edit files during this operation.
+**Before upgrading:** the first time you open this layout, Watchdesk keeps only the latest automatic bookmark per agent and an older-unread warning where needed. Older bookmark details are discarded without a backup. Rolling back the code cannot bring them back. CLI conversations and manual archives are unaffected.
+
+Use the v1.6.0 installer for both upgrades and removal. The older installer does not manage the Git mod. Quit Herdr first. From the **new** distribution, run `python3 install.py --upgrade` with the same `--home` as before. Do not uninstall first. The installer checks the previous receipt and code, backs up the mods, layout, preview and receipt under the app home, and installs all three mods. It does not change shortcuts, settings, sessions or history. Do not run another installer or edit files during this operation.
 
 Supported inputs are unmodified installer-managed v1.5.0, the two-mod quiet-status build and installations made by this installer. A missing receipt, edited files or an unrelated Git mod at the target path stop the upgrade. For manual or unsupported copies, save your customizations and move only the Watchdesk mod folders, layout, preview and any old installer receipt aside before a fresh install. Preserve unrelated files and existing bindings. Reconcile customizations by hand.
 
-**Rollback:** quit Herdr, then run `python3 install.py --rollback` from the same new distribution. This restores the verified previous code and receipt, not user data. Opening the new layout keeps only the latest automatic bookmark and an older-unread warning where needed; discarded bookmark details cannot be restored. CLI conversations and manual archives are unaffected. If an interruption leaves `.herdr-watchdesk-pending`, do not delete it or retry blindly. Inspect that folder, the active files and the newest `herdr-watchdesk-backup-*` together before manually restoring a complete set.
+**Rollback:** quit Herdr, then run `python3 install.py --rollback` from the same new distribution. This restores the verified previous code and receipt, not user data. If an interruption leaves `.herdr-watchdesk-pending`, do not delete it or retry blindly. Inspect that folder, the active files and the newest `herdr-watchdesk-backup-*` together before manually restoring a complete set.
 
 ## Detached agents
 
@@ -143,6 +145,16 @@ python3 install.py --pi install --pi-agent-dir "$HOME/.pi/agent"
 Replace `install` with `upgrade`, `rollback` or `uninstall` as needed. Start a new Pi terminal in Herdr in a Git checkout, or use `/reload` when idle, then **Recheck** in the review dialog. Only interactive Pi sessions in Herdr worktrees activate the bridge. No prompt is sent by installation. If a delivery is uncertain, inspect the original conversation before reloading or retrying.
 
 The installer refuses unmanaged or edited copies. If installed manually, keep managing it manually or move the existing `watchdesk-review` completely outside `extensions` before a fresh install. A renamed folder there can still load. Code backups and `.watchdesk-review-install.json` stay in the agent directory outside discovery. If you manually moved a managed folder, restore the original unmodified folder before running the installer. If it is gone and there is no pending operation, move the orphaned receipt to a safe location outside the agent directory before reinstalling. This starts a new rollback history; old backups remain on disk but are no longer managed. If `.watchdesk-review-pending` remains after an interruption, inspect it alongside the current extension and `watchdesk-review-backup-*` before recovering manually. Uninstall does not touch CLI transcripts, preferences or Watchdesk conversations.
+
+## Review a change
+
+![A question drafted on the new side of a split diff, with the original task and six changed files visible.](git-review.png)
+
+1. In a trusted checkout, open **Git** and click a file name, not its checkbox. **Split** puts the old and new versions side by side. Click the unchanged-lines row for context. **E** expands the diff, **N** and **P** move between changes, and **Esc** returns or cancels an editor.
+2. Click or drag across lines on one side. Type a question such as “Should express delivery still cost $12 on orders over $50?” and choose **Add**. This saves a draft. Use **Review comments** to check the recipient and preview the message. A shared worktree does not prove which agent made the change.
+3. For a second opinion, choose **AI review…**, check the scope, reviewer and outgoing diff, then decide whether to start. Accepting a finding does not authorize edits. Sending a correction request requires separate approval. [Reviewer setup, scopes and verification](prototypes/review/README.md).
+4. **Mark reviewed** tracks this version; it does not select it for commit. Use checkboxes for whole files, including both staged and unstaged edits. A folder checkbox covers its direct files. Folding does not deselect anything. Inspect the selected count before committing.
+5. **Commit** is local. **Commit and Push** requires a supported same-name upstream and can include earlier unpushed commits. If the outcome is unknown, wait for hooks to finish, then check `git log -1` and `git status` before retrying.
 
 ## Moving work
 

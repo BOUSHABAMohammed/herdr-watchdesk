@@ -5,6 +5,7 @@ README.md
 RECIPE.md
 demo.gif
 demo.mp4
+git-review.png
 install.py
 keys.json
 layouts/herdr-watchdesk.json

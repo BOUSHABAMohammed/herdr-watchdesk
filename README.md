@@ -1,10 +1,13 @@
 # Herdr Watchdesk
 
-See which coding agents need you across all your projects. Reply from **Inbox** without switching tasks, then return to the work you were watching.
+Supervise coding agents and review their changes in Herdr. Open a diff beside the agent sidebar, ask a question about a line, then commit only the files you choose.
 
-[Download v1.5.1](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.1/Herdr-Watchdesk.zip) · [Download the sidebar demo (MP4, 20 seconds)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.1/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
+[Download v1.6.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.zip) · [Git review demo (MP4, 20 seconds)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
 
-![A single conversation expands into a named task. A colored bar marks the active pane, and two Done badges become one count when the task folds.](demo.gif)
+![Reviewing a checkout change: switch to a split diff, draft an inline question, inspect review scopes and select three files for a commit.](demo.gif)
+
+- **[Git review](GUIDE.md#review-a-change)** opens a reusable review tab. Compare staged and unstaged changes, expand context, and mark files reviewed without staging them.
+- **Independent review** sends a previewed snapshot to your chosen Pi, Claude Code or Codex reviewer. You decide which findings to send to an implementing agent. AI review is optional and can incur provider charges.
 
 - **Tasks** keep a single conversation on one row. Split the pane or name the task to show the group. The active pane stays highlighted in its space’s color, even when you hover elsewhere.
 
@@ -19,12 +22,11 @@ See which coding agents need you across all your projects. Reply from **Inbox** 
 ## Install
 
 1. Open [Herdr](https://herdr.dev/) once, then quit it.
-2. Extract the release ZIP. In the extracted folder, run `python3 install.py` with Python 3.9 or later.
-3. Reopen Herdr and select **Settings → Look → Herdr Watchdesk**.
+2. Extract the ZIP. In the extracted folder, run `python3 install.py --check` with a maintained Python 3 release (minimum 3.9). This checks runtime locations without starting agents.
+3. For a fresh install, run `python3 install.py`. Already using Watchdesk? Read the [upgrade and rollback instructions](GUIDE.md#upgrade-watchdesk) before running `python3 install.py --upgrade`.
+4. Reopen Herdr, select **Settings → Look → Herdr Watchdesk** and open **Git** in a trusted checkout. Pick a changed file. Use **Esc** to return to the terminal.
 
-**Integrated Git build (this checkout):** Run `python3 install.py --check` before installation. It checks app folders and runtime locations without starting agents. The [Pi companion](GUIDE.md#optional-pi-companion) is a separate opt-in for verified delivery and inline replies. [Upgrade](GUIDE.md#upgrade-watchdesk) a verified copy with `python3 install.py --upgrade`. This preserves existing shortcuts. For fresh installs, see the [installation guide](GUIDE.md#install) for `--keys`, manual setup and removal. Older release ZIPs have different installers.
-
-Open **Git** on the right and pick a changed file to open the review tab. Use **Esc** to return. [Review changes, comment, and commit selected files](prototypes/review/README.md).
+[Optional shortcuts and removal](GUIDE.md#install) · [Optional Pi companion for verified delivery and inline replies](GUIDE.md#optional-pi-companion) · [Git review guide](prototypes/review/README.md).
 
 ## Make it yours
 

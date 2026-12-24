@@ -14,8 +14,9 @@ PREFIX = 'Herdr-Watchdesk/'
 MANIFEST = Path(__file__).with_name('release-files.txt')
 # A change to media requires a fresh visual, audio and metadata review.
 MEDIA = {
-    'demo.gif': 'd6ff5056ede1eb8ad0c75fefc9a01e41a073863d0194b8232ddb5f0aec8dfd1d',
-    'demo.mp4': 'a5d59d44ee79e6439b36660851b4e46af9f55152472dc6af38c22f8972525563',
+    'demo.gif': '2fcddd874971a9155a479b511041068a57e134c9d3dd99d3274867d46bd6e381',
+    'demo.mp4': '5d47c0e1a9beb8a6dbcc0c54e05aa92424f6ae8535227bf642ac9b00ce5d9519',
+    'git-review.png': '6969629184e9175e6fb11c1bf38c9417e879206ba21cfa4acdbd6536db75bbfa',
     'preview.png': 'b29aecb220600be03df70dfc638e377d480daa61edcae5c9f8443b4dafaf1ba6',
 }
 RULES = {
