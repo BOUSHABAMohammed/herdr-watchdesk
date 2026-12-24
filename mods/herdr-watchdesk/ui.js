@@ -435,9 +435,7 @@ function node(v, b, r, index, selection) {
   if (v.temporaryTab === i.id) details.unshift(translate(v, 'Archived · temporary view'))
   const notice = replyNotice(v, r)
   const text = nodeText(v, r, r.mission || title, r.compact || r.mission ? [] : details, selection)
-  if (r.mission)
-    teamSummary(v, text, r.team, r.closed && !notice)
-  else if (r.team && !r.counts && v.options.counts && r.team.members.length > 1) teamSummary(v, text, r.team)
+  if (r.mission && r.closed) teamSummary(v, text, r.team, !notice)
   if (!i.kind && (!v.narrow || v.state.page === 'Spaces')) b.child(nodeIcon(i, t))
   if (v.state.page === 'Spaces' && !i.kind && !i.active && (!i.tone || i.tone === 'default')) text.text_color(t.muted)
   const space = i.kind === 'space'

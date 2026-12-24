@@ -2,7 +2,7 @@
 
 See which coding agents need you across all your projects. Reply from **Inbox** without switching tasks, then return to the work you were watching.
 
-[Download v1.5.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.0/Herdr-Watchdesk.zip) · [Download the sidebar demo (MP4, 20 seconds)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
+[Download v1.5.1](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.1/Herdr-Watchdesk.zip) · [Download the sidebar demo (MP4, 20 seconds)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.1/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
 
 ![A single conversation expands into a named task. A colored bar marks the active pane, and two Done badges become one count when the task folds.](demo.gif)
 

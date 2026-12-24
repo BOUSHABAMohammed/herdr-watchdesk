@@ -71,6 +71,15 @@ test('lists live paneless agents without a live owner: pinned, then attention, t
   assert.deepEqual(view.list.filter(r => r.kind === 'detached').map(r => [r.id, r.depth]), [['t7', 0]])
 })
 
+test('Done and Idle filters separate detached unread replies without relabeling active work', () => {
+  pane.terminals.find(t => t.address === 't7').turn++
+  for (const [query, expected] of [['is:done', ['t3']], ['is:idle', ['t2']], ['is:working', ['t7']]]) {
+    view.query = query
+    render()
+    assert.deepEqual(rowsOf(), expected)
+  }
+})
+
 test('an orphan helper still placed in its former tab has one row, in Detached', () => {
   pane.terminals.push(terminal('t9', { parent: 'gone', status: 'blocked', report: { app: 'codex', state: 'blocked', kind: 'question' } }))
   view.state.records.t9 = { results: [], tab: 'tb', parent: 'gone' }

@@ -85,7 +85,7 @@ function runFilter(v, query) {
 
 export function toolsPanel(v) {
   const quick = line().flex_wrap().mx(8).mb(5).p(4).rounded(6).bg(v.t.surface).id('filter-tools')
-  for (const word of ['working', 'waiting', 'quiet', 'pinned'])
+  for (const word of ['working', 'waiting', 'done', 'failed', 'idle', 'quiet', 'pinned'])
     quick.child(control(v, 'is-' + word, word, () => runFilter(v, 'is:' + word)))
   return quick
 }

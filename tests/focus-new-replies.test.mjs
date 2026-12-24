@@ -231,15 +231,74 @@ test('compact cross-task aliases show plain completion status without a duplicat
   assert.equal(tree.filter(e => e.elementId === 'new-reply-c').length, 1)
 })
 
-test('expanded Teams keep working status without repeating a member completion', () => {
+test('only folded Spaces branches summarize visible activity, including mixed folds', () => {
+  report('a', 'working')
+  report('b', 'blocked', 'question')
+  report('c', 'failed')
+  for (const density of ['watchdesk', 'detailed', 'compact']) {
+    pane.options.density = density
+    view.state.folds = { s: true, t: true, u: true }
+    assert.match(text(line('s')), /\?1.*!1.*●1/)
+    view.state.folds.s = false
+    assert.doesNotMatch(text(line('s')), /[?!●]1/)
+    assert.match(text(line('t')), /\?1.*●1/)
+    assert.match(text(line('u')), /!1/)
+    view.state.folds.t = false
+    assert.doesNotMatch(text(line('t')), /[?●]1|1 working|1 waiting/)
+    assert.match(text(line('u')), /!1/)
+    assert.match(text(line('b')), /Needs input/)
+  }
+})
+
+test('hidden workers roll up once through hidden parents, never through cross-task aliases', () => {
+  pane.options.density = 'watchdesk'
+  view.state.folds = { s: false, t: false, u: true }
+  pane.terminals.push({ address: 'h', parent: 'a', status: 'working' },
+    { address: 'nested', parent: 'h', status: 'working' })
+  terminal('c').parent = 'a'
+  report('c', 'working')
+  assert.match(text(line('a')), /●2/)
+  view.query = 'Discussion a'
+  assert.match(text(line('a')), /●2/)
+  view.query = ''
+  assert.doesNotMatch(text(line('t')), /●\d/)
+  assert.match(text(line('u')), /●1/)
+  view.state.folds.a = true
+  assert.match(text(line('a')), /●2/)
+  view.state.folds.t = true
+  assert.match(text(line('t')), /●2/)
+  view.state.folds.s = true
+  assert.match(text(line('s')), /●3/)
+  view.state.folds = { s: false, t: false, a: false }
+  pane.options.helpers = true
+  assert.doesNotMatch(text(line('a')), /●\d/)
+  assert.match(text(line('nested')), /Working/)
+})
+
+test('a folded parent keeps a cross-task alert when its native space is hidden', () => {
+  terminal('other').parent = 'a'
+  report('other', 'blocked', 'permission')
+  view.state.folds = { s: false, t: false, a: true, home: true }
+  assert.match(text(line('home')), /◆1/)
+  assert.doesNotMatch(text(line('a')), /◆1/)
+  view.state.hiddenSpaces = ['home']
+  assert.match(text(line('a')), /◆1/)
+  view.state.folds.s = true
+  assert.match(text(line('s')), /◆1/)
+  assert.equal(view.counts.blocked, 1)
+})
+
+test('Teams summarize only folded tasks', () => {
   view.state.page = 'Teams'
   view.state.folds['team:t'] = false
   report('a', 'done')
   report('b', 'working')
   badge('t', 0)
   badge('a', true)
-  assert.match(text(line('t')), /1 working/)
+  assert.doesNotMatch(text(line('t')), /1 working/)
+  assert.match(text(line('b')), /Working/)
   view.state.folds['team:t'] = true
+  assert.match(text(line('t')), /1 working/)
   badge('t', 1)
   assert.equal(text(line('t')).match(/1 done/g).length, 1)
   pane.options.counts = false

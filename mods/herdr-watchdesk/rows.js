@@ -77,6 +77,7 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
   }
   const teams = missions(model)
   if (state.page === 'Teams') return teamRows(model, state, options, teams, match, query)
+  const visibleTabs = new Set()
   const visible = i => visibleItem(i, options)
   const folded = (id, initial = false) => !query && (state.folds[id] ?? initial)
   function history(items, parent, depth) {
@@ -88,7 +89,7 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
   // A removed split may leave a history record. Only ignore records the tree
   // itself would omit; a pending reply, failure or visible child keeps its row.
   const omittedHistory = child => child.history && !child.children.length && !(options.show_ended && options.history)
-  function visit(i, depth, owner, showAll, task = undefined) {
+  function visit(i, depth, owner, showAll, nearest = undefined, task = undefined) {
     // Presentation only. Keep native ownership, task ordering and pane identity intact.
     // Do not collapse based on filtered children or an incomplete native snapshot.
     if (state.page === 'Spaces' && i.kind === 'tab' && i.named === false && /^\d+$/.test(i.name) &&
@@ -96,38 +97,43 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
       const member = i.members[0], child = i.children.find(c => c.id === member.terminal)
       if (child?.pane && child.pane === member.pane && child.tab === i.id && !child.ended && visible(child) &&
           i.children.every(c => c === child || omittedHistory(c))) {
-        return visit(child, depth, i, showAll || match(i), i)
+        return visit(child, depth, i, showAll || match(i), nearest, i)
       }
     }
     const start = out.length
     const shown = visible(i)
     const own = shown && (showAll || match(i))
     const alias = owner && !owner.kind && i.tab !== owner.tab
-    /** @type {{kind:string,id:string,i:object,depth:number,alias:boolean,closed:boolean,source?:object,task?:object,branch?:boolean,counts?:object,team?:object,compact?:boolean}} */
+    /** @type {{kind:string,id:string,i:object,depth:number,alias:boolean,closed:boolean,source?:object,task?:object,branch?:boolean,counts?:object,compact?:boolean}} */
     const row = { kind: 'node', id: i.id, i, depth, alias, closed: folded(i.id, i.kind && !i.active) }
     if (task) row.task = task
     if (task || i.kind === 'tab') row.source = splitSource(task || i, model)
-    if (i.kind === 'tab') row.team = teams.get(i.id)
+    // Hidden working helpers have no row of their own. Keep their signal on
+    // the nearest visible parent, even through multiple hidden generations.
+    if (!shown && nearest && i.agent && !i.ended && i.status === 'working' &&
+        (!alias || !visibleTabs.has(i.tab)) && (showAll || match(i)) && options.counts !== false) {
+      nearest.counts ??= { working: 0 }
+      nearest.counts.working++
+    }
     if (i.agent && !i.ended && !query) row.compact = compactMember(options, teams.get(i.tab))
     if (shown) out.push(row)
     const next = depth + Number(!!shown)
     const before = out.length
-    if (!alias) descendants(i, next, own)
+    if (!alias) descendants(i, next, shown ? own : showAll, shown ? row : nearest)
     row.branch = out.length > before
     if (row.branch && row.closed && shown) {
       out.length = before
-      row.counts = totals(i.children)
+      row.counts = totals(i.children, i, visibleTabs)
     }
-    if (row.branch && !row.closed && i.kind && options.density === 'watchdesk') row.counts = totals(i.children)
-    if (!own && !row.branch) out.length = start
+    if (!own && !row.branch && !row.counts) out.length = start
     if (i.kind === 'space' && !options.empty && !i.children.some((t) => t.children.length)) out.length = start
   }
-  function descendants(i, depth, showAll) {
+  function descendants(i, depth, showAll, nearest) {
     const past = []
     for (const child of sorted(i.children)) {
       if (child.history && !child.children.length) {
         if (showAll || match(child)) past.push(child)
-      } else visit(child, depth, i, showAll)
+      } else visit(child, depth, i, showAll, nearest)
     }
     history(past, i, depth)
   }
@@ -141,10 +147,9 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
       if (status !== 'ended' && detachedIds.has(i.id)) return false
       if (status === 'ended') return i.ended && i.status !== 'failed' && match(i)
       if (!visible(i) || !match(i)) return false
-      if (!inbox) return i.status === status && (!i.ended || status === 'failed')
-      if (snoozed(state, i)) return false
+      if (inbox && snoozed(state, i)) return false
       if (status === 'done') return i.newReply
-      return i.status === status
+      return i.status === status && (!i.ended || status === 'failed')
     })
     const age = (i) => (status === 'done' ? i.results[0]?.at ?? i.since : i.since)
     list.sort((a, b) => (inbox && priority(a) - priority(b)) || pinned(b) - pinned(a) || direction * (age(a) - age(b)))
@@ -172,15 +177,20 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
   }
   if (state.page === 'Inbox') ['blocked', 'failed', 'done'].forEach(group)
   else if (state.page === 'Agents') {
-    groups.filter(k => k !== 'done').forEach(group)
+    // Unread replies are internally idle. Give a Done search its own heading.
+    if (needle.split(/\s+/).includes('is:done')) group('done')
+    else groups.filter(k => k !== 'done').forEach(group)
     if (options.show_ended) group('ended')
     detached()
   }
-  else
-    for (const space of sorted(visibleProjects(model.roots, state, options))) {
-      if (state.concentrate && projectKey(space) !== state.concentrate) continue
+  else {
+    const spaces = visibleProjects(model.roots, state, options)
+      .filter(space => !state.concentrate || projectKey(space) === state.concentrate)
+    for (const space of spaces) for (const tab of space.children) visibleTabs.add(tab.id)
+    for (const space of sorted(spaces)) {
       if (options.empty || space.children.length) visit(space, 0, null, false)
     }
+  }
   return out
 }
 

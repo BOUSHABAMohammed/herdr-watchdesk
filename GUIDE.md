@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. It runs in the native Herdr app, needs no extra app, and makes no network calls.
 
-[Download the 20-second sidebar demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.0/Herdr-Watchdesk.mp4) to see a single conversation expand into a named task, follow the active pane and track unread replies as you fold the sidebar. The demo uses simulated project and agent data.
+[Download the 20-second sidebar demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.5.1/Herdr-Watchdesk.mp4) to see a single conversation expand into a named task, follow the active pane and track unread replies as you fold the sidebar. The demo uses simulated project and agent data.
 
 **Why Watchdesk**
 
@@ -48,7 +48,7 @@ In **Review idle agents**, focused, pinned, working, waiting and unreviewed sess
 
 ## Upgrade Watchdesk
 
-Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.5.0 folder, run these commands for an installer-managed copy.
+Quit Herdr and save any edits you made to the layout or mods. In the extracted v1.5.1 folder, run these commands for an installer-managed copy.
 
 ```sh
 python3 install.py --uninstall
@@ -133,9 +133,9 @@ Watchdesk saves pending move IDs, names and original locations locally. If a mov
 1. Open a project and split a task into agent panes. Right-click each agent in Spaces, choose **Role or alias…**, give it a role and select a color. Press P on a selected row to pin it.
 2. Right-click a project and choose **Start team…**, or open **Teams** and click **Start or edit teams…**. See [Teams](#teams) to create one. Pick a team, choose the space, add an optional prompt and click **Start team**. It opens fresh programs together in one new task. The task is called “<team> · starting …” until each pane is checked against the command it was started with, then it takes the team name. If anything else appears in the task, the launch stops and the toast names the task left open. Each prompted agent gets its role, instructions and shared task. Agents work independently. A partial launch leaves started panes open.
 3. Collapse the project and click its horizontal task, including the currently active one. Herdr Watchdesk expands the path and scrolls to the focused pane. Click the triangle to fold without selecting. While a filter is typed, results stay open and folding is off. Use **Reveal active task** to locate a live archived task temporarily. A hidden project remains hidden and is located in Hidden Spaces.
-4. Open **Agents** to see each live agent once by current state. Open **Inbox** to handle questions, permissions, failures and pending replies. Click the item to enter its pane or peek at a helper. A question offers **Quick reply**, an approval **Review**, and a failure or unclear wait **Inspect** (↩ on narrow screens). Each opens the live terminal over the current task. For a failed session that already ended, **Inspect** opens its saved reply when one is linked, otherwise a note that there is none. Finished agents have no button because they need nothing from you. In **Spaces**, **Done** appears on the agent. Fold a branch and its unread completions move to a single count on the folded row. Click the count to open the oldest unread agent. Close the overlay when finished. N cycles through unsnoozed requests.
+4. Open **Agents** to see each live agent once by current state. Open **Inbox** to handle questions, permissions, failures and pending replies. Click the item to enter its pane or peek at a helper. A question offers **Quick reply**, an approval **Review**, and a failure or unclear wait **Inspect** (↩ on narrow screens). Each opens the live terminal over the current task. For a failed session that already ended, **Inspect** opens its saved reply when one is linked, otherwise a note that there is none. Finished agents have no button because they need nothing from you. In **Spaces**, each agent shows its own status. Fold a branch to see counts for working, waiting, failed and unread agents on that row. Hidden working helpers count toward their nearest visible parent. Click the **Done** count to open the oldest unread agent. Close the overlay when finished. N cycles through unsnoozed requests.
 5. Use **Activity** for the latest change per agent grouped by team since you last opened Activity and up to 100 recent changes observed while Herdr Watchdesk was running. **History** opens snapshots and optional local transcript search. The status log and the conversation archive are separate.
-6. Open the filter menu for quick filters, or type a query. Try `is:waiting`, `is:working`, `is:pinned`, `is:quiet`, `role:reviewer` or combine them with a project name. Quick filters search every project in Agents. The quiet indicator measures time since a change in reported activity, title, turn or status. It cannot establish that work has stalled.
+6. Open the filter menu for quick filters, or type a query. Try `is:working`, `is:waiting`, `is:done`, `is:failed`, `is:idle`, `is:quiet`, `is:pinned` or `role:reviewer`. Combine them with a project name to narrow the results. **Done** finds unread completions; **Idle** finds live idle agents without an unread completion. Detached agents with unread replies appear under **Done** only when idle. Quick filters search every project in Agents. The quiet indicator measures time since a change in reported activity, title, turn or status. It cannot establish that work has stalled.
 
 ## Teams
 
