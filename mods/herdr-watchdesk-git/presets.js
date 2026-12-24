@@ -3,24 +3,26 @@
 export const standard = Object.freeze({ name: 'Opus review', model: 'anthropic/claude-opus-5-6', effort: 'high', instructions: '' });
 export const libraryKey = 'watchdesk.git.reviewers.v1';
 export const preferenceKey = ({ repo }) => 'watchdesk.git.reviewer.v1:' + JSON.stringify([repo.on ?? null, repo.cwd]);
-export const describeReviewer = p => `Pi · ${p.model} · ${p.effort}`;
+export const runtimes = Object.freeze({ pi: 'Pi', claude: 'Claude Code', codex: 'Codex' });
+export const describeReviewer = p => `${runtimes[p.runtime ?? 'pi']} · ${p.model} · ${p.effort}`;
 const unsafe = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/;
 const identifier = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9_@~][A-Za-z0-9_./:+@~-]{0,199}$/;
 const efforts = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 export function profile(value, catalog) {
-  const { name, model, effort, instructions } = value;
+  const { name, model, effort, instructions, runtime = 'pi' } = value;
+  if (!Object.keys(runtimes).includes(runtime)) throw new Error('Unknown reviewer runtime.');
   if (typeof name !== 'string' || !name.trim() || name.length > 40 || unsafe.test(name) || /[\n\t]/.test(name)) throw new Error('Use a preset name of 1–40 characters.');
-  if (typeof model !== 'string' || !identifier.test(model) || !efforts.includes(effort)) throw new Error('Invalid Pi model or effort.');
+  if (typeof model !== 'string' || !identifier.test(model) || !efforts.includes(effort)) throw new Error('Invalid reviewer model or effort.');
   if (catalog && !catalog.find(row => row.model === model)?.levels.includes(effort)) throw new Error('Select an available model and effort.');
   if (typeof instructions !== 'string' || instructions.length > 2000 || unsafe.test(instructions)) throw new Error('Use up to 2,000 characters without control codes.');
-  return { name: name.trim(), model, effort, instructions: instructions.trim() };
+  return { name: name.trim(), model, effort, instructions: instructions.trim(), ...(runtime === 'pi' ? {} : { runtime }) };
 }
 
 export function updateLibrary(entries, name, value, expected) {
   const index = entries.findIndex(row => row.name === name);
   const current = entries[index];
-  if (Boolean(current) !== Boolean(expected) || ['name', 'model', 'effort', 'instructions'].some(k => current?.[k] !== expected?.[k])) {
+  if (Boolean(current) !== Boolean(expected) || ['name', 'model', 'effort', 'instructions', 'runtime'].some(k => current?.[k] !== expected?.[k])) {
     throw new Error('Preset changed. Reopen reviewer settings.');
   }
   if (name === standard.name) throw new Error('Choose a different name to save a copy.');

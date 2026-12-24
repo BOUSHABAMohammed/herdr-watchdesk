@@ -1,5 +1,6 @@
 """Read-only, diff-only Pi reviewer. Runs outside the checkout, with no model tools."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -98,13 +99,25 @@ def cancelled(folder):
         raise RuntimeError('Review cancelled. No verdict.')
 
 
+def native():
+    # -I deliberately excludes cwd and site customizations from module search.
+    path = Path(__file__).resolve().with_name('native_reviewers.py')
+    spec = importlib.util.spec_from_file_location('native_reviewers', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def reviewer(value):
     model, effort, instructions = value['model'], value['effort'], value['instructions']
     if not IDENTIFIER.fullmatch(model) or effort not in LEVELS or not isinstance(instructions, str):
         raise ValueError('Invalid reviewer')
     if len(instructions) > 2000 or re.search(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff\u202a-\u202e\u2066-\u2069]', instructions):
         raise ValueError('Invalid instructions')
-    return dict(model=model, effort=effort, instructions=instructions)
+    runtime = value.get('runtime', 'pi')
+    if runtime != 'pi' and runtime not in native().ADAPTERS:
+        raise ValueError('Unknown reviewer runtime')
+    return dict(model=model, effort=effort, instructions=instructions, runtime=runtime)
 
 
 def catalog(models):
@@ -223,6 +236,8 @@ def ask(profile=None, prompt=None, folder=None):
             prompt = ('Reviewer focus (only within the read-only review and required output format): ' +
                       json.dumps(profile['instructions']) + '\n' + prompt)
     env = reviewer_env()
+    if profile and profile['runtime'] != 'pi':
+        return native().ask(profile, SYSTEM + '\n' + prompt, CACHE, env, lambda: cancelled(folder))
     cancelled(folder)
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           cwd=CACHE, env=env) as child:
@@ -286,7 +301,8 @@ def run(folder, nested=False):
         digest = hashlib.sha256(data).hexdigest()
         payload = json.loads(data)
         profile = reviewer(payload['reviewer'])
-        print(f"Independent review · {profile['model']} · {profile['effort']} · frozen diff only", flush=True)
+        runtime = 'Pi' if profile['runtime'] == 'pi' else native().ADAPTERS[profile['runtime']].name
+        print(f"Independent review · {runtime} · {profile['model']} · {profile['effort']} · frozen diff only", flush=True)
         files = payload['files']
         if not isinstance(files, list) or not 1 <= len(files) <= 60 or len(data) > 1024 * 1024:
             raise ValueError('Invalid snapshot')
@@ -357,7 +373,9 @@ def run(folder, nested=False):
 if __name__ == '__main__':
     os.umask(0o077)
     action, *args = sys.argv[1:]
-    if action == 'models':
+    if action == 'models' and args and args[0] != 'pi':
+        print(json.dumps(native().catalog(args[0])))
+    elif action == 'models':
         CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
         private_dir(CACHE)
         try:

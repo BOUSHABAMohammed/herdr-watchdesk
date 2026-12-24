@@ -78,6 +78,29 @@ function mock() {
 
 const submit = io => deliver(io, scope, state, target, text, note);
 
+test('review labels prefer named tasks and distinguish duplicate pane names without terminal IDs', async () => {
+  const a = { ...agent, tab_name: 'Authentication', pane_name: '1' };
+  const [choice] = recipients(scope, [a], [terminal]);
+  assert.equal(choice.label, 'Authentication · Pi');
+  const root = async () => ({ code: 0, stdout: '/project' });
+  const names = [{ ...a, pane_name: 'API' }, { ...a, address: 't8', tab_name: 'Billing', pane_name: 'API' }];
+  const route = await resolveTargets(root, scope, names, [terminal, { ...terminal, address: 't8' }]);
+  assert.deepEqual(route.choices.map(c => c.label), ['API · Pi · Authentication', 'API · Pi · Billing']);
+  const [unnamed] = recipients(scope, [{ ...agent, tab_name: '1' }], [{ ...terminal, title: 'Fix login' }]);
+  assert.equal(unnamed.label, 'Fix login · Pi');
+});
+
+test('submitting a conversation cannot send or erase drafts for a different session', async () => {
+  const origin = { tab: 'a', agent: 't7', stamp: 'same-process', conversation: 'one' };
+  const selected = { ...draft, origin };
+  const other = { ...draft, id: 'd2', text: 'Not for this task', origin: { ...origin, conversation: 'two' } };
+  const combined = { drafts: [other, selected] };
+  const io = mock(); io.write(combined);
+  assert.equal(await deliver(io, scope, combined, target, text, note, selected), true);
+  assert.deepEqual(io.read().drafts, [other]);
+  assert.deepEqual(io.calls, [['send', '--if', 'idle', '--', 't7', text]]);
+});
+
 test('old/new ranges, contiguous changes, and file anchors use source coordinates', () => {
   assert.equal(excerpt(rows, draft.anchor), '1: new\n2: extra');
   assert.equal(excerpt(rows, lineAnchor(rows[0])), '1: old');

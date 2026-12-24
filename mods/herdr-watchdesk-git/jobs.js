@@ -185,10 +185,10 @@ export class Jobs {
         await writeTextFile(`${directory(token)}/input.json`, JSON.stringify({ files: snapshot.files, reviewer }), null);
         if (!active()) return;
         if (JSON.stringify(profile(reviewerFor(data))) !== JSON.stringify(reviewer)) throw new Error('Reviewer changed. Check the scope again.');
-        const job = { ...snapshot.job, origin: snapshot.origin, reviewer: { model: reviewer.model, effort: reviewer.effort, instructions: reviewer.instructions }, at: Date.now(), token, state: 'starting', findings: [] };
+        const job = { ...snapshot.job, origin: snapshot.origin, reviewer: { ...reviewer }, at: Date.now(), token, state: 'starting', findings: [] };
         setShared(key, job);
         try {
-          run('tab.new', { name: taskName(token), space: data.repo.space, focus: false, folder: directory(token),
+          run('tab.new', { name: `${taskName(token)} · ${describeReviewer(reviewer).split(' · ')[0]}`, space: data.repo.space, focus: false, folder: directory(token),
             argv: ['/usr/bin/python3', '-I', '-B', script(), 'run', token] });
         } catch (error) { setShared(key, prior ?? null); throw error; }
         token = null;

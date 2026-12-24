@@ -2,7 +2,7 @@ import { div } from 'gpui-kit';
 import { Input, InputState, Textarea, TextareaState, h_flex, v_flex } from 'gpui-base';
 import { appHome, closeOverlay, openOverlay, props, setShared, shared } from 'herdr';
 import { exec } from './context.js';
-import { libraryKey, preferenceKey, profile, standard, updateLibrary } from './presets.js';
+import { libraryKey, preferenceKey, profile, runtimes, standard, updateLibrary } from './presets.js';
 
 export const reviewerFor = data => shared(preferenceKey(data)) ?? standard;
 export const settings = data => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
@@ -18,14 +18,15 @@ export class ReviewerSettings {
     this.key = props().reviewerSettings;
     this.original = shared(this.key);
     this.library = shared(libraryKey) ?? [];
-    this.search = InputState.new({ placeholder: 'Search available Pi models…' });
+    this.search = InputState.new({ placeholder: 'Search models…' });
     this.search.on('change', (_, cx) => { this.limit = 40; cx.notify(); });
     this.limit = 40;
     this.load(this.original ?? standard, cx);
-    this.refresh(cx);
   }
 
   load(p, cx) {
+    const runtime = p.runtime ?? 'pi';
+    if (runtime !== this.runtime) this.refresh(cx, runtime);
     this.model = p.model;
     this.effort = p.effort;
     this.name = InputState.new({ placeholder: 'Preset name', value: p.name });
@@ -37,15 +38,28 @@ export class ReviewerSettings {
 
   change(cx) { this.confirm = this.error = this.notice = null; cx.notify(); }
 
-  refresh(cx) {
-    if (this.loading) return;
+  refresh(cx, runtime = this.runtime) {
+    if (this.loading && runtime === this.runtime) return;
+    const request = this.request = {};
+    this.runtime = runtime;
+    this.info = null;
     this.loading = true;
     this.models = [];
     this.change(cx);
     cx.spawn(async cx => {
       try {
         const dir = `${appHome()}/mods/herdr-watchdesk-git`;
-        const r = await exec('/usr/bin/python3', ['-I', '-B', `${dir}/review_task.py`, 'models'], { cwd: dir, on: null, timeout: 25000 });
+        const r = await exec('/usr/bin/python3', ['-I', '-B', `${dir}/review_task.py`, 'models', runtime], { cwd: dir, on: null, timeout: 25000 });
+        if (request !== this.request) return;
+        if (runtime !== 'pi') {
+          if (r.code !== 0) throw new Error();
+          const { models, notice } = JSON.parse(r.stdout);
+          if (!Array.isArray(models)) throw new Error();
+          this.models = models;
+          this.info = notice;
+          if (!models.length) this.error = 'No models found. Check the native CLI installation and login.';
+          return;
+        }
         if (r.code === 20) { this.error = 'Pi launcher not found at ~/.pi/agent/bin/pi.'; return; }
         if (r.code === 21) { this.error = 'Pi did not return a model list. Check that Herdr can run Node.js and Pi 1.11.'; return; }
         if (r.code !== 0) throw new Error();
@@ -53,8 +67,8 @@ export class ReviewerSettings {
         if (!Array.isArray(models)) throw new Error();
         this.models = models;
         if (!models.length) this.error = 'Pi returned no models. Check provider logins in Pi. Running agents are not reviewer models.';
-      } catch { this.error = 'Could not load the Pi model list. Try Reload models.'; }
-      finally { this.loading = false; cx.notify(); }
+      } catch { if (request === this.request) this.error = 'Could not load the model list. Try Reload models.'; }
+      finally { if (request === this.request) { this.loading = false; cx.notify(); } }
     });
   }
 
@@ -62,7 +76,7 @@ export class ReviewerSettings {
     try {
       const name = this.name.value().trim();
       const existing = this.library.find(row => row.name === name);
-      const value = action === 'delete' ? null : profile({ name: !name && action === 'use' ? 'Custom' : name, model: this.model,
+      const value = action === 'delete' ? null : profile({ name: !name && action === 'use' ? 'Custom' : name, runtime: this.runtime, model: this.model,
         effort: this.effort, instructions: this.instructions.value() }, this.models);
       if (action === 'use') {
         if (JSON.stringify(shared(this.key)) !== JSON.stringify(this.original)) throw new Error('Reviewer changed. Reopen settings.');
@@ -89,7 +103,13 @@ export class ReviewerSettings {
     const body = v_flex().id('reviewer-options').flex_1().min_h(0).overflow_y_scrollbar().gap(8)
       .child(note('Saved presets · choose one to edit a copy').text_color(t.muted))
       .child(row().children([standard, ...this.library].map((p, i) => button('preset-' + i, p.name, cx => this.load(p, cx)))))
-      .child(row().child('Pi model').child(div().flex_1()).child(button('reload', this.loading ? 'Loading…' : 'Reload models', cx => this.refresh(cx))))
+      .child(row().child('Reviewer').children(Object.entries(runtimes).map(([id, name]) => button('runtime-' + id, name, cx => {
+        if (id === this.runtime) return;
+        this.search.set_value(''); this.model = ''; this.name.set_value(''); this.limit = 40;
+        this.refresh(cx, id);
+      }, id === this.runtime))))
+      .when(Boolean(this.info), el => el.child(note(this.info).text_color(t.muted)))
+      .child(row().child('Model').child(div().flex_1()).child(button('reload', this.loading ? 'Loading…' : 'Reload models', cx => this.refresh(cx))))
       .child(Input.new(this.search).w_full().h(30).px(8).rounded(5).bg(t.raised))
       .child(v_flex().id('pi-models').h(110).flex_none().overflow_y_scrollbar().gap(2)
         .children(matches.slice(0, this.limit).map((r, i) => button('model-' + i, r.model, cx => {
@@ -98,11 +118,11 @@ export class ReviewerSettings {
           this.change(cx);
         }, r.model === this.model)))
         .when(matches.length > this.limit, el => el.child(button('more', 'Show more', cx => { this.limit += 40; cx.notify(); }))))
-      .child(note(this.model).text_color(t.accent))
+      .child(note(this.model || 'Choose a model').text_color(t.accent))
       .child(row().child('Effort').children(levels.map(level => button('effort-' + level, level, cx => {
         this.effort = level; this.change(cx);
       }, this.effort === level))))
-      .when(!this.loading && this.models.length > 0 && !levels.includes(this.effort), el => el.child(note('Unavailable model or effort. Choose another.')))
+      .when(!this.loading && Boolean(this.model) && this.models.length > 0 && !levels.includes(this.effort), el => el.child(note('Unavailable model or effort. Choose another.')))
       .child(note(`Review instructions · ${this.instructions.value().length}/2000`))
       .child(Textarea.new(this.instructions).w_full().p(8).rounded(6).bg(t.raised))
       .child(note('Stored locally in plain text and sent with reviews and follow-ups. Do not include secrets.').text_color(t.muted))
@@ -110,7 +130,7 @@ export class ReviewerSettings {
       .child(row().child(button('save', this.confirm === 'save' ? 'Confirm overwrite' : existing ? 'Update preset…' : 'Save preset', cx => this.apply('save', cx)))
         .when(Boolean(existing), el => el.child(button('delete', this.confirm === 'delete' ? 'Confirm removal' : 'Remove preset…', cx => this.apply('delete', cx)))));
     return v_flex().size_full().p(16).gap(10).bg(t.surface).text_color(t.foreground).text_size(13)
-      .child('Independent reviewer · Pi · no tools').child(body)
+      .child('Independent reviewer · read-only').child(body)
       .when(Boolean(this.error || this.notice), el => el.child(note(this.error || this.notice)))
       .child(row().child(button('close', 'Close', () => closeOverlay(props().overlay))).child(div().flex_1())
         .child(button('use', 'Use reviewer for this worktree', cx => this.apply('use', cx), true)));

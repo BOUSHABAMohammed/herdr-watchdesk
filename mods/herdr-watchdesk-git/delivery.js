@@ -1,6 +1,8 @@
 import { formatReview, validateDrafts } from './comments.js';
 
 // No inferred agents, shell fallback, forced pastes or automatic launches.
+import { agentLabel, distinguish, threadKey } from './threads.js';
+
 export function recipients(scope, agents, terminals) {
   return candidatesFor(scope, agents, terminals, 'idle');
 }
@@ -27,7 +29,7 @@ function candidatesFor(scope, agents, terminals, status) {
     result.push({ identity, address: a.address, cwd: t.foreground.cwd, tab: a.tab, pane: a.pane,
       pi: machine == null && a.app === 'pi', pid: t.foreground.pid,
       manual: status === 'done', name: a.program.name || a.app, focused: a.focused,
-      label: `${a.program.name || a.app} · ${a.pane_name || a.tab_name || a.title || a.tab} · ${a.address}` });
+      task: a.tab_name, label: agentLabel(a, t) });
   }
   return result;
 }
@@ -48,6 +50,7 @@ export async function resolveTargets(exec, scope, agents, terminals, pinned) {
     return result?.code === 0 && result.stdout.replace(/\n$/, '') === repo.cwd ? a : null;
   }))).filter(Boolean);
   const choices = [...recipients(scope, matching, terminals), ...handoffs(scope, matching, terminals)];
+  distinguish(choices);
   // Probe before offering Send. Bind the button to one Pi session and branch leaf.
   await Promise.all(choices.map(async choice => {
     if (!choice.pi || !exec.pi) return;
@@ -99,16 +102,16 @@ export function renew(io, id) {
 
 // The host guards idle status at submission. Check identity again after all async reads,
 // and durably record the attempt before crossing the transport boundary.
-export async function deliver(io, scope, expected, target, text, note) {
-  const { drafts } = expected;
+export async function deliver(io, scope, expected, target, text, note, selected = expected.drafts[0]) {
+  const drafts = expected.drafts.filter(d => selected && threadKey(d) === threadKey(selected));
   if (!drafts.length) throw new Error('No pending review or eligible recipient.');
   return guardedSend(io, scope, expected, target, text, {
     async verify() {
       const { stale, quotes } = await validateDrafts(io.exec, scope, drafts);
       if (stale.length || formatReview(scope, drafts, quotes, note) !== text) throw new Error('Code changed. Check the review again.');
     },
-    reserve: attempt => ({ drafts, attempt }),
-    success: () => ({ drafts: [] }),
+    reserve: attempt => ({ drafts: expected.drafts, attempt: { ...attempt, label: target.label, ids: drafts.map(d => d.id) } }),
+    success: () => ({ drafts: expected.drafts.filter(d => !drafts.includes(d)) }),
   });
 }
 

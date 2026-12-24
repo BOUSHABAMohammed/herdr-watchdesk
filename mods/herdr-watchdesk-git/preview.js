@@ -8,7 +8,7 @@ import { diffList } from './render.js';
 import { selectLines } from './lines.js';
 import { attachFindings, reviewKey } from './independent.js';
 import { annotate, bucket, lineAnchor, sameFile, updateDraft } from './comments.js';
-import { compose, editDraft, openReview, readReview } from './dialog.js';
+import { compose, draftOrigin, editDraft, openReview, readReview } from './dialog.js';
 import { adjacent, changeMark, fileKey, marksKey, revision } from './review.js';
 
 const modeKey = 'watchdesk.git.split';
@@ -111,18 +111,21 @@ export default class Preview extends View {
     this.inline(draft, cx);
   }
 
-  pendingKey() {
+  pendingKey(version = this.version) {
     const { group, from, path } = this.selection.file;
-    return 'watchdesk.git.inline.v1:' + JSON.stringify([bucket(this.selection), group, from, path, this.version]);
+    return 'watchdesk.git.inline.v1:' + JSON.stringify([bucket(this.selection), group, from, path, version]);
   }
 
   stash() {
     if (!this.editor) return true;
     const { input, original } = this.editor;
     const key = this.pendingKey();
-    const state = { text: input.value(), original, range: this.range, expanded: [...this.expanded] };
+    const state = { text: input.value(), original, origin: this.editor.origin, range: this.range, expanded: [...this.expanded] };
     try {
       setShared(key, state);
+      const index = this.pendingKey(null);
+      const versions = shared(index) ?? [];
+      if (!versions.includes(this.version)) setShared(index, [...versions, this.version]);
       this.pending.delete(key);
     } catch {
       this.pending.set(key, state);
@@ -140,15 +143,15 @@ export default class Preview extends View {
     this.range = pending.range;
     this.expanded = new Set(pending.expanded);
     this.rebuild();
-    this.inline(pending.original, cx, pending.text);
+    this.inline(pending.original, cx, pending.text, pending.origin ?? null);
   }
 
-  inline(original, cx, text = original?.text ?? '') {
+  inline(original, cx, text = original?.text ?? '', origin = original ? original.origin : draftOrigin(this.selection.repo, cx)) {
     const { side, end } = this.range;
     const at = this.rows.findIndex(row => row[side]?.number === end) + 1;
     if (!at) { this.range = null; if (original) editDraft(this.selection, original); return; }
     const input = TextareaState.new({ rows: 3, value: text, placeholder: 'Ask a question or request a change…' });
-    const editor = this.editor = { input, original, at };
+    const editor = this.editor = { input, original, at, origin };
     cx.notify();
     cx.timer.after(30, () => {
       if (this.editor !== editor) return;
@@ -169,6 +172,8 @@ export default class Preview extends View {
       const key = this.pendingKey();
       this.pending.delete(key);
       if (shared(key)) setShared(key, null);
+      const index = this.pendingKey(null);
+      if (shared(index)) setShared(index, shared(index).filter(v => v !== this.version));
     }
     this.editor = this.range = this.drag = null;
     this.handle.focus();
@@ -178,7 +183,7 @@ export default class Preview extends View {
   saveInline(cx, remove = false) {
     const { original, input } = this.editor;
     const { head, file } = this.selection;
-    const draft = original ?? { id: `${Date.now()}-${Math.random()}`, head, file, version: this.version };
+    const draft = original ?? { id: `${Date.now()}-${Math.random()}`, head, file, origin: this.editor.origin, version: this.version };
     try {
       const next = remove ? null : { ...draft, anchor: this.range, text: input.value().trim() };
       setShared(bucket(this.selection), updateDraft(readReview(this.selection), original, next));
@@ -314,6 +319,11 @@ export default class Preview extends View {
     const drafts = item && !history ? readReview(item).drafts : [];
     if (this.model && !this.editor && !this.drag && (JSON.stringify(drafts) !== this.draftKey ||
         JSON.stringify(shared(reviewKey(item))) !== this.jobStamp)) this.rebuild();
+    const index = item && !history && this.version && !this.editor && this.pendingKey(null);
+    const outdated = index ? (shared(index) ?? []).filter(v => v !== this.version).map(version => {
+      const key = this.pendingKey(version);
+      return { key, version, text: shared(key)?.text };
+    }).filter(row => row.text) : [];
     const marked = this.version && shared(marksKey)?.[fileKey(item, item.file)] === this.version;
     const action = (title, click, tip = title) => div().id(title).px(8).py(5).rounded(6).bg(t.raised)
       .tooltip(tip).cursor_pointer().hover(s => s.bg(t.hover)).on_click(click).child(title);
@@ -341,6 +351,16 @@ export default class Preview extends View {
         .child(div().flex_1())
         .when(drafts.length > 0, bar => bar.child(action(`Review · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
         .when(Boolean(this.version && !history), bar => bar.child(action(marked ? '✓ Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx))))))
+      .when(outdated.length > 0, el => el.child(v_flex().id('older-comments').max_h(94).overflow_y_scrollbar().gap(4)
+        .children(outdated.map(({ key, version, text }, i) => h_flex().items_center().gap(6).px(10)
+          .child(div().flex_1().truncate().child(`Older diff · ${label(text)}`))
+          .child(action(`Copy #${i + 1}`, (_, cx) => cx.write_to_clipboard(text), 'Copy and select new lines to re-anchor'))
+          .child(action(`Discard #${i + 1}`, (_, cx) => {
+            if (shared(key)?.text !== text || version === this.version) return;
+            setShared(key, null);
+            setShared(index, (shared(index) ?? []).filter(v => v !== version));
+            cx.notify();
+          }))))))
       .when(Boolean(this.message), el => el.child(div().p(10).text_color(t.muted).child(this.message)))
       .when(Boolean(this.rows?.length), el => el.child(diffList(this, t)));
   }

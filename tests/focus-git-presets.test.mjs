@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describeReviewer, preferenceKey, profile, standard, updateLibrary } from '../mods/herdr-watchdesk-git/presets.js';
 
+test('runtime identity survives saving, legacy presets default to Pi, unknown runtimes fail closed', () => {
+  const p = { ...standard, runtime: 'claude', name: 'Native' };
+  assert.equal(describeReviewer(profile(p)), 'Claude Code · anthropic/claude-opus-5-6 · high');
+  assert.deepEqual(updateLibrary([], p.name, p), [p]);
+  assert.throws(() => updateLibrary([p], p.name, p, { ...p, runtime: 'pi' }), /changed/);
+  assert.throws(() => profile({ ...p, runtime: 'shell' }), /runtime/);
+});
+
 const custom = { name: 'Boundaries', model: 'cloud/@cf/team/reviewer~1', effort: 'low', instructions: 'Check cancellation.\nLook for stale state.' };
 const catalog = [{ model: custom.model, levels: ['low', 'high'] }];
 

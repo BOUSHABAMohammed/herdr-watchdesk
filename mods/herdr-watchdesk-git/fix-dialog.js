@@ -1,4 +1,5 @@
 import { div } from 'gpui-kit';
+import { describeReviewer } from './presets.js';
 import { h_flex, v_flex } from 'gpui-base';
 import { agents, closeOverlay, hc, openOverlay, props, setShared, shared, terminals, theme } from 'herdr';
 import { exec, location } from './context.js';
@@ -128,7 +129,7 @@ export class FixDialog {
       .when(Boolean(this.job.reusable), el => el.child(row().child('Verification').children(
         [['auto', 'Once after Pi finishes'], ['manual', 'Manual'], [null, 'Off']].map(([mode, name]) =>
           button('verify-' + mode, name, cx => { this.verify = mode; cx.notify(); }, t, this.verify === mode)))))
-      .when(Boolean(this.verify), el => el.child(wrap(`Caches full approved files locally (unencrypted, may contain secrets). ${this.verify === 'auto' && target?.pi ? 'One paid check sends changes and context from those paths, including other writers’ edits, plus approved findings' : 'Verify now will preview changes before sending'} to ${this.job.reviewer.model} · ${this.job.reviewer.effort}.`)))
+      .when(Boolean(this.verify), el => el.child(wrap(`Caches full approved files locally (unencrypted, may contain secrets). ${this.verify === 'auto' && target?.pi ? 'One paid check sends changes and context from those paths, including other writers’ edits, plus approved findings' : 'Verify now will preview changes before sending'} to ${describeReviewer(this.job.reviewer)}.`)))
       .when(Boolean(target), el => el.child(wrap(`To: ${visibleText(target.label)}`)))
       .when(Boolean(problem), el => el.child(wrap(problem)))
       .when(!target || choices.length > 1, el => el.child(row().children(choices.map(a => button('recipient-' + a.address, visibleText(a.label), cx => {

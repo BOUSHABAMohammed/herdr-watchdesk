@@ -104,6 +104,87 @@ if (Path.home() / 'slow-close').exists(): time.sleep(5)
         pi.unlink()
         self.assertEqual(self.call('models', check=False).returncode, 20)
 
+    def native_fixture(self, runtime):
+        shutil.copyfile(SOURCE.with_name('native_reviewers.py'), self.script.with_name('native_reviewers.py'))
+        binary = self.home / '.local/bin' / runtime
+        binary.parent.mkdir(parents=True)
+        binary.write_text('#!' + sys.executable + '\n' + '''
+import json, os, sys, time
+from pathlib import Path
+home = Path.home()
+assert Path.cwd().parent.name == 'watchdesk-independent'
+assert 'FROZEN' not in str(sys.argv) and 'PRIVATE_CONTEXT' not in str(sys.argv)
+assert not any(k.startswith(('HC_', 'GIT_', 'PI_', 'CODEX_', 'CLAUDE_')) for k in os.environ)
+body = sys.stdin.read()
+assert 'FROZEN' in body and 'PRIVATE_CONTEXT' in body
+args = sys.argv[1:]
+(home / 'native-pid').write_text(str(os.getpid()))
+if (home / 'delay').exists(): time.sleep(20)
+reply = json.dumps(dict(reviewed=[0], findings=[]))
+failed = (home / 'failed').exists()
+if Path(sys.argv[0]).name == 'codex':
+    assert '--ignore-user-config' in args and '--ephemeral' in args and '--no-subagents' in args
+    assert args[args.index('--sandbox')+1] == 'read-only' and args[args.index('--web-search')+1] == 'disabled'
+    assert 'shell_tool' in args and 'hooks' in args and 'plugins' in args
+    print(json.dumps(dict(type='item.completed', item=dict(type='agent_message', text=reply))))
+    if not failed: print(json.dumps(dict(type='turn.completed')))
+else:
+    assert '--restricted' in args and '--strict-mcp-config' in args and '--no-session-persistence' in args
+    assert args[args.index('--tools')+1] == '' and '--disable-slash-commands' in args
+    print(json.dumps(dict(type='result', subtype='success', is_error=failed, result=reply, stop_reason='end_turn')))
+''')
+        binary.chmod(0o700)
+        cache = self.home / '.codex/models_cache.json'
+        cache.parent.mkdir()
+        cache.write_text(json.dumps(dict(models=[dict(slug='fixture', visibility='list', supported_reasoning_levels=[dict(effort='high')])])))
+        self.env.update(CODEX_HOME='other', CLAUDE_CONFIG_DIR='other')
+        catalog = json.loads(self.call('models', runtime).stdout)['models']
+        data = json.loads(self.input.read_text())
+        data['reviewer'].update(runtime=runtime, model=catalog[0]['model'])
+        self.input.write_text(json.dumps(data))
+
+    def test_native_codex_review(self):
+        self.native_fixture('codex')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'complete')
+
+    def test_native_claude_review(self):
+        self.native_fixture('claude')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'complete')
+
+    def test_native_partial_result_is_not_clean(self):
+        self.native_fixture('codex')
+        (self.home / 'failed').touch()
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'failed')
+
+    def test_native_withdrawn_model_never_sends(self):
+        self.native_fixture('codex')
+        (self.home / '.codex/models_cache.json').unlink()
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'failed')
+        self.assertFalse((self.home / 'native-pid').exists())
+
+    def test_native_supervisor_stops_cli_on_wrapper_loss(self):
+        self.native_fixture('claude')
+        (self.home / 'delay').touch()
+        marker = self.home / 'native-pid'
+        with subprocess.Popen([sys.executable, '-I', '-B', str(self.script), 'run', self.token], cwd=self.repo,
+                              env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as process:
+            try:
+                for _ in range(100):
+                    if marker.exists() and marker.stat().st_size: break
+                    time.sleep(.04)
+                pid = int(marker.read_text())
+            finally:
+                process.kill()
+        for _ in range(100):
+            try: os.kill(pid, 0)
+            except ProcessLookupError: return
+            time.sleep(.04)
+        self.fail('Native CLI survived helper loss')
+
     def check_refused(self, marker):
         (self.home / marker).touch()
         self.call('run', self.token)

@@ -1,4 +1,5 @@
 import { div } from 'gpui-kit';
+import { describeReviewer } from './presets.js';
 import { h_flex, v_flex } from 'gpui-base';
 import { agents, openOverlay, readTextFile, run, setShared, shared, terminals, writeTextFile } from 'herdr';
 import { exec, location, visible } from './context.js';
@@ -182,7 +183,7 @@ export class Verification {
           .children(c.decisions.map(d => note(visibleText(`#${d.number} ${d.status} · ${d.detail}`))))
           .children(c.findings.map(f => note(visibleText(`New #${f.id + 1} ${f.severity} · ${f.path} · ${f.anchor ?? 'file'} · ${f.title}\n${f.detail}`)))));
     } else if (['manual', 'failed', 'stale'].includes(c.state)) {
-      if (this.preview?.id === c.id) box.child(note(`Send approved findings and ${this.preview.delta.size} characters of changes to ${job.reviewer.model} · ${job.reviewer.effort}?`))
+      if (this.preview?.id === c.id) box.child(note(`Send approved findings and ${this.preview.delta.size} characters of changes to ${describeReviewer(job.reviewer)}?`))
         .child(row().child(button('Send verification', 'send', true)));
       box.child(row().child(button('Verify now…', 'preview')));
     }
