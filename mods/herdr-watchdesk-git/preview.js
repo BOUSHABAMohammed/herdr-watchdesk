@@ -338,14 +338,23 @@ export default class Preview extends View {
       .track_focus(this.handle).on_mouse_down('left', () => { if (!this.editor) this.handle.focus(); })
       .on_key_down((e, cx) => {
         if (this.editor && e.key !== 'escape') return;
+        // Keep modified keys out of the hidden terminal without treating them as plain shortcuts.
         cx.stop_propagation();
+        if (e.key !== 'escape' && (e.modifiers?.platform || e.modifiers?.control || e.modifiers?.alt)) return;
         if (this.editor || this.drag) return this.cancel(cx);
+        if (this.rows?.length && (e.key === 'home' || e.key === 'end')) {
+          if (e.key === 'home') this.scroll.scroll_to_item(0);
+          else this.scroll.scroll_to_bottom();
+          return cx.notify();
+        }
         if (e.key === 'escape') this.closePreview();
         if (!this.dialog && e.key === 'e') this.expand();
         if (e.key === 'n' || e.key === 'p') this.move(e.key === 'n' ? 1 : -1, cx);
       })
       .child(h_flex().px(10).py(7).gap(6).items_center()
-        .child(div().flex_1().min_w(0).truncate().child(item ? `${item.branch} · ${item.file.group} / ${label(item.file.path)}` : 'Review'))
+        .child(div().id('diff-title').flex_1().min_w(0).truncate()
+          .when(Boolean(item), el => el.tooltip(`${label(item.file.path)} · Home / End: first / last line`))
+          .child(item ? `${item.branch} · ${item.file.group} / ${label(item.file.path)}` : 'Review'))
         .when(Boolean(this.keyboard), bar => bar.child('Keyboard: ' + this.keyboard))
         .when(!this.dialog && Boolean(this.model) && !this.editor, bar => bar.child(action('Expand', () => this.expand(), 'Expand (E)')))
         .child(this.dialog ? action('Back', () => this.closePreview(), 'Return (Escape)') : closeButton(() => this.closePreview(), t)))

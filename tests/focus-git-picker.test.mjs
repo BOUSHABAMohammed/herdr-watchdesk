@@ -19,6 +19,43 @@ function scrollArea(tree, id) {
   return area;
 }
 
+test('diff navigation uses Home and End only outside editors and without command modifiers', async () => {
+  const { default: Preview } = await import('../mods/herdr-watchdesk-git/preview.js');
+  reset({});
+  const moves = [];
+  const view = Object.assign(new Preview(), { rows: [{ kind: 'note', text: 'sample' }], split: false,
+    model: { lastNumber: 1 }, draftKey: '[[],[]]', jobStamp: undefined, selection: { ...scope, file: { path: 'a.js' } },
+    scroll: { scroll_to_item: n => moves.push(n), scroll_to_bottom: () => moves.push('end') } });
+  const cx = { stop_propagation() {}, notify() {} };
+  const root = view.render(cx);
+  root.keydown({ key: 'home' }, cx);
+  root.keydown({ key: 'end' }, cx);
+  root.keydown({ key: 'end', modifiers: { control: true } }, cx);
+  root.keydown({ key: 'n', modifiers: { platform: true } }, cx);
+  view.editor = {};
+  root.keydown({ key: 'home' }, cx);
+  assert.deepEqual(moves, [0, 'end']);
+  view.cancel = () => moves.push('cancel');
+  root.keydown({ key: 'escape', modifiers: { alt: true } }, cx);
+  assert.equal(moves.at(-1), 'cancel');
+});
+
+test('review onboarding explains consent, clean worktrees and empty branch searches', async () => {
+  const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  reset({});
+  const data = { ...scope, files: [], head: 'abc', summary: { count: 0 } };
+  const jobs = new Jobs(); jobs.reset();
+  const picker = jobs.picker = new ScopePicker(data);
+  const labels = () => nodes(jobs.render({ data, jobs, points: {} }, {})).map(el => el.text).filter(Boolean).join(' ');
+  assert.match(labels(), /Read-only review/);
+  assert.match(labels(), /Choose Branch or Commit/);
+  picker.mode = 'selected';
+  assert.match(labels(), /No changed files/);
+  picker.mode = 'branch'; picker.branches = { refs: [] }; picker.search.set_value('missing');
+  assert.match(labels(), /No matching branches/);
+  assert.doesNotMatch(labels(), /Check scope/);
+});
+
 test('selected files retain the scroll target and reach the last path after More files', () => {
   reset({});
   const files = Array.from({ length: 75 }, (_, i) => ({ path: `src/${i}.js` }));

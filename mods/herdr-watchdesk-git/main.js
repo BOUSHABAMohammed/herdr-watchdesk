@@ -1,5 +1,5 @@
 import { View, div } from 'gpui-kit';
-import { h_flex, v_flex, ScrollHandle } from 'gpui-base';
+import { h_flex, v_flex, Scrollbar, ScrollHandle } from 'gpui-base';
 import { agents, checking, nextCommand, props, run, setShared, shared, theme } from 'herdr';
 import { Checkpoints } from './checkpoints.js';
 import { folders, snapshot } from './git.js';
@@ -9,7 +9,7 @@ import ReviewDialog, { openReview, readReview } from './dialog.js';
 import { sameFile } from './comments.js';
 import { checkMarks, fileKey, marksKey, orderedFiles } from './review.js';
 import { Commit, commitFiles, writable } from './commit.js';
-import { divider, iconButton } from './ui.js';
+import { divider, iconButton, note, section } from './ui.js';
 import { Jobs, findingView, outgoingView } from './jobs.js';
 import { reviewKey } from './independent.js';
 import { ReviewerSettings } from './reviewer-settings.js';
@@ -18,6 +18,23 @@ import { FixDialog } from './fix-dialog.js';
 
 const green = '#54b886', red = '#e57b81';
 const page = 150;
+
+function panelStatus(view, t) {
+  const { data, request, error, outside } = view;
+  if (data && (error || data.files.length || view.points.error)) return error ? note(error).text_color(red) : null;
+  let title, detail;
+  if (data) {
+    title = data.repo.checkpoint ? 'No changes since review' : 'Working tree clean';
+    if (!data.repo.checkpoint && data.repo.on == null && data.head && data.head !== '(initial)' && !view.jobs.picker)
+      detail = 'Use AI review to compare branches or inspect a commit.';
+  } else if (request) title = 'Reading Git…';
+  else if (error) { title = 'Git refresh failed'; detail = error; }
+  else if (outside) { title = 'Not a Git worktree'; detail = 'Open a folder inside a Git repository.'; }
+  else title = 'Open a project to see changes';
+  return v_flex().p(10).gap(5).rounded(6).bg(t.raised)
+    .child(note(title).text_color(error ? red : t.foreground))
+    .when(Boolean(detail), el => el.child(section(detail, t)));
+}
 
 export default class Git extends View {
   init(args, cx) {
@@ -61,6 +78,7 @@ export default class Git extends View {
       this.commit = null;
       this.details = false;
       this.data = this.error = this.request = null;
+      this.outside = false;
       this.folded.clear();
       this.limit = page;
       this.cursor = 0;
@@ -98,7 +116,8 @@ export default class Git extends View {
         this.data = data;
         cx.spawn(async cx => this.jobs.poll(data, cx));
         if (data) cx.spawn(async cx => pollReplies(data, cx));
-        this.error = data ? null : 'Not a Git worktree';
+        this.outside = !data;
+        this.error = null;
         if (data?.files.length) {
           cx.notify();
           const marks = shared(marksKey) ?? {};
@@ -160,7 +179,9 @@ export default class Git extends View {
       && versions.some(f => sameFile(f, selected.file));
     const color = code === 'D' || code === 'U' ? red : code === 'A' || code === '?' ? green : t.accent;
     return h_flex().id(JSON.stringify([file.group, path])).h(28).flex_none().items_center().gap(7).px(8).rounded(5)
-      .tooltip(label(from ? `${from} → ${path}` : path)).when(active, el => el.bg(t.selected))
+      .cursor_pointer()
+      .tooltip(`${versions.map(f => f.group).join(' + ')} · ${label(from ? `${from} → ${path}` : path)}`)
+      .when(active, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).on_click((_, cx) => this.open(versions.at(-1), cx))
       .when(Boolean(this.commit), el => el.child(this.commit.checkbox(file, t)))
       .child(div().w(14).text_color(color).child(code))
@@ -201,6 +222,14 @@ export default class Git extends View {
     return { rows, hidden: (this.commit?.selected.size ?? 0) - shown };
   }
 
+  reviewTools(t) {
+    const content = this.jobs.render(this, t).flex_none();
+    const id = this.jobs.prepared ? 'review-confirm' : this.jobs.picker ? 'review-choose' : 'review-tools';
+    return v_flex().relative().min_h(0)
+      .child(v_flex().id(id).min_h(0).overflow_y_scroll().pr(10).child(content))
+      .child(Scrollbar.vertical(id).mode('always').absolute().inset_0());
+  }
+
   render(cx) {
     if (this.settings) return this.settings.render(theme());
     if (this.outgoing) return outgoingView(this.outgoing, theme());
@@ -215,8 +244,10 @@ export default class Git extends View {
     const since = Boolean(data?.repo.checkpoint);
     const marks = shared(marksKey) ?? {};
     const reviewed = data?.files.filter(f => marks[fileKey(data, f)]).length ?? 0;
-    const message = this.error || (!data ? (this.request ? 'Reading Git…' : 'Open a project to see changes')
-      : data.files.length || this.points.error ? null : since ? 'No changes since review' : 'Working tree clean');
+    const status = panelStatus(this, t);
+    const counted = data?.files.filter(f => f.stats?.add != null).length ?? 0;
+    const totals = since ? 'Net edits since the checkpoint.' : 'Staged and unstaged edits are counted separately.';
+    const coverage = counted === data?.files.length ? '' : ' Files without line counts are excluded.';
     return v_flex().size_full().min_w(0).p(8).gap(5).bg(t.background).text_color(t.foreground).text_size(13)
       .child(h_flex().h(32).items_center().px(8).gap(8).child('Git')
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(data?.branch ?? ''))
@@ -226,18 +257,19 @@ export default class Git extends View {
       .when(Boolean(data && this.details), el => el.child(div().px(8).truncate().text_size(12).text_color(t.muted)
         .child(label((data.repo.on ? data.repo.on + ':' : '') + data.repo.cwd))))
       .when(Boolean(data && data.repo.on == null && (this.details || since || this.points.error)), el => el.child(this.points.render(this, t)))
-      .when(Boolean(data?.summary && data.repo.on == null), el => el.child(this.jobs.render(this, t)))
+      .when(Boolean(data?.summary && data.repo.on == null), el => el.child(this.reviewTools(t)))
       .when(Boolean(summary?.count), el => el.child(divider(t)).child(h_flex().id('git-summary').h(32).px(8).gap(8).items_center()
-        .tooltip(since ? 'Net worktree edits since the checkpoint, including untracked files.' : 'Line totals sum staged and unstaged edits. Untracked and binary files are excluded.')
+        .tooltip(counted ? totals + coverage : 'No line counts available. Untracked and binary files normally have none.')
         .when(Boolean(this.commit), el => el.child(this.commit.bulk('', files, t)))
-        .child(div().flex_1().child(`${summary.count} changed ${summary.count === 1 ? 'file' : 'files'}`))
-        .child(div().text_color(green).child(`+${summary.add}`))
-        .child(div().text_color(red).child(`−${summary.del}`))))
+        .child(div().flex_1().min_w(0).truncate().child(`${summary.count} changed ${summary.count === 1 ? 'file' : 'files'}`))
+        .when(counted > 0, bar => bar.child(div().text_color(green).child(`+${summary.add}`))
+          .child(div().text_color(red).child(`−${summary.del}`)))))
       .when(reviewed > 0, el => el.child(div().px(8).text_size(12).text_color(green)
         .child(`${reviewed}/${data.files.length} changes reviewed`)))
-      .when(Boolean(message), el => el.child(div().p(8).text_color(t.muted).child(message)))
-      .when(Boolean(data), el => el.child(v_flex().id('git-rows').flex_1().min_h(0)
-        .overflow_y_scrollbar().mode('hover').track_scroll(this.scroll).children(list.rows)))
+      .when(Boolean(status), el => el.child(status))
+      .when(Boolean(data), el => el.child(v_flex().relative().flex_1().min_h(list.rows.length ? 60 : 0)
+        .child(v_flex().id('git-rows').flex_1().min_h(0).pr(12).overflow_y_scroll().track_scroll(this.scroll).children(list.rows))
+        .when(list.rows.length > 0, box => box.child(Scrollbar.vertical('git-rows').mode('always').absolute().inset_0()))))
       .when(conversations.length + drafts.length > 0, el => el.child(divider(t)))
       .when(conversations.length > 0, el => el.child(div().id('review-replies').p(8).rounded(5).bg(t.raised).cursor_pointer()
         .on_click(() => openReplies(data)).child(`Conversations · ${conversations.length}${conversations.some(r => r.state === 'waiting') ? ' · Waiting…' : ''}`)))

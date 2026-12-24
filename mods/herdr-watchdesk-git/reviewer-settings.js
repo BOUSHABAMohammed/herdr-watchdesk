@@ -122,6 +122,7 @@ export class ReviewerSettings {
       .when(this.custom, el => el.child(Input.new(this.customID).w_full().h(30).px(8).rounded(5).bg(t.raised))
         .child(note('Unverified ID · Claude Code controls routing and uses its default effort.')))
       .when(!this.custom, el => el.child(Input.new(this.search).w_full().h(30).px(8).rounded(5).bg(t.raised))
+      .when(!this.loading && this.models.length > 0 && !matches.length, el => el.child(note('No matching models. Clear the search to see all models.')))
       .child(pickerList('pi-models', 145, [
         ...matches.slice(0, this.limit).map((r, i) => button('model-' + i, r.model, cx => {
           this.model = r.model;

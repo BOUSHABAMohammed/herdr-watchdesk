@@ -164,7 +164,7 @@ export class Jobs {
     if (!picker || picker.key !== key) return;
     const active = () => this.picker === picker && visible() && view.key === JSON.stringify(location()) && view.data &&
       reviewKey(view.data) === key && JSON.stringify(shared(key)) === JSON.stringify(prior);
-    this.busy = true;
+    this.busy = this.prepared ? 'Starting reviewer…' : 'Checking comparison…';
     this.error = null;
     const prepared = this.prepared;
     const choice = prepared ? null : picker.choice();
@@ -225,7 +225,7 @@ export class Jobs {
     if (this.picker || this.prepared || pending(job) || job?.state === 'failed' || job?.attempt || job?.verification) box.child(section('AI review', t));
     if (job?.attempt) return box.child(wrap(`Check fix delivery to ${job.attempt.address} before continuing.`))
       .child(line().child(action('Check delivery', () => openFixes(data, job), t)));
-    if (this.busy) return box.child('Checking comparison…');
+    if (this.busy) return box.child(this.busy);
     if (this.error) box.child(wrap(this.error));
     if (this.prepared) {
       const { files, job: plan, reviewer } = this.prepared;
@@ -253,7 +253,7 @@ export class Jobs {
       return box.child(card).child(line().child(action('Back', cx => { this.save = false; this.prepared = null; cx.notify(); }, t))
           .child(div().flex_1()).child(action('Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
           width: 0.85, height: 0.85, props: { outgoing: files.map(({ group, path, diff }) => ({ group, path, diff })) } }), t))
-          .child(action(`Start review · ${count}`, cx => this.start(view, cx), t, true)));
+        ).child(action(`Start review · ${count}`, cx => this.start(view, cx), t, true).w_full());
     }
     if (job?.verification) {
       box.child(this.verifier.render(data, job, t, action));
@@ -261,7 +261,9 @@ export class Jobs {
       if (owner.token && taskFor(owner, data.repo.space)) box.child(line().child(action('Open reviewer', () => discuss(owner, data.repo.space), t)));
       return box;
     }
-    if (!pending(job) && this.picker) return box.child(wrap(describeReviewer(reviewerFor(data))))
+    if (!pending(job) && this.picker) return box
+      .child(section('Read-only review. You’ll see the files before anything is sent.', t))
+      .child(wrap(describeReviewer(reviewerFor(data))))
       .child(line().child(action('Change reviewer…', () => settings(data), t))).child(this.picker.render(view, t, action));
     const complete = job?.state === 'complete';
     const count = complete ? job.findings.length : 0;
@@ -269,13 +271,14 @@ export class Jobs {
     // or task lifecycle is tied to this view-local disclosure.
     const expanded = complete && this.expanded?.token === job.token && this.expanded?.outdated === !!job.outdated;
     const details = complete ? `${job.manifest.length} ${job.manifest.length === 1 ? 'diff' : 'diffs'}${job.skipped.length ? ` · ${job.skipped.length} excluded` : ''}` : '';
+    const partial = complete && (job.skipped.length || job.selected || (job.history && job.title && job.title !== job.history.title));
     if (!pending(job)) {
-      const tools = line().child(action('AI review…', cx => {
+      const tools = line().child(button('AI review…', 'AI review…', cx => {
         this.reset(); this.picker = new ScopePicker(data); cx.notify();
-      }, t)).child(action('Reviewer…', () => settings(data), t));
+      }, t, { tip: 'Choose changes for a read-only AI review' }))
+        .child(button('Reviewer…', 'Reviewer…', () => settings(data), t, { tip: 'Configure reviewer, model, effort and instructions' }));
       if (complete) {
         const findings = `${count} ${count === 1 ? 'finding' : 'findings'}`;
-        const partial = job.skipped.length || job.selected || (job.history && job.title && job.title !== job.history.title);
         const summary = job.outdated ? `Outdated${count ? ` · ${count}` : ''}` : partial ? `Partial · ${count}` : findings;
         const urgent = !job.outdated && job.findings.some(f => f.severity === 'high' && !f.decision && !f.request);
         const tip = [`${expanded ? 'Hide' : 'Show'} last review`, job.outdated ? 'Outdated' : partial ? 'Partial' : '', findings,
@@ -301,6 +304,7 @@ export class Jobs {
     if (taskFor(job, data.repo.space)) box.child(line().child(action('Open reviewer', () => discuss(job, data.repo.space), t)));
     if (!complete) return box;
     if (job.title) box.child(wrap(job.title));
+    if (partial) box.child(section('Findings cover only the diffs sent to the reviewer.', t));
     if (job.outdated) box.child(section(job.history ? 'Source or target changed. Start a new review.' : 'Changes moved. Start a new review.', t));
     return box.child(section(details, t))
       .when(!!job.history && !job.outdated, el => el.child(line().child(action('Browse comparison', cx => view.open(job.manifest[0], cx, null, job), t))))

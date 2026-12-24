@@ -178,7 +178,8 @@ export class ScopePicker {
             for (const p of missing) this.paths.delete(p);
             jobs.error = null; cx.notify();
           }, t)));
-        box.child(note(`${this.paths.size} selected for review only · includes both versions`))
+        if (!paths.length) box.child(note('No changed files. Choose Branch or Commit to review history.'));
+        else box.child(note(`${this.paths.size} selected for review only · includes both versions`))
           .child(list('review-paths', paths, (path, i) => option('path-' + i, label(path), this.paths.has(path), cx => {
             if (this.paths.has(path)) this.paths.delete(path); else this.paths.add(path);
             cx.notify();
@@ -190,8 +191,10 @@ export class ScopePicker {
         else {
           const q = this.search.value().toLowerCase();
           const refs = this.branches?.refs.filter(r => nameOf(r.ref).toLowerCase().includes(q)) ?? [];
-          box.child(input(this.search).bg(t.raised)).child(list('review-branches', refs, (r, i) =>
+          box.child(input(this.search).bg(t.raised));
+          if (refs.length) box.child(list('review-branches', refs, (r, i) =>
             option('ref-' + i, nameOf(r.ref), this.target?.ref === r.ref, cx => { this.target = r; jobs.error = null; cx.notify(); }), 'More branches'));
+          else if (!this.error) box.child(note(q ? 'No matching branches. Clear the search to see all targets.' : 'No comparison branches available.'));
           if (this.error) box.child(note(this.error));
           if (this.target) box.child(note(`${data.branch} → ${nameOf(this.target.ref)} · ${this.target.id.slice(0, 8)}`));
           else box.child(note(this.branches?.missing ? `Missing: ${this.branches.missing}. Choose another branch.` : 'Choose a target branch.'));
@@ -200,7 +203,10 @@ export class ScopePicker {
         }
       }
       if (mode === 'commit') ready = this.commitList(box, data, jobs, t, action);
-      if (mode === 'work' && !data.files.length) { ready = false; box.child('No uncommitted changes.'); }
+      if (mode === 'work' && !data.files.length) {
+        ready = false;
+        box.child(note(data.head === '(initial)' ? 'No changes or commits yet.' : 'No uncommitted changes. Choose Branch or Commit to review history.'));
+      }
     }
     return box.child(row().child(action('Cancel', cx => { jobs.reset(); cx.notify(); }, t))
       .child(div().flex_1()).when(ready, el => el.child(action('Check scope', cx => jobs.start(view, cx), t, true))));

@@ -32,6 +32,56 @@ function fixture(count, respond) {
   return { view, commit, tree, click, find, batches, stops: () => stops };
 }
 
+test('Git totals distinguish unavailable counts, measured zeroes and partial coverage', () => {
+  const { view, find, tree } = fixture(3);
+  const totals = () => nodes(find('git-summary')).map(el => el.text).filter(s => /^[+−]\d/.test(s));
+  assert.ok(tree().some(el => el.hint === 'Staged + Unstaged · old.md → research/1.md'));
+  const [file, binary] = view.data.files;
+  view.data.files = [file, binary];
+  binary.stats = { binary: true };
+  view.data.summary = { count: 2, add: 0, del: 0 };
+  assert.deepEqual(totals(), []);
+  assert.match(find('git-summary').hint, /No line counts/);
+  assert.ok(tree().some(el => el.text === 'Binary'));
+  assert.ok(tree().some(el => el.hint === 'Untracked · README.md'));
+  assert.ok(tree().some(el => el.scrollTarget === 'git-rows' && el.scrollMode === 'always'));
+  binary.stats = { add: 0, del: 0 };
+  assert.deepEqual(totals(), ['+0', '−0']);
+  assert.match(find('git-summary').hint, /excluded/);
+  file.stats = { add: 3, del: 1 };
+  view.data.summary = { count: 2, add: 3, del: 1 };
+  assert.deepEqual(totals(), ['+3', '−1']);
+  assert.doesNotMatch(find('git-summary').hint, /excluded/);
+});
+
+test('review tools scroll independently and confirmation starts with its own scroll position', () => {
+  const { view, tree, find } = fixture(3);
+  for (const id of ['review-tools', 'review-choose', 'review-confirm']) {
+    if (id === 'review-choose') view.jobs.picker = {};
+    if (id === 'review-confirm') view.jobs.prepared = {};
+    assert.equal(find(id).scrollY, true);
+    assert.ok(tree().some(el => el.scrollTarget === id && el.scrollMode === 'always'));
+    assert.equal(find('git-rows').scrollY, true);
+  }
+});
+
+test('Git distinguishes an empty tree, missing worktree, loading, failure and checkpoint error', () => {
+  const { view, tree } = fixture(2);
+  const text = () => tree().map(el => el.text).filter(Boolean).join(' ');
+  view.data.files = []; view.data.summary.count = 0;
+  assert.match(text(), /Working tree clean/);
+  view.points.error = 'Missing checkpoint'; view.data.repo.checkpoint = { id: 'a' };
+  view.points.render = () => div().child(view.points.error);
+  assert.doesNotMatch(text(), /clean|No changes since review/);
+  view.data = null; view.outside = true;
+  assert.match(text(), /Not a Git worktree/);
+  view.request = {};
+  assert.match(text(), /Reading Git/);
+  view.request = null; view.error = 'permission denied';
+  assert.match(text(), /Git refresh failed permission denied/);
+  assert.doesNotMatch(text(), /Not a Git worktree|clean/);
+});
+
 test('select all covers folded, mixed, renamed and paginated paths once, without auto-selecting later arrivals', async () => {
   const { view, commit, tree, click, find, batches, stops } = fixture(168);
   view.folded.add('research');
