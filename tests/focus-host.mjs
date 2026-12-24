@@ -109,6 +109,8 @@ export const InputState = { new: ({ placeholder }) => {
     fire(event, cx) { handlers[event](null, cx) },
   }
 } }
+export const VirtualListScrollHandle = ScrollHandle
+export const v_virtual_list = div
 export const TextareaState = InputState
 export const Input = { new: () => div() }
 export const Textarea = Input

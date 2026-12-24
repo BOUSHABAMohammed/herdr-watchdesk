@@ -44,6 +44,24 @@ class CommitTests(unittest.TestCase):
     def pick(self, *paths):
         return dict(paths=paths, token=self.call('select', paths))
 
+    def test_bulk_select_68_untracked_files_is_read_only_and_commit_rechecks_every_token(self):
+        paths = [['research/%03d.md' % i] for i in range(68)]
+        (self.repo / 'research').mkdir()
+        for path, in paths:
+            (self.repo / path).write_text('test')
+        before = (self.repo / '.git/index').read_bytes()
+        results = self.call('selectMany', paths + [['../outside']])
+        self.assertEqual((self.repo / '.git/index').read_bytes(), before)
+        self.assertIn('error', results.pop())
+        self.assertEqual(len(results), 68)
+        items = [dict(paths=p, token=r['token']) for p, r in zip(paths, results)]
+        (self.repo / paths[0][0]).write_text('changed')
+        self.call('commit', items, 'stale', error='Selected files changed')
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.scope['head'])
+        items[0] = self.pick(*paths[0])
+        self.call('commit', items, 'bulk')
+        self.assertEqual(len(self.git('ls-tree', '-r', '--name-only', 'HEAD', 'research').splitlines()), 68)
+
     def test_mixed_and_untracked_preserve_unrelated_index(self):
         for name in ('a', 'b'):
             (self.repo / name).write_text('staged\n')

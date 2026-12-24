@@ -1,7 +1,7 @@
 import { div } from 'gpui-kit';
 import { h_flex, v_flex, Input, InputState } from 'gpui-base';
 import { appHome } from 'herdr';
-import { exec, location, visible } from './context.js';
+import { exec, label, location, visible } from './context.js';
 import { button as control } from './ui.js';
 import { pickerList } from './picker-list.js';
 
@@ -16,10 +16,21 @@ async function helper(action, scope, files, message, target) {
   const arg = JSON.stringify([action, scope, files, message, target]);
   if (arg.length > 60000) throw new Error('Selection too large. Choose fewer files.');
   const result = await exec('python3', ['-I', '-B', `${appHome()}/mods/herdr-watchdesk-git/commit.py`, arg],
-    { cwd: scope.cwd, on: null, timeout: action === 'push' ? 120000 : 60000 });
+    { cwd: scope.cwd, on: null, timeout: action === 'commit' ? 180000 : action === 'push' || action === 'selectMany' ? 120000 : 60000 });
   if (result.code !== 0) throw new Error(result.stderr.trim() || 'Check Git before retrying.');
   return JSON.parse(result.stdout);
 }
+
+// One checkbox per whole working path, even with staged + unstaged versions.
+export function commitFiles(files) {
+  const unique = new Map();
+  for (const file of files) {
+    if (!unique.has(file.path) || file.code === 'R') unique.set(file.path, file);
+  }
+  return [...unique.values()];
+}
+
+const pathsFor = file => file.code === 'R' ? [file.from, file.path] : [file.path];
 
 export class Commit {
   constructor(view, data) {
@@ -35,11 +46,81 @@ export class Commit {
       this.view.key === JSON.stringify(location()) && this.view.data.head === this.scope.head;
   }
 
+  bulk(id, files, t) {
+    const count = files.reduce((n, f) => n + Number(this.selected.has(f.path)), 0);
+    const all = count === files.length;
+    const where = id ? `directly in ${label(id)}` : 'in the whole worktree';
+    const hint = `${all ? 'Deselect' : 'Select'} all ${files.length} changed files ${where} for commit, including hidden and untracked files. ${count} selected.`;
+    return div().id('bulk:' + id).role('button').accessibility_label(hint).tooltip(hint)
+      .w(18).flex_none().text_size(16).text_color(count ? t.accent : t.foreground)
+      .when(!this.busy, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
+      .on_click((_, cx) => { cx.stop_propagation(); this.toggleMany(files, cx); })
+      .child(all ? '☑' : count ? '◩' : '☐');
+  }
+
+  clear(cx) {
+    if (!this.active() || this.busy) return;
+    this.confirm = this.notice = null;
+    this.selected.clear();
+    cx.notify();
+  }
+
+  toggleMany(files, cx) {
+    if (!this.active() || this.busy || !files.length) return;
+    this.confirm = this.notice = null;
+    const missing = files.filter(f => !this.selected.has(f.path));
+    if (!missing.length) {
+      for (const file of files) this.selected.delete(file.path);
+      cx.notify();
+      return;
+    }
+    const batch = this.busy = { done: 0, total: missing.length };
+    const scope = { ...this.scope }, snapshot = this.view.data;
+    const active = () => this.active() && this.scope.head === scope.head && this.busy === batch && this.view.data === snapshot;
+    cx.notify();
+    cx.spawn(async cx => {
+      const additions = new Map(), skipped = [];
+      try {
+        // Bound argv and helper runtime. Publish only once, after all chunks succeed.
+        while (batch.done < batch.total) {
+          if (!active()) return;
+          let chunk = missing.slice(batch.done, batch.done + 75);
+          while (chunk.length > 1 && JSON.stringify(chunk.map(pathsFor)).length > 48000) {
+            chunk = chunk.slice(0, Math.ceil(chunk.length / 2));
+          }
+          const paths = chunk.map(pathsFor);
+          const results = await helper('selectMany', scope, paths);
+          if (!Array.isArray(results) || results.length !== chunk.length) throw new Error('Incomplete selection. Try again.');
+          for (const [i, result] of results.entries()) {
+            const path = chunk[i].path;
+            if (result.error) skipped.push(`${label(path)}: ${result.error}`);
+            else if (/^[a-f0-9]{64}$/.test(result.token)) additions.set(path, { paths: paths[i], token: result.token });
+            else throw new Error('Incomplete selection. Try again.');
+          }
+          batch.done += chunk.length;
+          cx.notify();
+        }
+        if (!active()) return;
+        const next = new Map([...this.selected, ...additions]);
+        if (JSON.stringify(['commit', scope, [...next.values()], '', null]).length > 60000) {
+          throw new Error('Too many paths for one commit. Select smaller folders instead.');
+        }
+        this.selected = next;
+        if (skipped.length) this.notice = `${skipped.length} skipped · ${skipped.join('\n')}`;
+      } catch (e) { if (active()) this.notice = String(e); }
+      finally {
+        if (this.active() && this.view.data !== snapshot) this.notice = 'Git refreshed during selection. Check the files and try again.';
+        this.busy = null;
+        cx.notify();
+      }
+    });
+  }
+
   toggle(file, cx) {
     if (!this.active() || this.busy) return;
     this.confirm = this.notice = null;
     if (this.selected.delete(file.path)) { cx.notify(); return; }
-    const paths = file.code === 'R' ? [file.from, file.path] : [file.path];
+    const paths = pathsFor(file);
     this.busy = file.path;
     cx.notify();
     cx.spawn(async cx => {
@@ -86,18 +167,22 @@ export class Commit {
   }
 
   checkbox(file, t) {
-    return div().id('check:' + file.path).w(18).text_size(16).cursor_pointer()
+    return div().id('check:' + file.path).w(18).text_size(16).when(!this.busy, el => el.cursor_pointer())
       .tooltip('Include the whole working file, including staged and unstaged edits')
       .on_click((_, cx) => { cx.stop_propagation(); this.toggle(file, cx); })
       .child(this.busy === file.path ? '…' : this.selected.has(file.path) ? '☑' : '☐');
   }
 
-  render(t) {
+  render(t, hidden = 0) {
     const n = this.selected.size, target = this.confirm?.target;
     const can = Boolean(!this.busy && n && this.input.value().trim());
     return v_flex().gap(6).px(8).flex_none()
       .when(Boolean(this.notice), el => el.child(pickerList('git-result', 84, [div().flex_none().whitespace_normal().child(this.notice)])))
-      .when(Boolean(n), el => el.child(div().text_color(t.muted).child(`${n} whole ${n === 1 ? 'file' : 'files'} · ${this.scope.branch}`)))
+      .when(Boolean(this.busy?.total), el => el.child(`Checking files… ${this.busy.done}/${this.busy.total}`))
+      .when(Boolean(n), el => el.child(h_flex().items_center().gap(4)
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).tooltip(this.scope.branch)
+          .child(`${n} selected${hidden ? ` · ${hidden} not shown` : ''} · ${this.scope.branch}`))
+        .child(control('clear-commit-selection', 'Clear', cx => this.clear(cx), t, { enabled: !this.busy, tip: 'Clear commit selection' }))))
       .child(Input.new(this.input).w_full().h(32).px(8).rounded(6).bg(t.raised))
       .when(Boolean(target), el => el.child(div().whitespace_normal().child(`Push this commit and any earlier unpushed commits to ${target.remote}/${target.ref.slice(11)}?`)))
       .child(h_flex().gap(5).flex_wrap()

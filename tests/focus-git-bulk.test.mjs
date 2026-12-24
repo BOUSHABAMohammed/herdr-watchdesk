@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import test from 'node:test';
+import { div, reset } from './focus-host.mjs';
+
+register('./focus-host.mjs', import.meta.url);
+const { default: Git } = await import('../mods/herdr-watchdesk-git/main.js');
+const { Commit } = await import('../mods/herdr-watchdesk-git/commit.js');
+const { location } = await import('../mods/herdr-watchdesk-git/context.js');
+const nodes = el => typeof el === 'object' && el ? [el, ...el.childNodes.flatMap(nodes)] : [];
+
+function fixture(count, respond) {
+  const batches = [];
+  reset({ layout: { id: 'changes' }, spaces: [{ id: 's', active: true, folder: '/fixture', tabs: [] }],
+    exec: async (_, argv) => {
+      const [action, , paths] = JSON.parse(argv.at(-1));
+      assert.equal(action, 'selectMany');
+      batches.push(paths);
+      return { code: 0, stdout: JSON.stringify(paths.map(p => respond?.(p) ?? { token: 'a'.repeat(64) })) };
+    } });
+  const files = Array.from({ length: count }, (_, i) => ({ code: '?', group: 'Untracked', path: i ? `research/${i}.md` : 'README.md' }));
+  files[1] = { path: 'research/1.md', code: 'R', from: 'old.md', group: 'Staged' };
+  files.push({ path: 'research/1.md', code: 'M', group: 'Unstaged' });
+  const data = { repo: location(), branch: 'main', head: 'abc', files, summary: { count, add: 1, del: 0 } };
+  const view = Object.assign(new Git(), { data, key: JSON.stringify(location()), jobs: { render: div }, points: {}, folded: new Set(), limit: 150 });
+  const commit = view.commit = new Commit(view, data);
+  let pending, stops = 0;
+  const cx = { stop_propagation() { stops++; }, notify() {}, spawn(fn) { pending = fn(cx); } };
+  const tree = () => nodes(view.render(cx));
+  const find = id => tree().find(el => el.elementId === id);
+  const click = id => { find(id).click(null, cx); return pending; };
+  return { view, commit, tree, click, find, batches, stops: () => stops };
+}
+
+test('select all covers folded, mixed, renamed and paginated paths once, without auto-selecting later arrivals', async () => {
+  const { view, commit, tree, click, find, batches, stops } = fixture(168);
+  view.folded.add('research');
+  commit.confirm = { target: { remote: 'x', ref: 'refs/heads/main' } };
+  await click('bulk:research');
+  assert.equal(stops(), 1);
+  assert.equal(view.folded.has('research'), true);
+  assert.equal(commit.selected.size, 167);
+  assert.deepEqual(batches.map(b => b.length), [75, 75, 17]);
+  assert.deepEqual(commit.selected.get('research/1.md').paths, ['old.md', 'research/1.md']);
+  assert.equal(commit.confirm, null);
+  assert.equal(find('bulk:').text, '◩');
+  assert.ok(tree().some(el => el.text === '167 selected · 167 not shown · main'));
+  await click('bulk:');
+  assert.deepEqual(batches.at(-1), [['README.md']]);
+  assert.equal(find('bulk:').text, '☑');
+  await click('bulk:');
+  assert.equal(commit.selected.size, 0);
+  assert.equal(batches.length, 4);
+  await click('bulk:');
+  view.data.files.push({ path: 'new', group: 'Untracked', code: '?' });
+  assert.equal(find('bulk:').text, '◩');
+  assert.equal(commit.selected.has('new'), false);
+  await click('clear-commit-selection');
+  assert.equal(commit.selected.size, 0);
+});
+
+test('bulk failures stay unchecked and late results cannot cross HEAD changes', async () => {
+  const { view, commit, click, batches } = fixture(68, p => p[0] === 'README.md' ? { error: 'invalid path' } : null);
+  await click('bulk:');
+  assert.equal(batches.length, 1);
+  assert.equal(commit.selected.size, 67);
+  assert.match(commit.notice, /1 skipped.*README.md/);
+  assert.equal(commit.selected.has('README.md'), false);
+  await click('bulk:research');
+  const pending = click('bulk:');
+  view.data.head = 'different';
+  await pending;
+  assert.equal(commit.selected.size, 0);
+  assert.equal(commit.busy, null);
+});

@@ -6,6 +6,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+import time
 
 
 def git(*args, optional=False):
@@ -94,6 +95,17 @@ def run(action, scope, selected, message='', target=None):
     validate(scope)
     if action == 'select':
         return fingerprint(selected)[0]
+    if action == 'selectMany':
+        # Selection is read-only. Reuse the exact single-file and rename checks;
+        # never turn a directory or an unvalidated path into a commit pathspec.
+        results = []
+        for paths in selected:
+            try:
+                results.append({'token': fingerprint(paths)[0]})
+            except (ValueError, OSError) as error:
+                results.append({'error': str(error)[:240]})
+        validate(scope)
+        return results
     if action == 'destination':
         return destination(scope)
     if action == 'push':
@@ -103,9 +115,14 @@ def run(action, scope, selected, message='', target=None):
         return 'Pushed'
     if action != 'commit' or not selected or not message.strip():
         raise ValueError('Select files and enter a commit message.')
+    # Reserve time for hooks and Git itself. A slow bulk recheck must stop
+    # before intent-to-add rather than consume the host's entire 180s timeout.
+    deadline = time.monotonic() + 90
     paths, fresh = [], []
     for item in selected:
         token, new = fingerprint(item['paths'])
+        if time.monotonic() >= deadline:
+            raise ValueError('Checking files took too long. Commit smaller groups instead.')
         if token != item['token']:
             raise ValueError('Selected files changed. Reselect them before committing.')
         paths.extend(item['paths'])
