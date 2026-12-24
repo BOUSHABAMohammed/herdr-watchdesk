@@ -53,7 +53,8 @@ export async function correctionDelta(exec, data, job, finished = null) {
   if (skipped.length || files.some(f => unsafeDiff(f.diff))) throw new Error('Potentially sensitive changes. No verification sent.');
   let size = 0;
   for (const file of files) {
-    if (finished && file.diff && (!file.changedAt || file.changedAt > finished)) throw new Error('Changes after completion. Check manually.');
+    if (finished && file.diff && !file.changedAt) throw new Error('Change time unavailable, for example after deletion. Preview and verify manually.');
+    if (finished && file.diff && file.changedAt > finished) throw new Error('Changes after completion. Check manually.');
     size += file.diff.length;
     if (size > 96000) throw new Error('Verification exceeds 96,000 characters. Start a smaller review.');
     const model = parsePatch(file.diff, file);

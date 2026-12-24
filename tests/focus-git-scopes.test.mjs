@@ -167,7 +167,10 @@ test('a staged-only finding cannot request a fix over a different unstaged versi
   write('a', 'staged'); git('add', 'a'); write('a', 'working');
   const data = await work(), { job } = await capture(exec, data);
   assert.equal(job.manifest[0].group, 'Staged');
-  await assert.rejects(verifyFixes(exec, data, approved(job), [0]), /Live file mismatch/);
+  await assert.rejects(verifyFixes(exec, data, approved(job), [0]), /different working version/);
+  const both = approved(job);
+  both.findings.push({ id: 1, file: 1, decision: 'accepted' });
+  await assert.rejects(verifyFixes(exec, data, both, [0, 1]), /unstaged version/);
   const unstaged = approved(job); unstaged.findings[0].file = 1;
   await verifyFixes(exec, data, unstaged, [0]);
 });
@@ -206,6 +209,7 @@ test('verification freezes only approved post-images and sees uncommitted correc
   await assert.rejects(correctionDelta(exec, data, job), /sensitive/);
   rmSync(join(cwd, 'a'));
   assert.match((await correctionDelta(exec, data, job)).files[0].diff, /deleted file mode/);
+  await assert.rejects(correctionDelta(exec, data, job, Date.now()), /Change time unavailable/);
   assert.equal(git('for-each-ref'), refs);
   assert.deepEqual(readFileSync(join(cwd, '.git/index')), index);
   await exec.verifyFiles(data.repo, baseline, 'discard');

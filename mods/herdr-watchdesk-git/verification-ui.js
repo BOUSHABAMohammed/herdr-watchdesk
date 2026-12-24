@@ -37,7 +37,12 @@ export class Verification {
     const result = await exec.pi(data.repo, { pi: true, pid: c.receipt.pid, address: c.address }, 'completion', c.id);
     const state = completion(c, result);
     if (state === 'waiting') return null;
-    if (state !== 'ready') throw new Error('Pi completion could not be confirmed. Check the conversation first.');
+    if (state !== 'ready') {
+      if (result?.id === c.id && result.status === 'settled' && Date.now() - result.finished >= 120000) {
+        throw new Error('The two-minute automatic verification window expired. Preview and verify manually.');
+      }
+      throw new Error('Could not confirm an uninterrupted Pi turn. Check the conversation, then verify manually.');
+    }
     if (!await quiet(exec, data.repo, agents(), terminals(), c)) throw new Error('Shared worktree or agent activity. Check manually.');
     return result;
   }

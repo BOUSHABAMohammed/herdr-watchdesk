@@ -77,15 +77,19 @@ export async function resolveTargets(exec, scope, agents, terminals, pinned) {
   return { choices, target, reason, preferred, busy: Boolean(owner && owner.status !== 'idle') };
 }
 
-export function sendProblem(text) {
-  if (/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(text)) return 'Control characters in message. Use Copy instead.';
+export const messageLimit = 8000;
+export function messageBytes(text) {
   let bytes = 0;
   for (const c of text) {
     const n = c.codePointAt(0);
     bytes += n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4;
-    if (bytes > 8000) return 'Message exceeds 8 KB. Use Copy instead.';
   }
-  return null;
+  return bytes;
+}
+
+export function sendProblem(text) {
+  if (/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(text)) return 'Control characters in message. Use Copy instead.';
+  return messageBytes(text) > messageLimit ? 'Message exceeds 8 KB. Use Copy instead.' : null;
 }
 
 const inFlight = new Set();

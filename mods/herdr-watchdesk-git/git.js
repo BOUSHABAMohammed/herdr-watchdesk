@@ -25,10 +25,11 @@ function records(text) {
 // Porcelain v2 and numstat both use NULs but put rename paths in opposite orders.
 export function status(text) {
   const lines = records(text), files = [];
-  let branch, head;
+  let branch, head, upstream;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (line.startsWith('# branch.head ')) branch = line.slice(14);
+    if (line.startsWith('# branch.upstream ')) upstream = line.slice('# branch.upstream '.length);
     if (line.startsWith('# branch.oid ')) head = line.slice(13);
     if (line[0] === '#') continue;
     if (line.startsWith('? ')) {
@@ -48,7 +49,7 @@ export function status(text) {
     }
   }
   if (branch === '(detached)') branch = `Detached · ${head.slice(0, 8)}`;
-  return { branch, head, files };
+  return { branch, head, upstream, files };
 }
 
 export function numstat(text) {

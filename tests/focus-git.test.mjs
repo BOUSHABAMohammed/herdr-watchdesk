@@ -208,6 +208,7 @@ test('non-repository and clean tree are different states', async t => {
 });
 
 test('renames, detached HEAD, binary stats, conflict and folder grouping', () => {
+  assert.equal(status('# branch.oid abcdef0123\0# branch.head topic\0# branch.upstream origin/topic\0').upstream, 'origin/topic');
   const result = status('# branch.oid abcdef0123\0# branch.head (detached)\0' +
     '2 RM N... 100644 100644 100644 aaa bbb R100 dir/new file\0old\0' +
     'u UU N... 100644 100644 100644 100644 aaa bbb ccc conflict\0');

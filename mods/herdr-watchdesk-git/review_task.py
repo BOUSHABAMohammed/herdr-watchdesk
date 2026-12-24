@@ -294,6 +294,15 @@ def verify(profile, snapshot, files, issues, folder):
     return findings, out
 
 
+def discussion_verdict(previous, latest):
+    if latest is not None:
+        return latest
+    # Retain at most one historical result, never present it as a fresh verdict.
+    if previous and 'previous_verification_only' in previous:
+        previous = previous['previous_verification_only']
+    return {'status': 'Latest check failed. No current verdict.', 'previous_verification_only': previous}
+
+
 def run(folder, nested=False):
     # Claim once. A relaunched terminal must not bill the same job twice.
     (folder / 'started').touch(exist_ok=False)
@@ -352,7 +361,7 @@ def run(folder, nested=False):
                         marker.unlink(missing_ok=True)
                         child = job(marker.name[7:])
                         if not (child / 'started').exists():
-                            verification = run(child, nested=True)
+                            verification = discussion_verdict(verification, run(child, nested=True))
                             print('Review > ', end='', flush=True)
                 question = input().strip()
             else:

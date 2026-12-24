@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -316,6 +317,16 @@ else:
         (self.home / 'reply').write_text('{"reviewed":[0],"findings":[]}')
         self.call('run', self.token)
         self.assertEqual(self.result()['state'], 'complete')
+
+    def test_failed_followup_keeps_one_explicitly_historical_verdict(self):
+        update = runpy.run_path(str(self.script))['discussion_verdict']
+        successful = {'decisions': [{'status': 'resolved'}]}
+        failed = update(successful, None)
+        self.assertIn('No current verdict', failed['status'])
+        self.assertEqual(failed['previous_verification_only'], successful)
+        self.assertNotIn('decisions', failed)
+        self.assertEqual(update(failed, None), failed)
+        self.assertEqual(update(failed, successful), successful)
 
     def test_verification_requires_exact_coverage_and_reports_new_findings_separately(self):
         payload = json.loads(self.input.read_text())

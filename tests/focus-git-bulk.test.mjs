@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import test from 'node:test';
-import { div, reset } from './focus-host.mjs';
+import { div, pane, reset } from './focus-host.mjs';
 
 register('./focus-host.mjs', import.meta.url);
 const { default: Git } = await import('../mods/herdr-watchdesk-git/main.js');
@@ -57,6 +57,59 @@ test('select all covers folded, mixed, renamed and paginated paths once, without
   assert.equal(commit.selected.has('new'), false);
   await click('clear-commit-selection');
   assert.equal(commit.selected.size, 0);
+});
+
+test('missing upstream leaves local commits enabled and blocks even direct push submission', async () => {
+  const { commit, click, find, tree, batches } = fixture(2);
+  await click('bulk:');
+  commit.input.set_value('local only');
+  assert.ok(tree().some(el => typeof el.text === 'string' && el.text.includes('No upstream')));
+  assert.equal(Object.hasOwn(find('Commit and Push'), 'click'), false);
+  assert.equal(Object.hasOwn(find('Commit'), 'click'), true);
+  commit.submit(true, { spawn: assert.fail });
+  assert.equal(batches.length, 1);
+});
+
+test('a confirmed pre-write rejection keeps the selection and does not claim an unknown outcome', async () => {
+  const { view, commit, click } = fixture(2);
+  await click('bulk:');
+  view.sync = () => {};
+  commit.input.set_value('local');
+  pane.exec = async () => ({ code: 1, stdout: 'watchdesk:before-write\n', stderr: 'Selected files changed.' });
+  await click('Commit');
+  assert.match(commit.notice, /Selected files changed/);
+  assert.ok(!commit.uncertain);
+  assert.equal(commit.selected.size, 2);
+});
+
+test('lost or malformed commit receipts block retries and never start a push', async () => {
+  for (const result of [new Error('host timeout'), { code: -1, stdout: '', stderr: 'stopped' },
+    { code: 0, stdout: 'null' }, { code: 0, stdout: 'truncated' }]) {
+    const { view, commit, click, find } = fixture(2);
+    await click('bulk:');
+    view.data.upstream = 'origin/main';
+    view.sync = () => {};
+    commit.input.set_value('example');
+    const actions = [];
+    pane.exec = async (_, argv) => {
+      const [action] = JSON.parse(argv.at(-1));
+      actions.push(action);
+      if (action === 'destination') return { code: 0, stdout: JSON.stringify({ remote: 'origin', ref: 'refs/heads/main', urlId: 'a'.repeat(64) }) };
+      if (result instanceof Error) throw result;
+      return result;
+    };
+    await click('Commit and Push');
+    await click('Confirm commit & push');
+    assert.deepEqual(actions, ['destination', 'commit']);
+    assert.match(commit.uncertain, /outcome unknown/);
+    assert.equal(commit.input.value(), 'example');
+    assert.equal(commit.selected.size, 0);
+    commit.selected.set('a', {});
+    commit.submit(false, { spawn: assert.fail });
+    assert.equal(Object.hasOwn(find('Commit'), 'click'), false);
+    await click('I checked Git');
+    assert.equal(Object.hasOwn(find('Commit'), 'click'), true);
+  }
 });
 
 test('bulk failures stay unchecked and late results cannot cross HEAD changes', async () => {

@@ -80,11 +80,28 @@ def fingerprint(paths):
     return digest.hexdigest(), [p for p, xy in changes.items() if xy == '??']
 
 
+def config_values(key):
+    raw = git('config', '--null', '--get-all', key, optional=True)
+    return raw.split('\0')[:-1]
+
+
 def destination(scope):
-    ref = 'refs/heads/' + scope['branch']
-    remote, branch = git('for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', ref).split('\0')
+    # The explicit SHA:ref push below bypasses Git's default destination rules.
+    # Support only a single, same-name upstream with no conflicting overrides.
+    name = scope['branch']
+    ref = 'refs/heads/' + name
+    upstream = git('for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', ref)
+    remote, _, branch = upstream.partition('\0')
     if not remote or remote == '.' or remote.startswith('-') or not branch.startswith('refs/heads/'):
-        raise ValueError('Set a tracking branch before pushing.')
+        raise ValueError('Commit locally and set a same-name tracking branch before pushing.')
+    if branch != ref or config_values(f'branch.{name}.merge') != [ref]:
+        raise ValueError('Upstream names a different branch or multiple branches. Commit locally and push in the terminal.')
+    preferred = config_values(f'branch.{name}.pushRemote') or config_values('remote.pushDefault')
+    if preferred and preferred != [remote]:
+        raise ValueError('Configured push remote differs from the upstream. Commit locally and push in the terminal.')
+    mode = git('config', '--get', 'push.default', optional=True)
+    if mode not in ('', 'simple', 'upstream', 'tracking', 'current') or config_values(f'remote.{remote}.push'):
+        raise ValueError('Custom push rules require a terminal push. Commit locally instead.')
     urls = git('remote', 'get-url', '--push', '--all', remote).splitlines()
     if len(urls) != 1 or git('config', '--bool', '--get', f'remote.{remote}.mirror', optional=True) == 'true':
         raise ValueError('Use a single non-mirror push destination.')
@@ -132,6 +149,18 @@ def run(action, scope, selected, message='', target=None):
     if target and destination(scope) != target:
         raise ValueError('Push destination changed.')
     validate(scope)
+    # Anything after this boundary may have written to Git, including on timeout.
+    try:
+        return commit(scope, paths, fresh, message)
+    except Exception as error:
+        raise UnconfirmedCommit(str(error)) from error
+
+
+class UnconfirmedCommit(Exception):
+    pass
+
+
+def commit(scope, paths, fresh, message):
     # --only ignores unrelated staged changes. Git needs an intent entry for new files.
     if fresh:
         git('add', '--intent-to-add', '--', *fresh)
@@ -153,5 +182,9 @@ def run(action, scope, selected, message='', target=None):
 if __name__ == '__main__':
     try:
         print(json.dumps(run(*json.loads(sys.argv[1]))))
+    except UnconfirmedCommit as error:
+        sys.exit(str(error))
     except Exception as error:
+        # Positive evidence that the commit helper never entered its write phase.
+        print('watchdesk:before-write', flush=True)
         sys.exit(str(error))

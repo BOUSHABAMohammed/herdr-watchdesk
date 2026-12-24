@@ -37,7 +37,7 @@ class CommitTests(unittest.TestCase):
         if error:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(error, result.stderr)
-            return
+            return result.stdout.strip()
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -97,15 +97,51 @@ class CommitTests(unittest.TestCase):
         (self.repo / 'a').write_text('changed')
         picked = self.pick('a')
         (self.repo / 'a').write_text('another edit')
-        self.call('commit', [picked], 'test', error='Selected files changed')
+        self.assertEqual(self.call('commit', [picked], 'test', error='Selected files changed'), 'watchdesk:before-write')
         self.call('select', ['../a'], error='Invalid path')
         hook = self.repo / '.git/hooks/pre-commit'
         hook.write_text('#!/bin/sh\necho rejected >&2\nexit 1\n')
         hook.chmod(0o700)
-        self.call('commit', [self.pick('a')], 'test', error='rejected')
+        self.assertEqual(self.call('commit', [self.pick('a')], 'test', error='rejected'), '')
         self.git('switch', '-q', '-c', 'elsewhere')
         self.call('commit', [picked], 'test', error='Branch changed')
         self.assertEqual(self.git('rev-parse', 'HEAD'), self.scope['head'])
+
+    def test_push_refuses_different_upstream_name_and_ambiguous_configuration(self):
+        remote = str(self.home / 'remote.git')
+        self.git('init', '-q', '--bare', remote)
+        self.git('remote', 'add', 'origin', remote)
+        self.git('push', '-q', 'origin', 'HEAD:refs/heads/main')
+        self.git('branch', '--set-upstream-to=origin/main')
+        self.call('destination', [], error='different branch')
+        self.git('push', '-qu', 'origin', 'HEAD')
+        target = self.call('destination', [])
+        original = self.scope['head']
+        (self.repo / 'b').write_text('local ahead')
+        self.scope['head'] = self.call('commit', [self.pick('b')], 'local ahead')
+        (self.repo / 'a').write_text('changed')
+        chosen = self.pick('a')
+        for key, value in [('branch.feature/new.pushRemote', 'fork'), ('remote.pushDefault', 'fork'),
+                           ('remote.origin.push', 'HEAD:main'), ('push.default', 'nothing'),
+                           ('branch.feature/new.merge', 'refs/heads/main')]:
+            with self.subTest(key=key):
+                self.git('config', '--add', key, value)
+                self.call('destination', [], error='push')
+                self.call('commit', [chosen], 'unsafe', target, error='push')
+                self.call('push', [], '', target, error='push')
+                self.assertEqual(self.git('rev-parse', 'HEAD'), self.scope['head'])
+                self.assertEqual(self.git('--git-dir', remote, 'rev-parse', 'feature/new'), original)
+                self.git('config', '--unset-all', key, '^' + value + '$')
+        self.git('config', 'branch.feature/new.pushRemote', 'origin')
+        self.assertEqual(self.call('destination', []), target)
+        self.call('push', [], '', target)
+        self.assertEqual(self.git('--git-dir', remote, 'rev-parse', 'feature/new'), self.scope['head'])
+        self.assertEqual(self.git('--git-dir', remote, 'rev-parse', 'main'), original)
+
+    def test_unborn_branch_has_a_clear_local_commit_fallback(self):
+        self.git('switch', '--orphan', 'first')
+        self.scope.update(branch='first', head='(initial)')
+        self.call('destination', [], error='tracking branch')
 
     def test_push_only_confirmed_commit_to_local_upstream(self):
         remote = str(self.home / 'origin.git')

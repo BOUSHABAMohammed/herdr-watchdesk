@@ -39,6 +39,9 @@ export async function verifyFixes(exec, scope, job, ids, save = false) {
     throw new Error('Review changed. Review the current changes before requesting fixes.');
   }
   const files = [...new Set(rows.map(f => f.file))].map(i => job.manifest[i]);
+  if (files.some(file => file.group === 'Staged' && fresh.files.some(f => f.path === file.path && f.group === 'Unstaged'))) {
+    throw new Error('A staged finding has a different working version. Select only findings on the unstaged version or review the updated file.');
+  }
   if (job.history) {
     const tip = job.history.tip;
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tip)) throw new Error('Invalid reviewed revision.');

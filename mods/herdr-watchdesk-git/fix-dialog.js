@@ -5,7 +5,7 @@ import { agents, closeOverlay, hc, openOverlay, props, setShared, shared, termin
 import { exec, location } from './context.js';
 import { reviewKey } from './independent.js';
 import { accepted, fixMessage, recipientStamp, requested, sameRecipient, sendFixes, verifyFixes, visibleText } from './fixes.js';
-import { canRecover, handoffs, recipients, renew, resolveTargets, sendProblem } from './delivery.js';
+import { canRecover, handoffs, messageBytes, messageLimit, recipients, renew, resolveTargets, sendProblem } from './delivery.js';
 import { button, closeButton, note as wrap } from './ui.js';
 
 const row = () => h_flex().items_center().gap(6).flex_wrap();
@@ -50,6 +50,7 @@ export class FixDialog {
     const ids = [...this.ids];
     cx.spawn(async cx => {
       try {
+        if (sendProblem(fixMessage(this.job, ids))) return;
         const [route] = await Promise.all([
           resolveTargets(exec, this.scope, agents(), terminals(), this.pinned),
           verifyFixes(exec, this.scope, this.job, ids),
@@ -113,7 +114,7 @@ export class FixDialog {
     const text = this.ids.length ? fixMessage(this.job, this.ids) : '';
     const problem = !text ? 'Choose at least one accepted finding.' : this.error || sendProblem(text)?.replace('Use Copy instead.', 'Select fewer findings.') ||
       (!this.ready ? 'Checking files and recipient…' : !target ? this.route.reason : target.manual ? 'Direct delivery unavailable. Check the agent or reload the Pi companion, then Recheck.' : null);
-    return box.child(wrap('Only checked findings authorize edits. Review the exact outgoing message below.'))
+    return box.child(wrap(`Only checked findings authorize edits. Request: ${messageBytes(text)} / ${messageLimit} bytes.`))
       .child(row().children(accepted(this.job).map(f => {
         const on = this.ids.includes(f.id);
         return button('issue-' + f.id, `${on ? '☑' : '☐'} #${f.id + 1}`, cx => {
