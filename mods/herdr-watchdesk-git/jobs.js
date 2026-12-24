@@ -1,0 +1,199 @@
+import { div } from 'gpui-kit';
+import { v_flex, h_flex } from 'gpui-base';
+import { appHome, closeOverlay, openOverlay, readTextFile, run, setShared, shared, spaces, writeTextFile } from 'herdr';
+import { capture, current, pathKey, reviewKey } from './independent.js';
+import { exec, label, location, visible } from './context.js';
+
+const script = () => `${appHome()}/mods/herdr-watchdesk-git/review_task.py`;
+const directory = token => `${appHome()}/cache/watchdesk-independent/${token}`;
+const valid = id => /^[a-f0-9]{32}$/.test(id);
+const taskName = id => `Review · ${id.slice(0, 8)}`;
+const action = (name, fn, t, primary = false) => div().id(name).rounded(5).px(8).py(5).cursor_pointer()
+  .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
+  .hover(s => s.opacity(0.8)).on_click((_, cx) => fn(cx)).child(name);
+const line = () => h_flex().items_center().gap(5).flex_wrap();
+const wrap = s => div().whitespace_normal().child(s);
+const colors = { high: '#ee7777', medium: '#e2a05b', low: '#82aaff' };
+const verificationError = 'Could not verify the review snapshot. Refresh Git.';
+const pending = job => ['starting', 'running'].includes(job?.state);
+
+async function control(data, command, ...args) {
+  const r = await exec('/usr/bin/python3', ['-I', '-B', script(), command, ...args], { cwd: data.repo.cwd, on: null, timeout: 5000 });
+  if (r.code !== 0) throw new Error('Review cache unavailable.');
+  return r.stdout.trim();
+}
+
+export function inspectFinding(data, finding) {
+  const key = reviewKey(data), job = shared(key);
+  if (!job || job.findings?.[finding.id]?.title !== finding.title) return;
+  openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true, width: 560, height: 340,
+    props: { finding: { key, token: job.token, id: finding.id } } });
+}
+
+export function outgoingView({ outgoing, overlay }, t) {
+  return v_flex().size_full().p(14).gap(8).bg(t.surface).text_color(t.foreground).text_size(13)
+    .child(line().child('Outgoing changes · frozen snapshot').child(div().flex_1())
+      .child(action('Close', () => closeOverlay(overlay), t)))
+    .child(v_flex().id('outgoing').flex_1().min_h(0).overflow_y_scrollbar().gap(10)
+      .children(outgoing.map((f, i) => v_flex().flex_none().gap(5)
+        .child(wrap(`${i} · ${f.group} · ${f.path}`).text_color(t.accent))
+        .child(wrap(f.diff).font_family('Menlo').text_size(12)))));
+}
+
+export function findingView({ finding: { key, token, id }, overlay }, t) {
+  const job = shared(key), f = job?.token === token && job.findings?.[id];
+  const close = () => closeOverlay(overlay);
+  const box = v_flex().size_full().p(16).gap(10).bg(t.surface).text_color(t.foreground).text_size(13);
+  if (!f) return box.child('Review replaced.').child(action('Close', close, t));
+  const file = job.manifest[f.file];
+  const decide = decision => () => {
+    const latest = shared(key);
+    if (latest?.token !== token || latest.outdated) return;
+    const findings = latest.findings.map(row => row.id === id ? { ...row, decision } : row);
+    setShared(key, { ...latest, findings });
+    close();
+  };
+  return box.child(wrap(`${label(file.path)} · ${file.group} · ${f.unplaced ? 'Line could not be matched' : f.anchor || 'Whole file'}`))
+    .child(wrap(`${f.severity.toUpperCase()} · ${f.title}`).text_color(colors[f.severity]))
+    .child(v_flex().id('finding-body').flex_1().min_h(0).overflow_y_scrollbar().child(wrap(f.detail)))
+    .child(wrap(job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
+    .child(line().child(action('Close', close, t)).child(div().flex_1())
+      .when(!job.outdated, el => el.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
+        .child(action(f.decision === 'accepted' ? 'Undo acceptance' : 'Accept', decide(f.decision === 'accepted' ? null : 'accepted'), t, true))));
+}
+
+export class Jobs {
+  reset() { this.prepared = this.error = this.checking = null; this.show = false; }
+
+  async poll(data, cx) {
+    if (!data || data.repo.on != null || data.repo.checkpoint) return;
+    const key = reviewKey(data), job = shared(key);
+    if (!valid(job?.token) || this.checking || job.outdated || job.state === 'failed') return;
+    const check = this.checking = {};
+    try {
+      let update = {};
+      if (pending(job)) {
+        const raw = await readTextFile(`${directory(job.token)}/result.json`);
+        const result = raw && JSON.parse(raw);
+        if (result?.state === 'complete' && Array.isArray(result.findings)) {
+          update = { state: 'complete', digest: result.digest, findings: result.findings };
+        } else if (result?.state === 'failed' || Date.now() - job.at > (result ? 480000 : 30000)) {
+          update = { state: 'failed', error: result?.error || 'Review interrupted or incomplete. Check the reviewer task.' };
+        } else if (result?.state === 'running') {
+          if (await control(data, 'alive', job.token) === 'missing') {
+            update = { state: 'failed', error: 'Reviewer stopped. No verdict.' };
+          } else update.state = 'running';
+        }
+      }
+      if ((update.state || job.state) === 'complete') {
+        update.outdated = !await current(exec, data, job);
+      }
+      if (this.checking !== check) return;
+      if (this.error === verificationError) { this.error = null; cx.notify(); }
+      const latest = shared(key);
+      if (job.token === latest?.token && Object.keys(update).some(k => latest[k] !== update[k])) {
+        setShared(key, { ...latest, ...update });
+        if (update.findings) this.show = true;
+        cx.notify();
+      }
+    } catch { if (this.checking === check) { this.error = verificationError; cx.notify(); } }
+    finally { if (this.checking === check) this.checking = null; }
+  }
+
+  cancel(data, job, cx) {
+    if (!pending(job) || !valid(job.token)) return;
+    cx.spawn(async cx => {
+      try {
+        await control(data, 'cancel', job.token);
+        await this.poll(data, cx);
+      } catch { this.error = 'Could not cancel. Check the reviewer task.'; cx.notify(); }
+    });
+  }
+
+  start(view, cx) {
+    const data = view.data;
+    if (this.busy || !data || !visible() || view.key !== JSON.stringify(location())) return;
+    const key = reviewKey(data), prior = shared(key);
+    if (pending(prior)) return;
+    const active = () => visible() && view.key === JSON.stringify(location()) && view.data && !view.data.repo.checkpoint &&
+      reviewKey(view.data) === key && shared(key)?.token === prior?.token;
+    this.busy = true;
+    this.error = null;
+    const prepared = this.prepared;
+    this.prepared = null;
+    cx.notify();
+    cx.spawn(async cx => {
+      let token;
+      try {
+        const snapshot = prepared || await capture(exec, data);
+        if (!active()) return;
+        if (!prepared) {
+          this.prepared = snapshot;
+          return;
+        }
+        if (!await current(exec, data, snapshot.job)) throw new Error('Changes moved. Capture a fresh review.');
+        if (!active()) return;
+        token = await control(data, 'prepare');
+        if (!valid(token)) throw new Error('Could not prepare the review.');
+        await writeTextFile(`${directory(token)}/input.json`, JSON.stringify(snapshot.files), null);
+        if (!active()) return;
+        const job = { ...snapshot.job, at: Date.now(), token, state: 'starting', findings: [] };
+        setShared(key, job);
+        try {
+          run('tab.new', { name: taskName(token), space: data.repo.space, focus: false, folder: directory(token),
+            argv: ['/usr/bin/python3', '-I', '-B', script(), 'run', token] });
+        } catch (error) { setShared(key, prior ?? null); throw error; }
+        token = null;
+        this.show = false;
+        if (prior && valid(prior.token)) await control(data, 'discard', prior.token).catch(() => {});
+      } catch (e) { this.error = String(e); }
+      finally {
+        if (valid(token)) await control(data, 'discard', token).catch(() => {});
+        this.busy = false;
+        cx.notify();
+      }
+    });
+  }
+
+  render(view, t) {
+    const data = view.data, job = shared(reviewKey(data));
+    const box = v_flex().px(7).gap(5).text_size(12);
+    if (this.busy) return box.child('Checking worktree changes…');
+    if (this.error) box.child(wrap(this.error));
+    if (this.prepared) {
+      const { files, job: plan } = this.prepared;
+      const size = files.reduce((sum, f) => sum + f.diff.length, 0);
+      return box.child(wrap(`Send ${files.length} diffs · ${size.toLocaleString()} chars to Anthropic Opus 5.6?`))
+        .child(wrap('Includes context and untracked text. Check for secrets. No tools.'))
+        .child(v_flex().id('scope-list').max_h(100).overflow_y_scrollbar()
+          .children(files.map(f => wrap(`${f.group} · ${label(f.path)}`)))
+          .children(plan.skipped.map(path => wrap(`Excluded · ${label(path)}`).text_color(t.muted))))
+        .when(Boolean(job), el => el.child(wrap('Replaces the current findings and decisions.')))
+        .child(line().child(action('Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
+          width: 0.85, height: 0.85, props: { outgoing: files.map(({ group, path, diff }) => ({ group, path, diff })) } }), t))
+          .child(action('Cancel', cx => { this.prepared = null; cx.notify(); }, t))
+          .child(action('Start review', cx => this.start(view, cx), t, true)));
+    }
+    if (!pending(job) && data.files.length) box.child(line().child(action(job ? 'New review…' : 'Review with Opus 5.6…', cx => this.start(view, cx), t)));
+    if (!job) return box;
+    const task = spaces().find(s => s.id === data.repo.space)?.tabs.find(tab => tab.name === taskName(job.token));
+    if (pending(job)) box.child(line().child('Reviewing frozen changes…').child(action('Cancel', cx => this.cancel(data, job, cx), t)));
+    if (job.state === 'failed') box.child(wrap(job.error));
+    if (task) box.child(line().child(action('Open reviewer', () => run('tab.select', { id: task.id }), t)));
+    if (job.state !== 'complete') return box;
+    const count = job.findings.length;
+    const summary = job.outdated ? 'Outdated review' : `${count} ${count === 1 ? 'finding' : 'findings'} · ${job.manifest.length} diffs`;
+    return box.child(line().child(action(`${this.show ? '⌄' : '›'} ${summary}`, cx => { this.show = !this.show; cx.notify(); }, t))
+      .when(Boolean(job.skipped.length), el => el.child(`${job.skipped.length} excluded`)))
+      .when(this.show && !!count, el => el.child(v_flex().id('findings').max_h(156).overflow_y_scrollbar().gap(3)
+        .children(job.findings.map(f => {
+          const item = job.manifest[f.file];
+          const file = data.files.find(entry => pathKey(entry) === pathKey(item));
+          return h_flex().id('result-' + f.id).items_center().gap(4).px(4).py(5).rounded(5).hover(s => s.bg(t.hover))
+            .child(div().flex_1().min_w(0).truncate().cursor_pointer().tooltip(label(item.path) + ' · ' + f.title)
+              .text_color(f.decision ? t.muted : colors[f.severity]).on_click(() => inspectFinding(data, f))
+              .child(`#${f.id + 1} ${f.decision ?? f.severity} · ${f.title}`))
+            .when(Boolean(file && !job.outdated), row => row.child(action('Diff', cx => view.open(file, cx, f.id), t).id('diff-' + f.id)));
+        }))));
+  }
+}

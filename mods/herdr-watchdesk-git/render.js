@@ -5,6 +5,7 @@ import { palette } from './reviewer/palette.js';
 import { changedRange } from './diff.js';
 import { describe } from './comments.js';
 import { wrapCell } from './lines.js';
+import { inspectFinding } from './jobs.js';
 
 export const height = 24;
 const green = '#52be8a', red = '#e67c85';
@@ -66,6 +67,11 @@ function line(view, entry, t, colors, gutter) {
   const bar = h_flex().h(entry.size).w_full().items_center();
   if (row.kind === 'fold') return bar.px(12).bg(t.raised).text_color(t.accent).cursor_pointer()
     .child(`${view.expanded.has(row.id) ? '− Hide' : '+ Show'} ${row.count} unchanged lines`);
+  if (row.kind === 'finding') {
+    const f = row.finding;
+    return bar.px(12).bg(t.raised).text_color(f.decision ? t.muted : f.severity === 'high' ? red : t.accent).cursor_pointer()
+      .child(div().flex_1().min_w(0).truncate().child(`◆ #${f.id + 1} ${f.decision ?? f.severity} · ${f.title}`));
+  }
   if (row.kind === 'comment') return bar.px(12).bg(t.selected).text_color(t.accent).cursor_pointer()
     .child(div().flex_1().min_w(0).truncate().child('✎ ' + row.draft.text.replace(/\s+/g, ' ')));
   if (row.kind === 'note') return bar.px(12).text_color(t.muted).truncate().child(row.text);
@@ -115,6 +121,7 @@ export function diffList(view, t) {
       if (!item || view.editor) return;
       const { row, index } = item;
       if (row.kind === 'fold') return view.fold(row.id, cx);
+      if (row.kind === 'finding') return inspectFinding(view.selection, row.finding);
       if (row.kind === 'comment') return view.edit(row.draft, cx);
       const side = (split ? e.local_position.x / zoom >= width : row.after) ? 'after' : 'before';
       if (row[side]) view.begin(index, side, cx);

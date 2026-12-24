@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { status, numstat, patch, snapshot, folders } from '../mods/herdr-watchdesk-git/git.js';
 import { fileKey, revision, checkMarks } from '../mods/herdr-watchdesk-git/review.js';
 import { parsePatch, displayRows } from '../mods/herdr-watchdesk-git/diff.js';
+import { attachFindings, capture, current, planned, reviewKey } from '../mods/herdr-watchdesk-git/independent.js';
 
 function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), 'wd-git-'));
@@ -27,6 +28,71 @@ function fixture(t) {
   const write = (path, text) => writeFileSync(join(cwd, path), text);
   return { home, cwd, write, run, git: (...args) => git('-C', cwd, ...args) };
 }
+
+test('delegated review freezes mixed edits and anchors findings only on the matching side and revision', async t => {
+  const { cwd, run, git, write } = fixture(t);
+  write('a.js', 'original\n');
+  git('add', 'a.js');
+  write('a.js', 'updated!\n');
+  write('new.txt', 'new\n');
+  const index = join(cwd, '.git/index');
+  const initial = readFileSync(index), refs = git('for-each-ref');
+  const data = await snapshot(run, { cwd, space: 'A' });
+  const { files, job } = await capture(run, data);
+  assert.deepEqual(files.map(f => f.group), ['Staged', 'Unstaged', 'Untracked']);
+  assert.deepEqual(files[1].lines, ['before:1', 'after:1']);
+  assert.ok(!JSON.stringify(job).includes('updated!'));
+  assert.notEqual(reviewKey(data), reviewKey({ ...data, repo: { ...data.repo, space: 'B' } }));
+  const selection = { ...data, file: files[1] };
+  const findings = [{ id: 0, file: 1, anchor: 'after:1', decision: 'accepted' }, { id: 1, file: 0, anchor: 'after:1' }];
+  const complete = { ...job, state: 'complete', findings };
+  for (const split of [true, false]) {
+    const rows = displayRows(parsePatch(files[1].diff, files[1]).rows, split, new Set());
+    const out = attachFindings(rows, complete, selection, files[1].version);
+    assert.equal(out.length, rows.length + 1);
+    assert.deepEqual(out.at(-1).finding, findings[0]);
+    assert.equal(attachFindings(rows, complete, selection, files[0].version), rows);
+    assert.equal(attachFindings(rows, { ...complete, outdated: true }, selection, files[1].version), rows);
+  }
+  assert.ok(await current(run, data, job));
+  write('a.js', 'another!\n');
+  assert.equal(await current(run, data, job), false);
+  assert.match(files[1].diff, /updated!/);
+  assert.deepEqual(readFileSync(index), initial);
+  assert.equal(git('for-each-ref'), refs);
+  assert.equal(readFileSync(join(cwd, 'a.js'), 'utf8'), 'another!\n');
+});
+
+test('review never includes ignored, sensitive, nested or binary files in the submitted diff', async t => {
+  const { cwd, run, git, write } = fixture(t);
+  write('.gitignore', 'hidden.txt\n');
+  write('hidden.txt', 'ignored\n');
+  write('sample.txt', 'public\n');
+  for (const name of ['prod.env', '.envrc', 'config.tfvars', '.env.development', 'id_rsa']) write(name, 'private\n');
+  write('config.py', 'SECRET_KEY = "abcdefgh12345"\n');
+  write('db.conf', 'DB_PASSWORD=hunter2hunter2\n');
+  write('aws.config', 'AWS_SECRET_ACCESS_KEY="abcdefghijklmnopqrstuvwxyz"\n');
+  write('binary', Buffer.from([0,1,2]));
+  git('init', '-q', 'nested');
+  const data = await snapshot(run, { cwd, space: 'A' });
+  const { files } = await capture(run, data);
+  assert.deepEqual(files.map(f => f.path), ['.gitignore', 'sample.txt']);
+  assert.equal(planned({ ...data, files: [{ path: 'nested/', group: 'Untracked' }] }).included.length, 0);
+  assert.throws(() => planned({ ...data, repo: { on: 'remote' } }), /local/);
+  assert.throws(() => planned({ ...data, files: [{ group: 'Conflicts' }] }), /conflicts/);
+});
+
+test('capture fails when files move between reads', async t => {
+  const { cwd, run, write } = fixture(t);
+  write('editing', 'one\n');
+  const data = await snapshot(run, { cwd });
+  const racing = (cmd, args, opts) => {
+    const result = run(cmd, args, opts);
+    if (args.includes('--no-index')) write('editing', 'two\n');
+    return result;
+  };
+  await assert.rejects(capture(racing, data), /moved/);
+});
 
 test('nested cwd: unborn branch, staged and unstaged versions, literal filenames, unchanged index', async t => {
   const { cwd, run, git, write } = fixture(t);

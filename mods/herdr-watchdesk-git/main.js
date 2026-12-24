@@ -9,16 +9,20 @@ import ReviewDialog, { openReview, readReview } from './dialog.js';
 import { sameFile } from './comments.js';
 import { checkMarks, fileKey, marksKey, orderedFiles } from './review.js';
 import { Commit, writable } from './commit.js';
+import { Jobs, findingView, outgoingView } from './jobs.js';
 
 const green = '#54b886', red = '#e57b81';
 const page = 150;
 
 export default class Git extends View {
   init(args, cx) {
+    if (props()?.outgoing) { this.outgoing = props(); return; }
+    if (props()?.finding) { this.finding = props(); return; }
     if (props()?.preview || props()?.reviewDialog) {
       this.preview = props().reviewDialog ? new ReviewDialog() : new Preview();
       return this.preview.init(args, cx);
     }
+    this.jobs = new Jobs();
     this.points = new Checkpoints();
     this.commits = new Map();
     this.scroll = ScrollHandle.new();
@@ -45,6 +49,7 @@ export default class Git extends View {
     if (key !== this.key) {
       this.key = key;
       this.points.reset();
+      this.jobs.reset();
       this.commit = null;
       this.details = false;
       this.data = this.error = this.request = null;
@@ -83,6 +88,7 @@ export default class Git extends View {
           }
         }
         this.data = data;
+        cx.spawn(async cx => this.jobs.poll(data, cx));
         this.error = data ? null : 'Not a Git worktree';
         if (data?.files.length) {
           cx.notify();
@@ -109,12 +115,12 @@ export default class Git extends View {
     });
   }
 
-  open(file, cx) {
+  open(file, cx, findingId = null) {
     if (!visible() || this.key !== JSON.stringify(location()) || !this.data?.files.includes(file)) return;
     const { repo, branch, head } = this.data;
     try {
       // Only selection metadata crosses views. Never persist patch contents.
-      setShared(selectionKey, { repo, branch, head, file, at: Date.now() });
+      setShared(selectionKey, { repo, branch, head, file, findingId, at: Date.now() });
       run('layout.select', { stack: 'review-stack', child: 'review-preview' });
     } catch (e) { this.error = String(e); cx.notify(); }
   }
@@ -177,6 +183,8 @@ export default class Git extends View {
   }
 
   render(cx) {
+    if (this.outgoing) return outgoingView(this.outgoing, theme());
+    if (this.finding) return findingView(this.finding, theme());
     if (this.preview) return this.preview.render(cx);
     if (!checking()) this.sync(cx);
     const t = theme(), data = this.data, summary = data?.summary;
@@ -196,6 +204,7 @@ export default class Git extends View {
       .when(Boolean(data && this.details), el => el.child(div().px(8).truncate().text_size(12).text_color(t.muted)
         .child(label((data.repo.on ? data.repo.on + ':' : '') + data.repo.cwd))))
       .when(Boolean(data && data.repo.on == null && (this.details || since || this.points.error)), el => el.child(this.points.render(this, t)))
+      .when(Boolean(data && !since && data.repo.on == null), el => el.child(this.jobs.render(this, t)))
       .when(Boolean(summary?.count), el => el.child(h_flex().id('git-summary').h(32).px(8).gap(8).items_center()
         .tooltip(since ? 'Net worktree edits since the checkpoint, including untracked files.' : 'Line totals sum staged and unstaged edits. Untracked and binary files are excluded.')
         .child(div().flex_1().child(`${summary.count} changed ${summary.count === 1 ? 'file' : 'files'}`))

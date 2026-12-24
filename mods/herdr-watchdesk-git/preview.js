@@ -6,6 +6,7 @@ import { exec, label, location, selectionKey } from './context.js';
 import { displayRows, parsePatch } from './diff.js';
 import { diffList } from './render.js';
 import { selectLines } from './lines.js';
+import { attachFindings, reviewKey } from './independent.js';
 import { annotate, bucket, lineAnchor, sameFile, updateDraft } from './comments.js';
 import { compose, editDraft, openReview, readReview } from './dialog.js';
 import { adjacent, changeMark, fileKey, marksKey, revision } from './review.js';
@@ -78,7 +79,9 @@ export default class Preview extends View {
     const drafts = readReview(this.selection).drafts;
     this.draftKey = JSON.stringify(drafts);
     const local = drafts.filter(d => sameFile(d.file, this.selection.file) && d.head === this.selection.head);
-    this.rows = annotate(displayRows(this.model.rows, this.split, this.expanded), local, this.version);
+    const job = shared(reviewKey(this.selection));
+    this.jobStamp = JSON.stringify(job);
+    this.rows = attachFindings(annotate(displayRows(this.model.rows, this.split, this.expanded), local, this.version), job, this.selection, this.version);
   }
 
   begin(index, side, cx) {
@@ -218,6 +221,11 @@ export default class Preview extends View {
     this.rebuild();
     this.message = this.model.truncated ? 'Large patch · partial preview only' : null;
     this.restore(cx);
+    if (this.selection.findingId != null && !this.editor && !this.dialog) {
+      const index = this.rows.findIndex(row => row.finding?.id === this.selection.findingId);
+      if (index >= 0) this.scroll.scroll_to_item(index, 'center');
+      else this.message = 'Finding no longer matches this diff. Check the review status.';
+    }
   }
 
   load(cx) {
@@ -264,7 +272,7 @@ export default class Preview extends View {
         if (item !== this.selection || shared(selectionKey)?.at !== item.at) return;
         const file = adjacent(data, item, direction);
         if (!file) this.message = 'No other change in this comparison. Choose a file in Git.';
-        else setShared(selectionKey, { ...item, file, at: Date.now() });
+        else setShared(selectionKey, { ...item, file, findingId: null, at: Date.now() });
       } catch (e) { if (item === this.selection) this.message = String(e); }
       finally { if (item === this.selection) this.busy = false; cx.notify(); }
     });
@@ -303,7 +311,8 @@ export default class Preview extends View {
     }
     const item = this.selection;
     const drafts = item ? readReview(item).drafts : [];
-    if (this.model && !this.editor && !this.drag && JSON.stringify(drafts) !== this.draftKey) this.rebuild();
+    if (this.model && !this.editor && !this.drag && (JSON.stringify(drafts) !== this.draftKey ||
+        JSON.stringify(shared(reviewKey(item))) !== this.jobStamp)) this.rebuild();
     const marked = this.version && shared(marksKey)?.[fileKey(item, item.file)] === this.version;
     const action = (title, click, tip = title) => div().id(title).px(8).py(5).rounded(6).bg(t.raised)
       .tooltip(tip).cursor_pointer().hover(s => s.bg(t.hover)).on_click(click).child(title);
