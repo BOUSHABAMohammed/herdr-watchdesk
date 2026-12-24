@@ -7,7 +7,7 @@ export default function watchdesk(pi: ExtensionAPI) {
   let tracker = completionTracker();
   pi.on('agent_start', e => { tracker.event('agent_start', e); });
   pi.on('message_end', e => { tracker.event('message_end', e); });
-  pi.on('agent_settled', e => { tracker.event('agent_settled', e); });
+  pi.on('agent_settled', (e, ctx) => { tracker.event('agent_settled', e, ctx); });
   pi.on('input', e => { tracker.event('input', e); });
   pi.on('session_compact', e => { tracker.event('session_compact', e); });
   pi.on('session_tree', e => { tracker.event('session_tree', e); });

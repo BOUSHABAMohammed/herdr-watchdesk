@@ -53,7 +53,7 @@ def request(payload):
         data = (json.dumps(payload, ensure_ascii=False) + '\n').encode()
         try:
             channel.sendall(data)
-            reply = channel.makefile('rb').readline(8192)
+            reply = channel.makefile('rb').readline(32768 if payload.get('action') == 'reply' else 8192)
             if reply.endswith(b'\n'):
                 return json.loads(reply)
         except (OSError, ValueError):
@@ -62,9 +62,9 @@ def request(payload):
 
 
 def run(action, value):
-    if action == 'completion':
+    if action in ('completion', 'reply'):
         payload = json.loads(value)
-        payload['action'] = 'completion'
+        payload['action'] = action
         return request(payload)
     if action == 'probe':
         payload = json.loads(value)

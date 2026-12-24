@@ -58,6 +58,7 @@ export async function resolveTargets(exec, scope, agents, terminals, pinned) {
     try {
       const reply = await exec.pi(repo, choice, 'probe');
       if (reply.status === 'ready' && typeof reply.binding === 'string' && reply.binding && /^[0-9a-f]{48}$/.test(reply.ticket)) {
+        choice.replies = reply.replies === true;
         choice.ticket = reply.ticket;
         choice.binding = reply.binding;
         choice.manual = false;
@@ -69,10 +70,11 @@ export async function resolveTargets(exec, scope, agents, terminals, pinned) {
     (task.length === 1 ? task[0].address : !task.length && matching.length === 1 ? matching[0].address : null);
   const target = choices.find(a => a.address === preferred);
   const owner = matching.find(a => a.address === preferred);
-  const reason = target ? null : owner && owner.status !== 'idle' ? `${owner.program?.name || owner.app} is ${owner.status}. Drafts saved.`
+  const reason = target ? null : owner?.status === 'done' ? 'Read the previous turn in the original task, then Recheck. Drafts saved.'
+    : owner && owner.status !== 'idle' ? `${owner.program?.name || owner.app} is ${owner.status}. Drafts saved.`
     : preferred ? 'Task agent unavailable or not verified in this worktree.'
     : choices.length ? 'Choose the agent for this review.' : matching.length ? 'No verified idle agent. Drafts saved.' : 'No agent found in this worktree.';
-  return { choices, target, reason, preferred };
+  return { choices, target, reason, preferred, busy: Boolean(owner && owner.status !== 'idle') };
 }
 
 export function sendProblem(text) {
@@ -105,6 +107,13 @@ export function renew(io, id) {
 export async function deliver(io, scope, expected, target, text, note, selected = expected.drafts[0]) {
   const drafts = expected.drafts.filter(d => selected && threadKey(d) === threadKey(selected));
   if (!drafts.length) throw new Error('No pending review or eligible recipient.');
+  if (selected.parent) {
+    if (!target?.binding || !target.replies || !selected.replyTo || selected.origin?.agent !== target.address ||
+        selected.origin.tab !== target.tab || JSON.stringify(JSON.parse(target.binding).slice(0, 2)) !== selected.origin.conversation) {
+      throw new Error('Original Pi conversation unavailable. Check the original terminal.');
+    }
+    target = { ...target, replyTo: selected.replyTo };
+  }
   return guardedSend(io, scope, expected, target, text, {
     async verify() {
       const { stale, quotes } = await validateDrafts(io.exec, scope, drafts);
@@ -112,6 +121,7 @@ export async function deliver(io, scope, expected, target, text, note, selected 
     },
     reserve: attempt => ({ drafts: expected.drafts, attempt: { ...attempt, label: target.label, ids: drafts.map(d => d.id) } }),
     success: () => ({ drafts: expected.drafts.filter(d => !drafts.includes(d)) }),
+    submitted: (attempt, receipt) => io.submitted?.(attempt, receipt, drafts),
   });
 }
 
@@ -150,6 +160,8 @@ export async function guardedSend(io, scope, expected, target, text, transaction
     }
     if (received && io.read().attempt?.id === attempt.id) {
       io.write(transaction.success(attempt, receipt));
+      // Presentation failures must never turn a confirmed send into a retry.
+      try { transaction.submitted?.(attempt, receipt); } catch { /* Conversation remains in the terminal. */ }
       return true;
     }
   } catch { /* A disconnect or failed receipt write cannot establish non-delivery. */ }

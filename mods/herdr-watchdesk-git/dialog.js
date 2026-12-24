@@ -5,6 +5,7 @@ import { bucket, describe, formatReview, updateDraft, validateDrafts } from './c
 import { canRecover, deliver, handoffs, recipients, renew, resolveTargets, sendProblem } from './delivery.js';
 import { exec, label, location } from './context.js';
 
+import { canMirror, replyKey, submitted } from './replies.js';
 import { agentLabel, threadKey, threads } from './threads.js';
 import { agentStamp, recipientStamp, reviewOrigin, sameRecipient } from './fixes.js';
 
@@ -155,6 +156,9 @@ export default class ReviewDialog extends View {
   send(text, target, cx) {
     if (this.busy || this.closed || !target || this.target !== target) return;
     const note = this.input.value();
+    const key = replyKey(this.scope);
+    const inline = Boolean(target.binding && target.replies && !this.terminalOnly && canMirror(shared(key) ?? []));
+    const origin = recipientStamp(target, terminals());
     this.busy = true;
     this.error = null;
     cx.notify();
@@ -163,7 +167,14 @@ export default class ReviewDialog extends View {
         const ok = await deliver({ exec, send: hc, targets: () => this.targets(),
           active: () => !this.closed && this.target === target && this.input.value() === note && location()?.space === this.scope.repo.space,
           read: () => readReview(this.scope), write: state => write(this.scope, state),
-        }, this.scope, this.state, target, text, note, this.batch[0]);
+          submitted: (attempt, receipt, drafts) => {
+            const record = submitted(attempt, receipt, { ...target, inline }, origin, drafts, note);
+            const rows = shared(key) ?? [];
+            if (!record || !canMirror(rows)) return;
+            setShared(key, [record, ...rows]);
+            this.mirrored = true;
+          },
+        }, this.scope, this.state, { ...target, inline }, text, note, this.batch[0]);
         if (ok) this.sent = target.label;
       } catch (e) { this.error = String(e); }
       finally { this.busy = false; cx.notify(); }
@@ -174,9 +185,9 @@ export default class ReviewDialog extends View {
     const state = readReview(this.scope), { attempt } = state;
     const groups = threads(state.drafts);
     const drafts = groups.find(g => g.some(d => d.id === this.selected)) ?? groups[0] ?? [];
-    const box = v_flex().size_full().gap(9).child(bar().child(`Review · ${drafts.length} ${drafts.length === 1 ? 'comment' : 'comments'}`)
+    const box = v_flex().size_full().gap(9).child(bar().child(this.sent ? 'Review submitted' : `Review · ${drafts.length} ${drafts.length === 1 ? 'comment' : 'comments'}`)
       .child(spacer()).when(!this.busy, el => el.child(button('close', 'Close', () => this.dismiss(), t))));
-    if (this.sent) return box.child(wrap(`Submitted to ${this.sent}. ${state.drafts.length ? 'Other comments remain saved.' : ''}`));
+    if (this.sent) return box.child(wrap(`Submitted to ${this.sent}. ${this.mirrored ? 'Check the diff or Conversations for the reply.' : 'Read the answer in the original task.'} ${state.drafts.length ? 'Other comments remain saved.' : ''}`));
     if (!drafts.length) return box.child(wrap('No saved comments. Click or drag over lines to comment.'));
     if (this.busy || (attempt && !canRecover(attempt))) return box.child(wrap(attempt
       ? `Delivery to ${attempt.label || attempt.address} pending. Do not resend. After an interruption, wait two minutes before checking recovery.`
@@ -192,7 +203,9 @@ export default class ReviewDialog extends View {
     const verified = !changed && this.checked;
     const text = formatReview(this.scope, drafts, verified?.quotes ?? {}, this.input.value());
     const target = this.target, choices = this.route?.choices ?? [];
-    const problem = !verified ? (changed || this.error ? 'Recheck drafts before sending.' : 'Checking code…')
+    const followUp = Boolean(drafts[0].parent);
+    const mirror = target?.binding && target.replies && canMirror(shared(replyKey(this.scope)) ?? []);
+    const problem = followUp && !target && this.route ? (this.route.busy ? this.route.reason : 'Original conversation unavailable. Recheck or use the original terminal.') : !verified ? (changed || this.error ? 'Recheck drafts before sending.' : 'Checking code…')
       : verified.stale.length ? 'Outdated comments: remove and re-anchor before sending.'
       : sendProblem(text) || (!target && (this.route?.reason || 'Checking agents…'));
     return box.child(v_flex().id('summary').flex_1().min_h(0).gap(6).overflow_y_scrollbar()
@@ -204,16 +217,21 @@ export default class ReviewDialog extends View {
       .children(drafts.map(d => h_flex().items_center().gap(6).child(v_flex().flex_1().min_w(0)
         .child(div().text_color(t.muted).truncate().child(`${verified?.stale.includes(d.id) ? 'Outdated · ' : ''}${label(d.file.path)} · ${describe(d.anchor)}`))
         .child(wrap(d.text))).child(button(d.id, 'Edit', () => editDraft(this.scope, d), t))))
+      .when(followUp, el => el.child(wrap('Includes excerpts of the previous exchange. Use Preview to inspect.')))
       .child(bar().child(button('note', this.more ? 'Hide instructions' : '+ Instructions', cx => { this.more = !this.more; cx.notify(); }, t))
         .child(button('preview', this.show ? 'Hide preview' : 'Preview', cx => { this.show = !this.show; cx.notify(); }, t)))
       .when(Boolean(this.more || this.input.value()), el => el.child(Textarea.new(this.input).w_full().p(8).rounded(6).bg(t.background)))
       .when(Boolean(this.show), el => el.child(wrap(text))))
       .when(Boolean(problem), el => el.child(wrap(problem)))
       .when(Boolean(target || drafts[0].origin?.label), el => el.child(wrap(target ? `To: ${target.label}` : `Original task: ${drafts[0].origin.label}`)))
+      .when(Boolean(!problem && mirror), el => el.child(bar()
+        .child(button('mirror', this.terminalOnly ? 'Terminal only' : 'Terminal + inline', cx => { this.terminalOnly = !this.terminalOnly; cx.notify(); }, t))
+        .child(this.terminalOnly ? 'No local reply copy' : 'Saves comments and verified reply locally in plain text.')))
+      .when(Boolean(!problem && !mirror && !target?.manual), el => el.child(wrap('Replies stay in the original terminal.')))
       .when(Boolean(!problem && target?.manual), el => el.child(wrap(
         target.pi ? `${target.label} · Pi bridge unavailable. Run /reload in Pi, then Recheck, or copy the review and paste it yourself.`
           : `${target.label} finished its turn. Check the agent prompt, then press ⌘V and Return. Drafts stay saved.`)))
-      .when(Boolean(!changed && !target && (this.choose || !drafts[0].origin?.agent)), el => el.child(v_flex().id('task-choices').max_h(110).overflow_y_scrollbar().gap(3).children(choices.map(a => button('to-' + a.address, a.label, cx => {
+      .when(Boolean(!followUp && !changed && !target && (this.choose || !drafts[0].origin?.agent)), el => el.child(v_flex().id('task-choices').max_h(110).overflow_y_scrollbar().gap(3).children(choices.map(a => button('to-' + a.address, a.label, cx => {
         if (this.busy || this.closed || !this.route?.choices.includes(a) || JSON.stringify(readReview(this.scope)) !== JSON.stringify(state)) return;
         const terms = terminals();
         if (![...recipients(this.scope, agents(), terms), ...handoffs(this.scope, agents(), terms)].some(t => t.identity === a.identity)) return this.check(cx);
@@ -226,7 +244,7 @@ export default class ReviewDialog extends View {
         try { cx.write_to_clipboard(text); } catch (e) { this.error = String(e); }
         cx.notify();
       }, t)).child(spacer())
-        .when(Boolean(!target && drafts[0].origin?.agent && choices.length), el => el.child(button('change', 'Reassign…', cx => { this.choose = !this.choose; cx.notify(); }, t)))
+        .when(Boolean(!followUp && !target && drafts[0].origin?.agent && choices.length), el => el.child(button('change', 'Reassign…', cx => { this.choose = !this.choose; cx.notify(); }, t)))
         .when(Boolean(problem || target?.manual || this.error), el => el.child(button('check', 'Recheck', cx => this.check(cx), t)))
         .when(!problem && target?.manual, el => el.child(button('handoff', `Copy & go to ${target.name}`, cx => this.copyAndFocus(text, target, cx), t, true)))
         .when(!problem && !target?.manual, el => el.child(button('send', `Send to ${target.name}`, cx => this.send(text, target, cx), t, true))));

@@ -28,12 +28,13 @@ function root(cwd) {
 // reloading the extension or starting a second run loses automatic eligibility.
 export function completionTracker() {
   let run;
+  const settled = new Map();
   const interrupt = () => { if (run) run.interrupted = true; };
   return {
-    arm(id, text, session, leaf) {
-      run = { id, text, session: session.getSessionId(), leaf, starts: 0, users: 0 };
+    arm(id, text, session, leaf, replyBinding = null) {
+      run = { id, text, session: session.getSessionId(), leaf, starts: 0, users: 0, replyBinding };
     },
-    event(type, event) {
+    event(type, event, ctx) {
       if (!run) return;
       if (type === 'input' && !run.starts && !run.input && event.source === 'extension' && event.text === run.text) {
         run.input = true;
@@ -46,12 +47,32 @@ export function completionTracker() {
       } else if (type === 'agent_settled') {
         if (event.aborted !== false || run.starts !== 1 || run.users !== 1 || run.settled) interrupt();
         run.settled = Date.now();
+        // Capture only an already verified final answer. A subsequent turn may
+        // start before the Git sidebar's next poll, even in another worktree.
+        if (ctx && run.replyBinding && !run.interrupted) {
+          try {
+            const result = this.status(run.id, ctx, { binding: run.replyBinding }, true);
+            if (result.answer && result.entry) {
+              settled.set(run.id, { session: run.session, binding: run.replyBinding, result });
+              if (settled.size > 12) settled.delete(settled.keys().next().value);
+            }
+          } catch { /* Fall back to the guarded live check. */ }
+        }
       } else interrupt();
     },
-    status(id, ctx) {
+    status(id, ctx, reply = null, capturing = false) {
       const session = ctx.sessionManager;
       const manual = { status: 'manual', id };
+      const saved = reply && !capturing && settled.get(id);
+      if (saved) {
+        if (saved.session !== session.getSessionId() || saved.binding !== reply.binding || saved.result.entry !== reply.entry ||
+            Date.now() - saved.result.finished > 1800000) return manual;
+        const branch = session.getBranch();
+        const first = branch.findIndex(e => e.id === reply.entry);
+        return first >= 0 && branch.findIndex(e => e.id === saved.result.final) > first ? saved.result : manual;
+      }
       if (!run || run.id !== id || run.interrupted || run.session !== session.getSessionId() || ctx.hasPendingMessages()) return manual;
+      if (reply && (!run.replyBinding || reply.binding !== run.replyBinding || (!capturing && !reply.entry))) return manual;
       if (!run.settled) return { status: 'running', id };
       if (!ctx.isIdle()) return manual;
       const branch = session.getBranch();
@@ -73,7 +94,7 @@ export function completionTracker() {
             }
           }
         }
-        if (m.role === 'toolResult') {
+        if (!reply && m.role === 'toolResult') {
           const key = tools.get(m.toolCallId);
           if (!key && m.isError) return manual;
           if (m.isError) failed.add(key); else failed.delete(key);
@@ -83,7 +104,13 @@ export function completionTracker() {
           messages.slice(1).some(e => !['assistant', 'toolResult'].includes(e.message.role)) ||
           last?.message.role !== 'assistant' || last.message.stopReason !== 'stop' ||
           !last.message.content?.some(c => c.type === 'text' && c.text.trim())) return manual;
-      return { status: 'settled', id, entry: first.id, finished: run.settled, final: last.id };
+      const result = { status: 'settled', id, entry: first.id, finished: run.settled, final: last.id };
+      if (!reply) return result;
+      if ((!capturing && first.id !== reply.entry) || !last.id || last.id === first.id) return manual;
+      // Only final visible assistant text. Never return thinking, tool output or session history.
+      const answer = last.message.content.filter(c => c.type === 'text' && typeof c.text === 'string').map(c => c.text).join('\n').trim();
+      if (!answer || answer.length > 6000 || /[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(answer)) return manual;
+      return { ...result, answer };
     },
   };
 }
@@ -99,15 +126,19 @@ export function receiver(pi, ctx, terminal, worktree, blocked, tracker) {
     if (request.terminal !== terminal || request.pid !== process.pid || request.root !== worktree || !connected()) {
       return refuse('Pi task or worktree changed. Recheck.');
     }
-    if (request.action === 'probe') return { status: 'ready', binding: binding() };
+    if (request.action === 'probe') return { status: 'ready', binding: binding(), replies: Boolean(tracker) };
     const { id, text } = request;
     if (request.action === 'completion') return tracker?.status(id, ctx) ?? { status: 'manual', id };
+    if (request.action === 'reply') return tracker?.status(id, ctx, request) ?? { status: 'manual', id };
     if (request.action !== 'send' || typeof id !== 'string' || !id || id.length > 100 || typeof text !== 'string' ||
         !text.startsWith('Review comments on ') || Buffer.byteLength(text) > 8000 || /[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(text)) {
       return refuse('Invalid review.');
     }
     if (seen.has(id)) return { status: 'unknown' };
     if (request.binding !== binding()) return refuse('Pi conversation changed. Recheck.');
+    if (request.replyTo != null && !session.getBranch().some(e => e.type === 'message' && e.id === request.replyTo && e.message.role === 'assistant')) {
+      return refuse('Original reply is not on this conversation branch. Check Pi.');
+    }
     if (uncertain) return refuse('Check the last review in Pi before using /reload.');
     if (pending || blocked() || ctx.mode !== 'tui' || !ctx.isIdle() || ctx.hasPendingMessages()) return refuse('Pi is busy. Recheck when ready.');
     if (ctx.ui.getEditorText() !== '') return refuse('Finish or clear your draft in Pi first.');
@@ -119,8 +150,10 @@ export function receiver(pi, ctx, terminal, worktree, blocked, tracker) {
     try {
       // No steering, queueing, template expansion or terminal input. A void return
       // is NOT a receipt: wait for the exact next user message on this branch.
-      const track = tracker && text.startsWith('Review comments on approved findings · explicit correction request.');
-      if (track) tracker.arm(id, text, session, leaf);
+      const correction = text.startsWith('Review comments on approved findings · explicit correction request.');
+      const inline = !correction && request.inline === true;
+      const track = tracker && (correction || inline);
+      if (track) tracker.arm(id, text, session, leaf, inline ? request.binding : null);
       pi.sendUserMessage(text, { expandPromptTemplates: false });
       const deadline = Date.now() + 6000;
       while (connected() && Date.now() < deadline) {

@@ -3,6 +3,7 @@ import { h_flex, v_flex, Scrollbar, Textarea, v_virtual_list } from 'gpui-base';
 import { settings } from 'herdr';
 import { palette } from './reviewer/palette.js';
 import { changedRange } from './diff.js';
+import { replySummary } from './replies.js';
 import { describe } from './comments.js';
 import { wrapCell } from './lines.js';
 import { inspectFinding } from './jobs.js';
@@ -72,6 +73,9 @@ function line(view, entry, t, colors, gutter) {
     return bar.px(12).bg(t.raised).text_color(f.decision ? t.muted : f.severity === 'high' ? red : t.accent).cursor_pointer()
       .child(div().flex_1().min_w(0).truncate().child(`◆ #${f.id + 1} ${f.request ? 'requested' : f.decision ?? f.severity} · ${f.title}`));
   }
+  if (row.kind === 'comment' && row.draft.reply) return v_flex().h(height * 2).px(12).bg(t.raised).cursor_pointer()
+    .child(div().h(height).truncate().child(`You · ${row.draft.text.replace(/\s+/g, ' ')}`))
+    .child(div().h(height).text_color(t.accent).truncate().child(`${row.draft.reply.label} · ${replySummary(row.draft.reply)}`));
   if (row.kind === 'comment') return bar.px(12).bg(t.selected).text_color(t.accent).cursor_pointer()
     .child(div().flex_1().min_w(0).truncate().child('✎ ' + row.draft.text.replace(/\s+/g, ' ')));
   if (row.kind === 'note') return bar.px(12).text_color(t.muted).truncate().child(row.text);
@@ -90,7 +94,7 @@ export function diffList(view, t) {
   if (view.paint?.rows !== rows || view.paint.cols !== cols || view.paint.editor !== view.editor) {
     const entries = rows.map((row, index) => {
       const before = wrapCell(row.before, cols), after = wrapCell(row.after, cols);
-      return { row, index, before, after, size: height * Math.max(1, before.length, after.length) };
+      return { row, index, before, after, size: height * Math.max(row.draft?.reply ? 2 : 1, before.length, after.length) };
     });
     if (view.editor) entries.splice(view.editor.at, 0, { row: { kind: 'editor' }, size: 144 });
     let y = 0;

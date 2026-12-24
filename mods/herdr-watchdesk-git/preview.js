@@ -5,6 +5,8 @@ import { patch, snapshot } from './git.js';
 import { exec, label, location, selectionKey } from './context.js';
 import { displayRows, parsePatch } from './diff.js';
 import { diffList } from './render.js';
+import { inlineRows } from './replies.js';
+import { openReplies, readReplies } from './reply-ui.js';
 import { selectLines } from './lines.js';
 import { attachFindings, reviewKey } from './independent.js';
 import { annotate, bucket, lineAnchor, sameFile, updateDraft } from './comments.js';
@@ -77,10 +79,12 @@ export default class Preview extends View {
 
   rebuild() {
     const drafts = this.selection.repo.history ? [] : readReview(this.selection).drafts;
-    this.draftKey = JSON.stringify(drafts);
+    const replies = this.selection.repo.history ? [] : readReplies(this.selection);
+    this.draftKey = JSON.stringify([drafts, replies]);
     const local = drafts.filter(d => sameFile(d.file, this.selection.file) && d.head === this.selection.head);
     const job = shared(reviewKey(this.selection));
     this.jobStamp = JSON.stringify(job);
+    local.push(...inlineRows(replies, this.selection, this.version));
     this.rows = attachFindings(annotate(displayRows(this.model.rows, this.split, this.expanded), local, this.version), job, this.selection, this.version);
   }
 
@@ -105,6 +109,7 @@ export default class Preview extends View {
   }
 
   edit(draft, cx) {
+    if (draft.reply) return openReplies(this.selection, draft.reply.id, this.dialog ? props().overlay : null);
     if (this.editor) return;
     if (draft.anchor.kind !== 'line') return editDraft(this.selection, draft);
     this.range = draft.anchor;
@@ -317,7 +322,8 @@ export default class Preview extends View {
     const item = this.selection;
     const history = item?.repo.history;
     const drafts = item && !history ? readReview(item).drafts : [];
-    if (this.model && !this.editor && !this.drag && (JSON.stringify(drafts) !== this.draftKey ||
+    const replies = item && !history ? readReplies(item) : [];
+    if (this.model && !this.editor && !this.drag && (JSON.stringify([drafts, replies]) !== this.draftKey ||
         JSON.stringify(shared(reviewKey(item))) !== this.jobStamp)) this.rebuild();
     const index = item && !history && this.version && !this.editor && this.pendingKey(null);
     const outdated = index ? (shared(index) ?? []).filter(v => v !== this.version).map(version => {
@@ -349,6 +355,7 @@ export default class Preview extends View {
         .when(Boolean(history), bar => bar.child(div().text_color(t.muted).child(shared(reviewKey(item))?.outdated ? 'Outdated · pinned diff' : 'Pinned diff · read only')))
         .when(Boolean(this.version && !history), bar => bar.child(action('File comment', () => this.comment(), 'Comment on this file, or click a line for inline feedback')))
         .child(div().flex_1())
+        .when(replies.length > 0, bar => bar.child(action('Conversations', () => openReplies(item, null, this.dialog ? props().overlay : null))))
         .when(drafts.length > 0, bar => bar.child(action(`Review · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
         .when(Boolean(this.version && !history), bar => bar.child(action(marked ? '✓ Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx))))))
       .when(outdated.length > 0, el => el.child(v_flex().id('older-comments').max_h(94).overflow_y_scrollbar().gap(4)

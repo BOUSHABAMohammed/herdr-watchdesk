@@ -3,6 +3,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import { run, shared, setShared } from 'herdr';
 import { exec, selectionKey } from './context.js';
 import { bucket } from './comments.js';
+import { replyKey } from './replies.js';
 import { reviewKey } from './independent.js';
 import { branchKey, snapshot } from './git.js';
 
@@ -68,6 +69,8 @@ export class Checkpoints {
           if (job?.attempt || job?.verification) throw new Error('Check fix delivery and end verification in Since review before clearing.');
           const state = shared(bucket({ ...scope, repo: compare(scope, point) }));
           if (state?.drafts?.length || state?.attempt) throw new Error('Resolve Since review drafts before clearing.');
+          const replies = replyKey({ ...scope, repo: compare(scope, point) });
+          if (shared(replies)?.length) throw new Error('Remove local Since review conversations before clearing.');
           await exec.checkpoint(scope.repo, 'clear', point.branch, point.id);
           if (shared(key)?.id === point.id) setShared(key, null);
         } else if (action === 'toggle' && point) {

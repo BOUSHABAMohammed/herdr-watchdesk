@@ -12,6 +12,7 @@ import { Commit, writable } from './commit.js';
 import { Jobs, findingView, outgoingView } from './jobs.js';
 import { reviewKey } from './independent.js';
 import { ReviewerSettings } from './reviewer-settings.js';
+import { openReplies, pollReplies, readReplies, ReplyDialog } from './reply-ui.js';
 import { FixDialog } from './fix-dialog.js';
 
 const green = '#54b886', red = '#e57b81';
@@ -19,6 +20,7 @@ const page = 150;
 
 export default class Git extends View {
   init(args, cx) {
+    if (props()?.replies) { this.settings = new ReplyDialog(); return this.settings.init(cx); }
     if (props()?.fixDialog) { this.preview = new FixDialog(); return this.preview.init(cx); }
     if (props()?.reviewerSettings) { this.settings = new ReviewerSettings(); return this.settings.init(cx); }
     if (props()?.outgoing) { this.outgoing = props(); return; }
@@ -46,7 +48,7 @@ export default class Git extends View {
     });
   }
 
-  async close() { await this.preview?.close(); }
+  async close() { this.settings?.close?.(); await this.preview?.close(); }
 
   sync(cx, force = false) {
     const target = visible() ? location() : null;
@@ -94,6 +96,7 @@ export default class Git extends View {
         }
         this.data = data;
         cx.spawn(async cx => this.jobs.poll(data, cx));
+        if (data) cx.spawn(async cx => pollReplies(data, cx));
         this.error = data ? null : 'Not a Git worktree';
         if (data?.files.length) {
           cx.notify();
@@ -198,6 +201,7 @@ export default class Git extends View {
     if (!checking()) this.sync(cx);
     const t = theme(), data = this.data, summary = data?.summary;
     const drafts = data ? readReview(data).drafts : [];
+    const conversations = data ? readReplies(data) : [];
     const since = Boolean(data?.repo.checkpoint);
     const marks = shared(marksKey) ?? {};
     const reviewed = data?.files.filter(f => marks[fileKey(data, f)]).length ?? 0;
@@ -224,6 +228,8 @@ export default class Git extends View {
       .when(Boolean(message), el => el.child(div().p(8).text_color(t.muted).child(message)))
       .when(Boolean(data), el => el.child(v_flex().id('git-rows').flex_1().min_h(0)
         .overflow_y_scrollbar().mode('hover').track_scroll(this.scroll).children(this.rows(t, drafts))))
+      .when(conversations.length > 0, el => el.child(div().id('review-replies').p(8).rounded(5).bg(t.raised).cursor_pointer()
+        .on_click(() => openReplies(data)).child(`Conversations · ${conversations.length}${conversations.some(r => r.state === 'waiting') ? ' · Waiting…' : ''}`)))
       .when(drafts.length > 0, el => el.child(div().id('review-drafts').p(8).rounded(5).bg(t.selected).cursor_pointer()
         .on_click(() => openReview(data)).child(`Review comments · ${drafts.length}`)))
       .when(Boolean(data && this.commit), el => el.child(this.commit.render(t)));

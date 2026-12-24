@@ -4,7 +4,7 @@ import { appHome, exec as hostExec, focused, layout, panes, spaces, writeTextFil
 export const exec = Object.assign((...args) => hostExec(...args), {
   async pi(repo, target, action, id, text, active) {
     if (repo.on != null || !target.pi) throw new Error('Local Pi only.');
-    const payload = { action, pid: target.pid, terminal: target.address, binding: target.binding, id, text };
+    const payload = { action, pid: target.pid, terminal: target.address, binding: target.binding, id, text, entry: target.entry, inline: target.inline, replyTo: target.replyTo };
     let arg;
     if (action === 'send') {
       arg = target.ticket;
