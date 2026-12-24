@@ -4,11 +4,11 @@ import { shared } from 'herdr';
 import { exec, label } from './context.js';
 import { fetchTarget, nameOf, targetKey, targets } from './comparisons.js';
 import { reviewKey } from './independent.js';
+import { pickerList } from './picker-list.js';
 
 const row = () => h_flex().items_center().flex_wrap().gap(4);
 const note = text => div().whitespace_normal().child(text);
 const input = state => Input.new(state).w_full().h(30).px(6).rounded(5);
-const list = id => v_flex().id(id).max_h(140).overflow_y_scrollbar().gap(2);
 
 export class ScopePicker {
   constructor(data) {
@@ -58,6 +58,11 @@ export class ScopePicker {
     const option = (id, name, checked, fn) => div().id(id).flex_none().px(4).py(4).rounded(4).cursor_pointer()
       .tooltip(name).hover(s => s.bg(t.hover)).on_click((_, cx) => fn(cx))
       .child(div().truncate().text_color(checked ? t.accent : t.foreground).child(`${checked ? '✓' : '○'} ${name}`));
+    const list = (id, items, renderItem, more) => {
+      const rows = items.slice(0, this.limit).map(renderItem);
+      if (items.length > this.limit) rows.push(action(more, cx => { this.limit += 60; cx.notify(); }, t).flex_none());
+      return pickerList(id, 140, rows);
+    };
     let ready = true;
     if (data.repo.checkpoint) {
       box.child(note('Since review · net changes since your saved checkpoint.'))
@@ -84,10 +89,10 @@ export class ScopePicker {
             jobs.error = null; cx.notify();
           }, t)));
         box.child(note(`${this.paths.size} selected for review only · includes both versions`))
-          .child(list('review-paths').children(paths.slice(0, this.limit).map((path, i) => option('path-' + i, label(path), this.paths.has(path), cx => {
+          .child(list('review-paths', paths, (path, i) => option('path-' + i, label(path), this.paths.has(path), cx => {
             if (this.paths.has(path)) this.paths.delete(path); else this.paths.add(path);
             cx.notify();
-          }))).when(paths.length > this.limit, el => el.child(action('More files', cx => { this.limit += 60; cx.notify(); }, t))));
+          }), 'More files'));
       }
       if (mode === 'branch') {
         ready = Boolean(this.target);
@@ -95,9 +100,8 @@ export class ScopePicker {
         else {
           const q = this.search.value().toLowerCase();
           const refs = this.branches?.refs.filter(r => nameOf(r.ref).toLowerCase().includes(q)) ?? [];
-          box.child(input(this.search).bg(t.raised)).child(list('review-branches').children(refs.slice(0, this.limit).map((r, i) =>
-            option('ref-' + i, nameOf(r.ref), this.target?.ref === r.ref, cx => { this.target = r; jobs.error = null; cx.notify(); })))
-            .when(refs.length > this.limit, el => el.child(action('More branches', cx => { this.limit += 60; cx.notify(); }, t))));
+          box.child(input(this.search).bg(t.raised)).child(list('review-branches', refs, (r, i) =>
+            option('ref-' + i, nameOf(r.ref), this.target?.ref === r.ref, cx => { this.target = r; jobs.error = null; cx.notify(); }), 'More branches'));
           if (this.error) box.child(note(this.error));
           if (this.target) box.child(note(`${data.branch} → ${nameOf(this.target.ref)} · ${this.target.id.slice(0, 8)}`));
           else box.child(note(this.branches?.missing ? `Missing: ${this.branches.missing}. Choose another branch.` : 'Choose a target branch.'));

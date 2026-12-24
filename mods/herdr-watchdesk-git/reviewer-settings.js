@@ -137,7 +137,7 @@ export class ReviewerSettings {
       }, this.effort === level))))
       .when(!this.loading && Boolean(this.model) && this.models.length > 0 && !levels.includes(this.effort), el => el.child(note('Unavailable model or effort. Choose another.'))))
       .child(note(`Review instructions · ${this.instructions.value().length}/2000`))
-      .child(Textarea.new(this.instructions).w_full().p(8).rounded(6).bg(t.raised))
+      .child(Textarea.new(this.instructions).w_full().flex_none().p(8).rounded(6).border_1().border_color(t.muted).bg(t.raised))
       .child(note('Stored locally in plain text and sent with reviews and follow-ups. Do not include secrets.').text_color(t.muted))
       .child(Input.new(this.name).w_full().h(30).px(8).rounded(5).bg(t.raised))
       .child(row().child(button('save', this.confirm === 'save' ? 'Confirm overwrite' : existing ? 'Update preset…' : 'Save preset', cx => this.apply('save', cx)))

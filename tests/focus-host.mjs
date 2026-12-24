@@ -96,6 +96,8 @@ export class View {
     }
   }
 }
+export const focused = () => pane.focused
+export const Scrollbar = { vertical: id => Object.assign(div(), { scrollTarget: id }) }
 export const ScrollHandle = { new: () => ({ scroll_to_item() {}, viewport_size: () => ({ height: 180 }) }) }
 export const InputState = { new: ({ placeholder }) => {
   const handlers = {}
@@ -133,6 +135,10 @@ export function div() {
       if (key === 'on_mouse_move') element.motion = args[0]
       if (key === 'on_scroll_wheel') element.wheel = args[0]
       if (key === 'max_h') element.maxHeight = args[0]
+      if (key === 'mode') element.scrollMode = args[0]
+      if (key === 'overflow_y_scroll') element.scrollY = true
+      if (key === 'border_1') element.borderWidth = 1
+      if (key === 'border_color') element.borderColor = args[0]
       if (key === 'spin') element.spinMs = args[0]
       if (key === 'text_color') element.tint = args[0]
       if (key === 'bg') element.fillColor = args[0]

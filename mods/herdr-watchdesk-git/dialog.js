@@ -4,6 +4,7 @@ import { agents, closeOverlay, hc, openOverlay, props, run, setShared, shared, t
 import { bucket, describe, formatReview, updateDraft, validateDrafts } from './comments.js';
 import { canRecover, deliver, handoffs, recipients, renew, resolveTargets, sendProblem } from './delivery.js';
 import { exec, label, location } from './context.js';
+import { pickerList } from './picker-list.js';
 
 import { canMirror, replyKey, submitted } from './replies.js';
 import { agentLabel, threadKey, threads } from './threads.js';
@@ -220,7 +221,7 @@ export default class ReviewDialog extends View {
       .when(followUp, el => el.child(wrap('Includes excerpts of the previous exchange. Use Preview to inspect.')))
       .child(bar().child(button('note', this.more ? 'Hide instructions' : '+ Instructions', cx => { this.more = !this.more; cx.notify(); }, t))
         .child(button('preview', this.show ? 'Hide preview' : 'Preview', cx => { this.show = !this.show; cx.notify(); }, t)))
-      .when(Boolean(this.more || this.input.value()), el => el.child(Textarea.new(this.input).w_full().p(8).rounded(6).bg(t.background)))
+      .when(Boolean(this.more || this.input.value()), el => el.child(Textarea.new(this.input).w_full().flex_none().p(8).rounded(6).border_1().border_color(t.muted).bg(t.raised)))
       .when(Boolean(this.show), el => el.child(wrap(text))))
       .when(Boolean(problem), el => el.child(wrap(problem)))
       .when(Boolean(target || drafts[0].origin?.label), el => el.child(wrap(target ? `To: ${target.label}` : `Original task: ${drafts[0].origin.label}`)))
@@ -231,7 +232,7 @@ export default class ReviewDialog extends View {
       .when(Boolean(!problem && target?.manual), el => el.child(wrap(
         target.pi ? `${target.label} · Pi bridge unavailable. Run /reload in Pi, then Recheck, or copy the review and paste it yourself.`
           : `${target.label} finished its turn. Check the agent prompt, then press ⌘V and Return. Drafts stay saved.`)))
-      .when(Boolean(!followUp && !changed && !target && (this.choose || !drafts[0].origin?.agent)), el => el.child(v_flex().id('task-choices').max_h(110).overflow_y_scrollbar().gap(3).children(choices.map(a => button('to-' + a.address, a.label, cx => {
+      .when(Boolean(!followUp && !changed && !target && (this.choose || !drafts[0].origin?.agent)), el => el.child(pickerList('task-choices', 110, choices.map(a => button('to-' + a.address, a.label, cx => {
         if (this.busy || this.closed || !this.route?.choices.includes(a) || JSON.stringify(readReview(this.scope)) !== JSON.stringify(state)) return;
         const terms = terminals();
         if (![...recipients(this.scope, agents(), terms), ...handoffs(this.scope, agents(), terms)].some(t => t.identity === a.identity)) return this.check(cx);
@@ -239,7 +240,7 @@ export default class ReviewDialog extends View {
         const origin = { ...recipientStamp(a, terms), label: a.label, batch: drafts[0].id };
         write(this.scope, { drafts: state.drafts.map(d => drafts.includes(d) ? { ...d, origin } : d) });
         this.check(cx);
-      }, t)))))
+      }, t).flex_none()), 3)))
       .child(bar().child(button('copy', 'Copy', cx => {
         try { cx.write_to_clipboard(text); } catch (e) { this.error = String(e); }
         cx.notify();
