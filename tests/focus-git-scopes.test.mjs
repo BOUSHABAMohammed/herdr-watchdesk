@@ -8,7 +8,7 @@ import { patch, snapshot } from '../mods/herdr-watchdesk-git/git.js';
 import { requested, verifyFixes } from '../mods/herdr-watchdesk-git/fixes.js';
 import { correctionDelta, reportBlocks } from '../mods/herdr-watchdesk-git/verification.js';
 import { fileURLToPath } from 'node:url';
-import { capture, current, reviewKey } from '../mods/herdr-watchdesk-git/independent.js';
+import { capture, current, reviewBatches, reviewKey } from '../mods/herdr-watchdesk-git/independent.js';
 import { targets, pin, fetchTarget, targetKey, recentCommits } from '../mods/herdr-watchdesk-git/comparisons.js';
 
 function fixture(t) {
@@ -39,6 +39,14 @@ function fixture(t) {
   return { git, cwd, work, root, target, tip, write, exec };
 }
 
+test('a split type change does not count the second section headers as changed lines', () => {
+  const diff = 'diff --git a/x b/x\n@@ -1 +0,0 @@\n-old\ndiff --git a/x b/x\n--- /dev/null\n+++ b/x\n@@ -0,0 +1,100 @@\n' + ('+' + 'a'.repeat(1000) + '\n').repeat(100);
+  const lines = ['before:1', ...Array.from({ length: 100 }, (_, i) => `after:${i + 1}`)];
+  const [first, second] = reviewBatches([{ path: 'x', group: 'Branch', diff, lines }]).flat();
+  assert.equal(first.lines.length, first.diff.split('\n').filter(l => l.startsWith('+a')).length + 1);
+  assert.equal(second.lines[0], `after:${first.lines.length}`);
+});
+
 test('oversized historical scopes allow explicit subsets without losing revision or privacy checks', async t => {
   const { exec, work, git, target, write } = fixture(t);
   for (let i = 0; i < 61; i++) write(`entry-${i}`, 'new');
@@ -47,10 +55,22 @@ test('oversized historical scopes allow explicit subsets without losing revision
   git('commit', '-qm', 'many');
   const data = await work();
   for (const choice of [{ kind: 'branch', ref: 'refs/heads/trunk', id: target }, { kind: 'commit', hash: data.head }]) {
-    let scope;
-    await assert.rejects(capture(exec, data, choice), e => { scope = e.scope; return Boolean(scope?.paths.includes('entry-60')); });
+    const { scope, files, requests, job } = await capture(exec, data, choice);
+    assert.equal(files.length, choice.kind === 'branch' ? 64 : 62);
+    assert.equal(job.batchCount, 3);
+    assert.equal(requests[0].length, 60);
+    for (const batch of requests) {
+      assert.ok(batch.reduce((n, f) => n + f.diff.length, 0) <= 96000);
+      for (const f of batch) assert.equal(job.manifest[f.index].path, f.path);
+    }
+    assert.deepEqual([...new Set(requests.flat().map(f => f.path))], files.map(f => f.path));
     const choose = paths => capture(exec, data, { ...choice, subset: { history: scope.history, paths } });
-    await assert.rejects(choose(['large']), /96,000/);
+    const large = await choose(['large']);
+    const parts = large.requests.flat();
+    assert.equal(parts.length, 2);
+    assert.deepEqual(parts.flatMap(f => f.lines), large.files[0].lines);
+    assert.equal(parts[0].diff + parts[1].diff.replace(/^@@ .*\n/, ''), large.files[0].diff);
+    assert.ok(parts[1].diff.startsWith(`@@ -0 +${parts[0].lines.length + 1} @@`));
     await assert.rejects(choose(['missing']), /changed/);
     await assert.rejects(choose([]), /changed/);
     const result = await choose(['entry-60']);

@@ -76,6 +76,53 @@ if (Path.home() / 'slow-close').exists(): time.sleep(5)
     def result(self):
         return json.loads((self.folder / 'result.json').read_text())
 
+    def batched(self, second_size=1):
+        file = json.loads(self.input.read_text())['files'][0]
+        batches = [[dict(file, index=0)], [dict(file, index=i, path=f'{i}.js') for i in range(1, second_size + 1)]]
+        self.input.write_text(json.dumps(dict(reviewer=PROFILE, batches=batches)))
+        (self.home / 'reply').write_text(json.dumps(dict(reviewed=[0], findings=[FINDING])))
+
+    def test_batch_findings_use_global_ids_and_follow_up_uses_only_its_batch(self):
+        self.batched()
+        pi = self.home / '.pi/agent/bin/pi'
+        pi.write_text(pi.read_text().replace("assert review['question']=='Why #1?' and [f['number'] for f in review['findings']]==[1,2]",
+            "assert [f['number'] for f in review['findings']]==[2] and [f['index'] for f in review['changes']]==[1]"))
+        self.call('run', self.token, question='Why #2?\n/exit\n')
+        self.assertEqual([(f['id'], f['file']) for f in self.result()['findings']], [(0, 0), (1, 1)])
+        self.assertEqual(len((self.home / 'calls').read_text().splitlines()), 3)
+
+    def test_incomplete_second_batch_never_publishes_partial_verdict(self):
+        self.batched(2)
+        output = self.call('run', self.token).stdout
+        self.assertIn('1/2 batches validated', output)
+        self.assertIn('Example', output)
+        self.assertEqual(len((self.home / 'calls').read_text().splitlines()), 2)
+        self.assertEqual(self.result()['state'], 'failed')
+        self.assertNotIn('findings', self.result())
+
+    def test_report_over_sidebar_budget_preserves_terminal_findings(self):
+        self.batched()
+        self.input.write_text(json.dumps(dict(json.loads(self.input.read_text()), reportBudget=100)))
+        output = self.call('run', self.token).stdout
+        self.assertIn('Example', output)
+        self.assertEqual(self.result()['state'], 'failed')
+        self.assertIn('sidebar limit', self.result()['error'])
+
+    def test_cancel_between_batches_stops_before_next_request(self):
+        self.batched()
+        module = runpy.run_path(str(self.script))
+        calls = []
+        def ask(profile, prompt, folder):
+            calls.append(prompt)
+            (folder / 'cancel').touch()
+            return json.dumps(dict(reviewed=[0], findings=[]))
+        from unittest.mock import patch
+        with patch.dict(module['run'].__globals__, ask=ask, report=lambda state: None), patch('sys.stdin.isatty', return_value=False):
+            module['run'](self.folder)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.result()['state'], 'failed')
+        self.assertIn('cancelled', self.result()['error'])
+
     def test_catalog_contains_only_model_names_and_supported_levels(self):
         rows = json.loads(self.call('models').stdout)
         self.assertEqual(rows, [dict(model='cloud/@cf/meta/v~1', levels=['off']), dict(model='plain/simple', levels=['off']),

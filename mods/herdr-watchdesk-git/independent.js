@@ -37,7 +37,8 @@ function protectedNames(files) {
 export function planned(data, inventoryFiles = data.files) {
   if (data.repo.on != null) throw new Error('Choose a local worktree.');
   if (data.files.some(f => f.group === 'Conflicts')) throw new Error('Resolve conflicts first.');
-  if (data.files.length > 60) throw new Error('Review up to 60 change entries at a time.');
+  if (!data.repo.history && data.files.length > 60) throw new Error('Live comparisons support up to 60 change entries. Choose fewer files or review a branch or commit.');
+
   const included = [], skipped = [];
   const protectedPaths = protectedNames(inventoryFiles);
   for (const file of orderedFiles(data.files)) {
@@ -58,6 +59,48 @@ async function batches(items, fn) {
   return result;
 }
 
+// Split only on line boundaries. Carry the original cursors into a continued
+// hunk so anchors stay in the same coordinate system as the preview.
+function* parts(file, index) {
+  const { path, group, diff, lines } = file;
+  if (diff.length <= 96000) { yield { index, path, group, diff, lines }; return; }
+  let text = '', before, after, start = 0, end = 0;
+  for (const line of diff.match(/[^\n]*\n|[^\n]+$/g)) {
+    if (line.startsWith('diff --git ')) before = after = undefined;
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (text.length + line.length > 96000) {
+      yield { index, path, group, diff: text, lines: lines.slice(start, end) };
+      start = end;
+      text = header || before == null ? '' : `@@ -${before} +${after} @@ (continued)\n`;
+    }
+    text += line;
+    if (header) { before = +header[1]; after = +header[2]; }
+    else if (before != null) {
+      if (' -'.includes(line[0])) before++;
+      if (' +'.includes(line[0])) after++;
+      if ('+-'.includes(line[0])) end++;
+    }
+  }
+  yield { index, path, group, diff: text, lines: lines.slice(start) };
+}
+
+export function reviewBatches(files) {
+  const result = [];
+  let batch = [], size = 0;
+  for (const [i, file] of files.entries()) {
+    for (const part of parts(file, i)) {
+      if (batch.length === 60 || size + part.diff.length > 96000 || batch.at(-1)?.index === i) {
+        result.push(batch);
+        batch = []; size = 0;
+      }
+      batch.push(part);
+      size += part.diff.length;
+    }
+  }
+  if (batch.length) result.push(batch);
+  return result;
+}
+
 // Review the same staged / unstaged comparisons shown in Watchdesk. Only frozen
 // hunks and their context go to the reviewer, never a path it can open on demand.
 export async function capture(exec, work, choice = {}) {
@@ -71,38 +114,35 @@ export async function capture(exec, work, choice = {}) {
   // must still protect a possible rename even when the deletion is unchecked.
   const data = selectedData(comparison, choice.subset?.paths ?? paths);
   if (!data.files.length) throw new Error('No changes in this comparison.');
-  function oversized(message) {
-    const error = new Error(message);
-    if (history && !choice.subset && comparison.files.length > 1) {
-      error.scope = { history, paths: orderedFiles(comparison.files).map(f => f.path), message };
-    }
-    return error;
-  }
-  if (history && data.files.length > 60) throw oversized(`${data.files.length} files exceed the 60-file limit.`);
   const { included, skipped } = planned(data, comparison.files);
   let size = 0;
+  const unsupported = [];
   const files = (await batches(included, async file => {
     const diff = await patch(exec, data.repo, file, 5);
     const version = revision(diff);
     if (!version || !diff || unsafeDiff(diff)) { skipped.push(file.path); return null; }
     size += diff.length;
-    if (size > 96000) {
-      if (history && included.length === 1) throw new Error('One file exceeds 96,000 characters. Choose a smaller change or another commit.');
-      throw oversized('Diff exceeds 96,000 characters. No review started.');
-    }
+    if (!history && size > 96000) throw new Error('Live diff exceeds 96,000 characters. Choose fewer files or review a branch or commit.');
     const model = parsePatch(diff, file);
-    if (model.binary || model.truncated) { skipped.push(file.path); return null; }
+    if (model.binary || model.truncated) {
+      if (model.truncated) unsupported.push(file.path);
+      skipped.push(file.path); return null;
+    }
     const lines = model.rows.filter(r => r.kind === '+' || r.kind === '-').map(r =>
       (r.kind === '+' ? 'after:' : 'before:') + (r.after ?? r.before).number);
     return { path: file.path, group: file.group, from: file.from, code: file.code, version, lines, diff };
   })).filter(Boolean);
+  if (!files.length && unsupported.length) throw new Error('No reviewable changes. Patch preview limits: 1M characters, 20,000 lines, 8,000 characters per line.');
   if (!files.length) throw new Error('No reviewable text changes. Binary, sensitive or unsupported files excluded.');
   const manifest = files.map(({ diff, lines, ...entry }) => entry);
-  const job = { branch: data.branch, head: data.head, paths: inventory(data), manifest, skipped, history, selected: paths,
-    title: choice.subset ? `${history.title} · ${data.files.length} of ${comparison.files.length} selected`
+  const job = { branch: data.branch, head: data.head, paths: history ? null : inventory(data), manifest, skipped, history, selected: paths,
+    title: choice.subset && data.files.length !== comparison.files.length ? `${history.title} · ${data.files.length} of ${comparison.files.length} selected`
       : history?.title ?? (paths ? 'Selected files' : work.repo.checkpoint ? 'Since review' : 'Uncommitted changes') };
   if (!await current(exec, work, job)) throw new Error('Changes moved while capturing. Try again.');
-  return { job, files };
+  const requests = reviewBatches(files);
+  job.batchCount = requests.length;
+  const scope = history && { history, paths: orderedFiles(comparison.files).map(f => f.path) };
+  return { job, files, requests, scope, unsupported };
 }
 
 export async function current(exec, work, job, { polling = false } = {}) {

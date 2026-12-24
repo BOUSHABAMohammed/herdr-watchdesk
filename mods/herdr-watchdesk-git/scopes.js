@@ -98,7 +98,8 @@ export class ScopePicker {
   }
 
   narrow(scope, choice) {
-    this.subset = { ...scope, choice, selected: new Set() };
+    this.subset = { ...scope, choice, selected: new Set(choice.subset?.paths ?? scope.paths) };
+    this.filter.set_value('');
     this.limit = 60;
   }
 
@@ -132,25 +133,25 @@ export class ScopePicker {
       if (items.length > this.limit) rows.push(action(more, cx => { this.limit += 60; cx.notify(); }, t).flex_none());
       return pickerList(id, 140, rows);
     };
-    if (this.subset) {
-      const { history, paths, selected, message } = this.subset;
+    const fileList = (id, paths, selected, caption) => {
       const query = this.filter.value().trim().toLowerCase();
       const matches = paths.filter(p => p.toLowerCase().includes(query));
       const update = cx => { jobs.error = null; cx.notify(); };
-      const canAdd = matches.length <= 60 && matches.some(p => !selected.has(p)) && new Set([...selected, ...matches]).size <= 60;
-      return box.child(note(history.title)).child(note(message).text_color(t.muted))
-        .child(note('Choose a subset · up to 60 files and 96,000 diff characters per review.'))
+      return box.child(note(caption))
         .child(input(this.filter).bg(t.raised))
         .child(row().child(`${selected.size} of ${paths.length} selected`)
-          .when(Boolean(canAdd), el => el.child(action('Select matches', cx => { for (const path of matches) selected.add(path); update(cx); }, t)))
+          .when(matches.some(p => !selected.has(p)), el => el.child(action(query ? 'Select matches' : 'Select all', cx => { for (const path of matches) selected.add(path); update(cx); }, t)))
+          .when(!!query && matches.some(p => selected.has(p)), el => el.child(action('Deselect matches', cx => { for (const path of matches) selected.delete(path); update(cx); }, t)))
           .when(selected.size > 0, el => el.child(action('Clear', cx => { selected.clear(); update(cx); }, t))))
-        .child(matches.length ? list('history-paths', matches, (path, i) => option('history-' + i, label(path), selected.has(path), cx => {
-          if (selected.has(path)) selected.delete(path);
-          else if (selected.size < 60) selected.add(path);
-          else { jobs.error = 'Deselect a file before adding another.'; cx.notify(); return; }
+        .child(matches.length ? list(id, matches, (path, i) => option(id + i, label(path), selected.has(path), cx => {
+          if (selected.has(path)) selected.delete(path); else selected.add(path);
           update(cx);
-        }), 'More files') : note('No matching files.'))
-        .child(row().child(action('Back', cx => { this.subset = null; this.filter.set_value(''); update(cx); }, t))
+        }), 'More files') : note('No matching files.'));
+    };
+    if (this.subset) {
+      const { history, paths, selected } = this.subset;
+      return fileList('history-paths', paths, selected, history.title)
+        .child(row().child(action('Back', cx => { this.subset = null; this.filter.set_value(''); jobs.error = null; cx.notify(); }, t))
           .child(div().flex_1()).when(selected.size > 0, el => el.child(action('Check scope', cx => jobs.start(view, cx), t, true))));
     }
     let ready = true;
@@ -172,20 +173,19 @@ export class ScopePicker {
         const paths = [...new Set(data.files.map(f => f.path))];
         const present = new Set(paths);
         const missing = [...this.paths].filter(p => !present.has(p));
-        ready = this.paths.size > 0 && !missing.length;
+        const entries = data.files.filter(f => this.paths.has(f.path)).length;
+        ready = entries > 0 && entries <= 60 && !missing.length;
+        if (entries > 60) box.child(note('Live review supports 60 change entries. Narrow the selection or review a branch or commit.'));
         if (missing.length) box.child(note('Some selected paths are no longer changed.'))
           .child(row().child(action(`Remove ${missing.length} missing`, cx => {
             for (const p of missing) this.paths.delete(p);
             jobs.error = null; cx.notify();
           }, t)));
         if (!paths.length) box.child(note('No changed files. Choose Branch or Commit to review history.'));
-        else box.child(note(`${this.paths.size} selected for review only · includes both versions`))
-          .child(list('review-paths', paths, (path, i) => option('path-' + i, label(path), this.paths.has(path), cx => {
-            if (this.paths.has(path)) this.paths.delete(path); else this.paths.add(path);
-            cx.notify();
-          }), 'More files'));
+        else fileList('review-paths', paths, this.paths, 'Review only · includes both versions');
       }
       if (mode === 'branch') {
+        box.child(note('Combined changes from all commits since the common ancestor.'));
         ready = Boolean(this.target);
         if (this.loading) box.child('Updating branches…');
         else {

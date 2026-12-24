@@ -303,10 +303,43 @@ def discussion_verdict(previous, latest):
     return {'status': 'Latest check failed. No current verdict.', 'previous_verification_only': previous}
 
 
+def review_plan(payload):
+    if 'batches' not in payload:
+        return [payload['files']], payload['files']
+    batches, files = payload['batches'], []
+    if not isinstance(batches, list) or not batches or 'issues' in payload:
+        raise ValueError('Invalid plan')
+    for batch in batches:
+        if not isinstance(batch, list) or not 1 <= len(batch) <= 60 or sum(len(f['diff']) for f in batch) > 96000:
+            raise ValueError('Invalid batch')
+        for pos, f in enumerate(batch):
+            i = f['index']
+            if type(i) is not int:
+                raise ValueError('Invalid index')
+            if i == len(files):
+                files.append(f)
+            elif pos or not files or i != len(files) - 1 or any(f[k] != files[i][k] for k in ('path', 'group')):
+                raise ValueError('Invalid continuation')
+    return batches, files
+
+
+def changes(batch, global_ids=False):
+    return [dict(index=f.get('index', i) if global_ids else i, path=f['path'], group=f['group'], diff=f['diff'])
+            for i, f in enumerate(batch)]
+
+
+def print_findings(result, files, verified=False):
+    for f in result:
+        source = files[f['file']]
+        print(f"\n{'New ' if verified else ''}#{f['id'] + 1} {f['severity'].upper()} · {ascii(source['path'])} · {source['group']} · {f['anchor'] or 'file'}")
+        print(f['title'] + '\n' + f['detail'])
+
+
 def run(folder, nested=False):
     # Claim once. A relaunched terminal must not bill the same job twice.
     (folder / 'started').touch(exist_ok=False)
     path = folder / 'input.json'
+    completed = 0
     report('working')
     try:
         data = path.read_bytes()
@@ -316,39 +349,64 @@ def run(folder, nested=False):
         profile = reviewer(payload['reviewer'])
         runtime = 'Pi' if profile['runtime'] == 'pi' else native().ADAPTERS[profile['runtime']].name
         print(f"Independent review · {runtime} · {profile['model']} · {profile['effort']} · frozen diff only", flush=True)
-        files = payload['files']
-        if not isinstance(files, list) or not 1 <= len(files) <= 60 or len(data) > 1024 * 1024:
+        batches, files = review_plan(payload)
+        if 'batches' not in payload and (not isinstance(files, list) or not 1 <= len(files) <= 60 or len(data) > 1024 * 1024):
             raise ValueError('Invalid snapshot')
-        snapshot = json.dumps([dict(index=i, path=f['path'], group=f['group'], diff=f['diff']) for i, f in enumerate(files)], ensure_ascii=False)
         publish(folder, 'running', digest=digest, pid=os.getpid(), owner=payload.get('owner') if nested else None)
         print(f'Reviewing {len(files)} changes · {digest[:10]}', flush=True)
         decisions = []
         if 'issues' in payload:
+            snapshot = json.dumps(changes(files), ensure_ascii=False)
             result, decisions = verify(profile, snapshot, files, payload['issues'], folder)
         else:
-            result = validate(ask(profile, PROMPT + snapshot, folder), files)
+            result = []
+            for number, batch in enumerate(batches, 1):
+                cancelled(folder)
+                if len(batches) > 1:
+                    publish(folder, 'running', digest=digest, pid=os.getpid(), batch=number)
+                    print(f'Batch {number}/{len(batches)} · {len(batch)} changes', flush=True)
+                prompt = PROMPT + json.dumps(changes(batch), ensure_ascii=False)
+                for finding in validate(ask(profile, prompt, folder), batch):
+                    local = finding['file']
+                    index = batch[local]['index'] if 'batches' in payload else local
+                    finding.update(file=index, id=len(result), batch=number)
+                    result.append(finding)
+                completed = number
         cancelled(folder)
         if decisions:
             for finding in result:
                 finding['path'] = files[finding['file']]['path']
+        # Herdr reads at most 1 MiB. Never leave a finished job stuck polling.
+        limit = 1024 * 1024 - 1024
+        if len(json.dumps([result, decisions])) > min(limit, payload.get('reportBudget', limit)):
+            raise RuntimeError('Report exceeds the sidebar limit. See reviewer terminal. No sidebar verdict.')
         publish(folder, 'complete', digest=digest, findings=result, decisions=decisions, reusable=not nested)
     except (Exception, KeyboardInterrupt) as exc:
         path.unlink(missing_ok=True)
         reason = str(exc) if isinstance(exc, RuntimeError) else 'Review cancelled, timed out or incomplete. No verdict.'
+        if completed:
+            reason += f' {completed}/{len(batches)} batches validated. See reviewer terminal for findings.'
         publish(folder, 'failed', error=reason)
+        if completed:
+            print('Incomplete review · no combined verdict')
+            print_findings(result, files)
         report('error')
         print(reason, flush=True)
+        if completed and sys.stdin.isatty():
+            try:
+                input('Press Enter to close the incomplete report. ')
+            except (EOFError, KeyboardInterrupt):
+                pass
         return
     for d in decisions:
         print(f"\n#{d['number']} {d['status'].upper()} · {d['detail']}")
     print(f'\n{len(result)} {"new " if decisions else ""}finding(s) in the submitted diff.')
-    for f in result:
-        source = files[f['file']]
-        print(f"\n{'New ' if decisions else ''}#{f['id'] + 1} {f['severity'].upper()} · {ascii(source['path'])} · {source['group']} · {f['anchor'] or 'file'}")
-        print(f['title'] + '\n' + f['detail'])
+    print_findings(result, files, bool(decisions))
     report('done')
     if nested:
         return dict(changes=json.loads(snapshot), decisions=decisions, newFindings=result)
+    if len(batches) > 1:
+        print('Include a finding number to discuss its batch. Otherwise only finding summaries are available.')
     print('\nAsk about this snapshot or a finding by number (#1, #2, …). /exit to finish. No edit tools.', flush=True)
     history = []
     verification = dict(decisions=decisions, issues=payload['issues']) if decisions else None
@@ -369,9 +427,20 @@ def run(folder, nested=False):
             if question == '/exit': return
             if not question: continue
             report('working')
+            context, findings = batches[0], result
+            if len(batches) > 1:
+                match = re.search(r'#([1-9][0-9]{0,8})\b', question[:4000])
+                number = int(match[1]) if match else 0
+                if 1 <= number <= len(result):
+                    selected = result[number - 1]['batch']
+                    context = batches[selected - 1]
+                    findings = [f for f in result if f['batch'] == selected]
+                else:
+                    context, findings = [], result[:20]
+                    print('No diff attached. Showing up to the first 20 findings.', flush=True)
             prompt = 'Discuss this frozen review. Answer in plain text.\n' + json.dumps({
-                'changes': json.loads(snapshot), 'findings': [dict(number=f['id'] + 1, file=f['file'], anchor=f['anchor'],
-                    severity=f['severity'], title=f['title'], detail=f['detail']) for f in result],
+                'changes': changes(context, global_ids='batches' in payload), 'findings': [dict(number=f['id'] + 1, file=f['file'], anchor=f['anchor'],
+                    severity=f['severity'], title=f['title'], detail=f['detail']) for f in findings],
                 'verification': verification, 'recent': history[-3:], 'question': question[:4000]})
             answer = ask(profile, prompt)
             print(re.sub(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]', '', answer), flush=True)

@@ -22,17 +22,23 @@ const taskName = id => `Review · ${id.slice(0, 8)}`;
 const action = (name, fn, t, primary = false) => button(name, name, fn, t, { kind: primary ? 'primary' : 'secondary' });
 const line = () => h_flex().items_center().gap(5).flex_wrap();
 
-function scopeRow(id, path, group, t, excluded = false) {
+function scopeRow(id, path, group, t, excluded = false, reason = 'excluded') {
   const full = label(path), split = full.lastIndexOf('/') + 1;
   const hint = group ? `${group} · ${full}` : full;
   return h_flex().id(id).flex_none().h(24).px(4).min_w(0).items_center().gap(6).tooltip(hint).accessibility_label(hint)
     .when(Boolean(group && !excluded), el => el.child(section(group, t).flex_none()))
     .child(div().min_w(0).truncate().text_color(excluded ? t.muted : t.foreground).child(full.slice(split)))
     .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(full.slice(0, split)))
-    .when(excluded, el => el.child(section('excluded', t).flex_none()));
+    .when(excluded, el => el.child(section(reason, t).flex_none()));
 }
 const colors = { high: '#ee7777', medium: '#e2a05b', low: '#82aaff' };
 const verificationError = 'Could not verify the review snapshot. Refresh Git.';
+// Leave room in Herdr's 1 MiB value for job state, decisions and verification.
+export function reportBudget(job, reviewer, origin) {
+  const json = JSON.stringify({ ...job, reviewer, origin });
+  const bytes = encodeURIComponent(json).replace(/%../g, '.').length;
+  return 768 * 1024 - bytes;
+}
 const pending = job => ['starting', 'running'].includes(job?.state);
 
 async function control(data, command, ...args) {
@@ -128,7 +134,7 @@ export class Jobs {
           // Wall time advances during system sleep. The live helper owns its monotonic deadline.
           if (await control(data, 'alive', job.token) === 'missing') {
             update = { state: 'failed', error: 'Reviewer stopped. No verdict.' };
-          } else update.state = 'running';
+          } else { update.state = 'running'; update.batch = result.batch; }
         }
       }
       if ((update.state || job.state) === 'complete') {
@@ -138,7 +144,11 @@ export class Jobs {
       if (this.error === verificationError) { this.error = null; cx.notify(); }
       const latest = shared(key);
       if (job.token === latest?.token && !latest.attempt && Object.keys(update).some(k => latest[k] !== update[k])) {
-        setShared(key, { ...latest, ...update });
+        try { setShared(key, { ...latest, ...update }); }
+        catch (error) {
+          if (update.state !== 'complete' || !pending(latest)) throw error;
+          setShared(key, { token: latest.token, state: 'failed', error: 'Could not store findings. See the reviewer terminal.' });
+        }
         cx.notify();
       }
     } catch { if (this.checking === check) { this.error = verificationError; cx.notify(); } }
@@ -178,9 +188,10 @@ export class Jobs {
         if (!active()) return;
         if (!prepared) {
           const origin = await reviewOrigin(exec, data.repo, agents(), terminals());
-          if (active()) this.prepared = { ...snapshot, reviewer, origin };
+          if (active()) this.prepared = { ...snapshot, reviewer, origin, budget: reportBudget(snapshot.job, reviewer, origin) };
           return;
         }
+        if (snapshot.budget < 65536) throw new Error('Review metadata too large. Select fewer paths.');
         if (JSON.stringify(reviewer) !== JSON.stringify(snapshot.reviewer)) throw new Error('Reviewer changed. Check the scope again.');
         if (!await current(exec, data, snapshot.job)) throw new Error('Changes moved. Capture a fresh review.');
         if (!active()) return;
@@ -193,7 +204,7 @@ export class Jobs {
         if (!active()) return;
         token = await control(data, 'prepare');
         if (!valid(token)) throw new Error('Could not prepare the review.');
-        await writeTextFile(`${directory(token)}/input.json`, JSON.stringify({ files: snapshot.files, reviewer }), null);
+        await writeTextFile(`${directory(token)}/input.json`, JSON.stringify({ batches: snapshot.requests, reviewer, reportBudget: snapshot.budget }), null);
         if (!active()) return;
         if (JSON.stringify(profile(reviewerFor(data))) !== JSON.stringify(reviewer)) throw new Error('Reviewer changed. Check the scope again.');
         const job = { ...snapshot.job, origin: snapshot.origin, reviewer: { ...reviewer }, at: Date.now(), token, state: 'starting', findings: [] };
@@ -208,8 +219,7 @@ export class Jobs {
         if (job.history?.ref) setShared(targetKey(data), job.history.ref);
         if (prior && valid(prior.token)) await control(data, 'discard', prior.token).catch(() => {});
       } catch (e) {
-        if (!prepared && e?.scope && active()) picker.narrow(e.scope, choice);
-        else this.error = String(e);
+        this.error = String(e);
       } finally {
         if (valid(token)) await control(data, 'discard', token).catch(() => {});
         this.busy = false;
@@ -228,7 +238,13 @@ export class Jobs {
     if (this.busy) return box.child(this.busy);
     if (this.error) box.child(wrap(this.error));
     if (this.prepared) {
-      const { files, job: plan, reviewer } = this.prepared;
+      const prepared = this.prepared;
+      const { files, job: plan, reviewer, scope, requests, unsupported = [] } = prepared;
+      const page = prepared.page ?? 0, batch = prepared.batch ?? 0;
+      const navigation = (key, name, index, total) => line()
+        .when(index > 0, el => el.child(action(`Previous ${name}`, cx => { prepared[key]--; cx.notify(); }, t)))
+        .child(`${index + 1}/${total}`)
+        .when(index + 1 < total, el => el.child(action(`Next ${name}`, cx => { prepared[key] = index + 1; cx.notify(); }, t)));
       const size = files.reduce((sum, f) => sum + f.diff.length, 0);
       const count = `${files.length} ${files.length === 1 ? 'diff' : 'diffs'}`;
       const card = v_flex().min_w(0).p(8).gap(6).rounded(6).bg(t.raised).child(wrap(plan.title).text_size(13));
@@ -242,18 +258,28 @@ export class Jobs {
       }
       card.child(wrap(describeReviewer(reviewer)).text_color(t.accent));
       if (reviewer.instructions) card.child(pickerList('review-instructions', 78, [wrap('Instructions: ' + reviewer.instructions).flex_none()]));
+      if (plan.batchCount > 1) card.child(wrap(`${plan.batchCount} separate reviewer requests. Cross-batch issues may be missed.`));
+      if (unsupported.length) card.child(wrap(`${unsupported.length} excluded by preview limits: 1M chars, 20,000 lines, 8,000 chars per line.`));
+      const total = files.length + plan.skipped.length;
+      if (total > 100) card.child(navigation('page', 'page', page, Math.ceil(total / 100)));
+      if (scope && !this.picker.subset) card.child(line().child(action('Choose files…', cx => {
+        this.picker.narrow(scope, this.picker.choice()); this.prepared = null; cx.notify();
+      }, t)));
       const warning = plan.history ? 'Committed diff and context only.' : 'May include untracked text and context.';
       card.child(section(`Files · ${count} · ${String(size).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} chars${plan.skipped.length ? ` · ${plan.skipped.length} excluded` : ''}`, t))
         .child(pickerList('scope-list', 130, [
-          ...files.map((f, i) => scopeRow('scope-' + i, f.path, f.group === (plan.history?.title ?? plan.title) ? '' : f.group, t)),
-          ...plan.skipped.map((path, i) => scopeRow('excluded-' + i, path, 'Excluded', t, true)),
+          ...files.slice(page * 100, page * 100 + 100).map((f, i) => scopeRow('scope-' + i, f.path, f.group === (plan.history?.title ?? plan.title) ? '' : f.group, t)),
+          ...plan.skipped.slice(Math.max(0, page * 100 - files.length), Math.max(0, page * 100 + 100 - files.length))
+            .map((path, i) => scopeRow('excluded-' + i, path, 'Excluded', t, true, unsupported.includes(path) ? 'preview limit' : 'excluded')),
         ]).bg(t.background).rounded(5))
         .child(wrap(`⚠ Send ${count}? ${warning} Check for secrets. No tools.`).text_color(colors.medium))
         .when(Boolean(job), el => el.child(wrap('Replaces the current findings and decisions.')));
+      if (plan.batchCount > 1) card.child(navigation('batch', 'batch', batch, plan.batchCount));
       return box.child(card).child(line().child(action('Back', cx => { this.save = false; this.prepared = null; cx.notify(); }, t))
-          .child(div().flex_1()).child(action('Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
-          width: 0.85, height: 0.85, props: { outgoing: files.map(({ group, path, diff }) => ({ group, path, diff })) } }), t))
-        ).child(action(`Start review · ${count}`, cx => this.start(view, cx), t, true).w_full());
+          .child(div().flex_1()).child(action(plan.batchCount > 1 ? `Preview batch ${batch + 1}` : 'Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
+          width: 0.85, height: 0.85, props: { outgoing: (requests?.[batch] ?? files).map(({ group, path, diff }) => ({ group, path, diff })) } }), t))
+        ).child(prepared.budget < 65536 ? wrap('Review metadata too large. Select fewer paths.')
+          : action(`Start review · ${count}`, cx => this.start(view, cx), t, true).w_full());
     }
     if (job?.verification) {
       box.child(this.verifier.render(data, job, t, action));
@@ -270,7 +296,7 @@ export class Jobs {
     // A new result or a newly stale comparison starts compact. No review data
     // or task lifecycle is tied to this view-local disclosure.
     const expanded = complete && this.expanded?.token === job.token && this.expanded?.outdated === !!job.outdated;
-    const details = complete ? `${job.manifest.length} ${job.manifest.length === 1 ? 'diff' : 'diffs'}${job.skipped.length ? ` · ${job.skipped.length} excluded` : ''}` : '';
+    const details = complete ? `${job.manifest.length} ${job.manifest.length === 1 ? 'diff' : 'diffs'}${job.batchCount > 1 ? ` · ${job.batchCount} batches` : ''}${job.skipped.length ? ` · ${job.skipped.length} excluded` : ''}` : '';
     const partial = complete && (job.skipped.length || job.selected || (job.history && job.title && job.title !== job.history.title));
     if (!pending(job)) {
       const tools = line().child(button('AI review…', 'AI review…', cx => {
@@ -299,7 +325,7 @@ export class Jobs {
       if (!expanded) return box;
     }
     if (job.reviewer) box.child(section(describeReviewer(job.reviewer), t));
-    if (pending(job)) box.child(line().child('Reviewing frozen changes…').child(action('Cancel', cx => this.cancel(data, job, cx), t)));
+    if (pending(job)) box.child(line().child(job.batchCount > 1 ? `Reviewing batch ${job.batch ?? 1}/${job.batchCount}…` : 'Reviewing frozen changes…').child(action('Cancel', cx => this.cancel(data, job, cx), t)));
     if (job.state === 'failed') box.child(wrap(job.error));
     if (taskFor(job, data.repo.space)) box.child(line().child(action('Open reviewer', () => discuss(job, data.repo.space), t)));
     if (!complete) return box;

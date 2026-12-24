@@ -139,6 +139,40 @@ test('Check scope keeps a visible scroll thumb through the last included and exc
   assert.ok(nodes(tree).some(e => e.text === 'Start review · 5 diffs'));
 });
 
+test('report budget reserves UTF-8 bytes for the full sidebar metadata', async () => {
+  const { reportBudget } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const job = { manifest: [{ path: 'répertoire/🎉.js' }] };
+  const reviewer = { model: 'example' }, origin = { tab: 't' };
+  assert.equal(reportBudget(job, reviewer, origin), 768 * 1024 - Buffer.byteLength(JSON.stringify({ ...job, reviewer, origin })));
+});
+
+test('101-file confirmation pages paths and previews without narrowing the review', async () => {
+  reset({});
+  const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const { reviewBatches } = await import('../mods/herdr-watchdesk-git/independent.js');
+  const jobs = new Jobs(), cx = { notify() {}, stop_propagation() {} };
+  const data = { ...scope, summary: { count: 0 } };
+  jobs.picker = new ScopePicker(data);
+  jobs.picker.mode = 'branch';
+  const history = { title: 'Branch', tip: 'abcdef' };
+  const files = Array.from({ length: 101 }, (_, i) => ({ path: `src/${i}`, group: history.title, diff: '+'.repeat(24000) }));
+  const requests = reviewBatches(files);
+  assert.equal(requests.length, 26);
+  jobs.prepared = { files, requests, scope: { history, paths: files.map(f => f.path) },
+    job: { title: history.title, history, skipped: ['.env'], batchCount: requests.length },
+    reviewer: { runtime: 'pi', model: 'example/model', effort: 'high' } };
+  const render = () => jobs.render({ data, jobs }, {});
+  const click = text => nodes(render()).find(el => el.text === text).click(null, cx);
+  assert.equal(scrollArea(render(), 'scope-list').childNodes.length, 100);
+  click('Next page');
+  assert.equal(scrollArea(render(), 'scope-list').childNodes.length, 2);
+  click('Next batch');
+  assert.ok(nodes(render()).some(el => el.text === 'Preview batch 2'));
+  assert.ok(nodes(render()).some(el => el.text === 'Start review · 101 diffs'));
+  click('Choose files…');
+  assert.equal(jobs.picker.choice().subset.paths.length, 101);
+});
+
 test('oversized branch file picker scrolls, filters, and only checks explicit selections', () => {
   reset({});
   const picker = new ScopePicker(scope), cx = { notify() {} };
@@ -146,9 +180,18 @@ test('oversized branch file picker scrolls, filters, and only checks explicit se
   picker.target = { ref: 'refs/remotes/origin/main', id: 'a'.repeat(40) };
   const history = { title: 'Against origin/main', target: picker.target.id };
   const paths = Array.from({ length: 76 }, (_, i) => `src/feature-${i}.js`);
-  picker.narrow({ history, paths, message: 'Too many files' }, picker.choice());
+  picker.narrow({ history, paths }, picker.choice());
   const render = () => picker.render({ data: scope, jobs: {} }, {}, (label, fn) => div().child(label).on_click(() => fn(cx)));
   const button = name => nodes(render()).find(el => el.text === name);
+  assert.equal(picker.choice().subset.paths.length, 76);
+  button('Clear').click();
+  button('Select all').click();
+  assert.deepEqual(picker.choice().subset.paths, paths);
+  picker.filter.set_value('feature-2'); picker.filter.fire('change', cx);
+  button('Deselect matches').click();
+  assert.equal(picker.choice().subset.paths.length, 65);
+  picker.filter.set_value(''); picker.filter.fire('change', cx);
+  button('Clear').click();
   assert.equal(button('Check scope'), undefined);
   button('More files').click();
   scrollArea(render(), 'history-paths').childNodes.at(-1).click(null, cx);
