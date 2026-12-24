@@ -55,6 +55,14 @@ function bigState() {
   }
 }
 
+test('storage sizing keeps exact UTF-8 boundaries for large ASCII and multilingual values', () => {
+  for (const value of ['x'.repeat(100000), 'x'.repeat(99999) + 'é', '漢字'.repeat(1000), '😀'.repeat(1000)]) {
+    const bytes = Buffer.byteLength(value)
+    assert.equal(storage.fits(value, bytes), true)
+    assert.equal(storage.fits(value, bytes - 1), false)
+  }
+})
+
 test('oversized state evicts only derived data and keeps every reply with its bookmark', () => {
   const state = bigState()
   const view = { state }

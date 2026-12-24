@@ -18,7 +18,8 @@ export function utf8Bytes(text) {
   return n
 }
 
-export const fits = (text, budget = BUDGET) => text.length <= budget / 3 || utf8Bytes(text) <= budget
+export const fits = (text, budget = BUDGET) => text.length <= budget / 3 ||
+  (text.length <= budget && (!/[^\x00-\x7f]/.test(text) || utf8Bytes(text) <= budget))
 
 // Evict derived data only, on a copy: the event log, then ended records without replies.
 // Replies (with their scroll bookmarks), templates, roles, pins and hidden
@@ -86,11 +87,14 @@ export function mirrorUnknown(state, mirrorRev) {
 }
 
 export function persist(view, data, budget = BUDGET) {
-  if (checking()) return
+  if (checking()) return false
   const result = compact(data, budget)
   if (!result) {
     warn(view, 'Saved state is above the storage limit. Changes stay in memory until space is available.')
-  } else if (view.saved !== result.text) {
+  } else if (view.saved === result.text) {
+    // Reverting an oversized change can restore the last durable value.
+    warn(view, null)
+  } else {
     try {
       localStorage.setItem(STORE, result.text)
       view.saved = result.text
@@ -101,6 +105,11 @@ export function persist(view, data, budget = BUDGET) {
     }
   }
   publish(view, data)
+  // True means an unchanged timer retry would do no work, NOT that the
+  // data is durable. A deterministic size refusal keeps its warning and
+  // the unavailable marker. I/O failures must always be retried.
+  if (view.mirrored == null) return false
+  return !result || (!result.evicted && !view.storageError && view.saved === result.text)
 }
 
 export function readStore(dialog) {

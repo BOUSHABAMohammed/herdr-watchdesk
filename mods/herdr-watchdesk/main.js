@@ -200,10 +200,10 @@ export default class Focus extends View {
     this.reviewTarget = review[2]
   }
 
-  save() {
+  save(delayed = false) {
     if (checking()) return
     const { records, pins, page, folds, hiddenSpaces, colors } = this.state
-    persist(this, {
+    const data = {
       records,
       pendingMoves: this.state.pendingMoves,
       colors,
@@ -215,7 +215,17 @@ export default class Focus extends View {
       hiddenSpaces,
       page: this.options.resume ? page : 'Spaces',
       folds: this.options.remember ? folds : {},
-    })
+    }
+    // Only timer saves may reuse a settled result. Explicit flushes (dialogs,
+    // shutdown, replies) always compare full history. Bookmarks are prepended
+    // and only the newest receipt can change (recordSeenTurn). Check at timer
+    // execution, not scheduling: preferences and records can change meanwhile.
+    const cache = this.modelCache
+    const preferences = JSON.stringify({ ...data, records: undefined })
+    if (delayed && cache?.settledPreferences === preferences && unchangedRecords(records, cache.records)) return
+    if (cache) cache.settledPreferences = undefined
+    const settled = persist(this, data)
+    if (settled && cache && unchangedRecords(records, cache.records)) cache.settledPreferences = preferences
   }
 
   // Saving serializes the whole state. Run it after rendering, once per burst of renders.
@@ -223,16 +233,16 @@ export default class Focus extends View {
     if (checking() || this.saveTask) return
     this.saveTask = cx.timer.after(SAVE_DELAY, (c) => {
       this.saveTask = null
-      this.flush(c)
+      this.flush(c, true)
     })
   }
 
   // Dialogs read the published state, so callers save before opening one.
-  flush(cx = null) {
+  flush(cx = null, delayed = false) {
     this.saveTask?.cancel()
     this.saveTask = null
     const error = this.storageError
-    this.save()
+    this.save(delayed)
     this.savedReplies = replySignature(this.state.records)
     if (cx && this.storageError !== error) cx.notify()
   }

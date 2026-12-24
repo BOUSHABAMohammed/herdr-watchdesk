@@ -299,6 +299,98 @@ test('rendering never writes storage. One queued save per burst writes and publi
   assert.equal(writes, 1)
 })
 
+test('title redraw timers skip history serialization but explicit flushes and preferences still save', () => {
+  pane.checking = false
+  render()
+  const record = view.state.records.a
+  let visits = 0
+  record.results.push({ key: 'latest', at: 100 }, {
+    key: 'older', at: 90, toJSON() { visits++; return { key: this.key, at: this.at } },
+  })
+  render()
+  settle(cx)
+  assert.ok(visits > 0)
+  const initial = visits
+  for (let i = 0; i < 12; i++) {
+    pane.terminals[0].title = `Working ${i}`
+    render()
+    settle(cx)
+  }
+  assert.equal(visits, initial)
+  view.flush()
+  assert.ok(visits > initial)
+  render()
+  view.state.pins.s = true // changed after timer registration
+  settle(cx)
+  assert.equal(JSON.parse(stored.get(STORE)).pins.s, true)
+  assert.equal(JSON.parse(pane.shared[MIRROR]).pins.s, true)
+  render()
+  record.dismissed = true
+  settle(cx)
+  assert.equal(JSON.parse(stored.get(STORE)).records.a.dismissed, true)
+  render()
+  record.results[0].seen = true
+  settle(cx)
+  assert.equal(JSON.parse(pane.shared[MIRROR]).records.a.results[0].seen, true)
+})
+
+test('oversized protected history stays visible without repeating compaction until inputs change', () => {
+  pane.checking = false
+  finishTurn()
+  const original = stored.get(STORE)
+  const results = view.state.records.a.results
+  let visits = 0
+  const old = { key: 'older', seen: true, title: 'x'.repeat(800000),
+    toJSON() { visits++; return { key: this.key, title: this.title, seen: this.seen } } }
+  results.push(old)
+  render()
+  settle(cx)
+  const initial = visits
+  assert.ok(initial > 0)
+  assert.match(view.storageError, /storage limit/)
+  assert.deepEqual(JSON.parse(pane.shared[MIRROR]), { unavailable: true })
+  pane.terminals[0].title = 'Another title'
+  render()
+  settle(cx)
+  assert.equal(visits, initial)
+  assert.equal(results[1], old)
+  assert.equal(stored.get(STORE), original)
+  view.flush()
+  assert.ok(visits > initial)
+  results.pop() // simulate restoring the exact previous record
+  render()
+  settle(cx)
+  assert.equal(view.storageError, null)
+  assert.equal(stored.get(STORE), original)
+  assert.ok(JSON.parse(pane.shared[MIRROR]).records.a)
+})
+
+test('delayed save retries failed publication and failed storage even with no new model changes', () => {
+  pane.checking = false
+  render()
+  settle(cx)
+  pane.sharedError = true
+  view.state.pins.s = true
+  render()
+  settle(cx)
+  assert.equal(view.mirrorRev, -1)
+  pane.sharedError = false
+  render()
+  settle(cx)
+  assert.equal(JSON.parse(pane.shared[MIRROR]).pins.s, true)
+  const write = localStorage.setItem
+  localStorage.setItem = () => { throw Error('disk full') }
+  view.state.pins.s = false
+  render()
+  settle(cx)
+  assert.match(view.storageError, /disk full/)
+  localStorage.setItem = write
+  render()
+  settle(cx)
+  assert.equal(JSON.parse(stored.get(STORE)).pins.s, false)
+  assert.equal(view.storageError, null)
+})
+
 function closeDialog(spec) {
   const sidebar = view
   pane.props = { ...structuredClone(spec.props), overlay: 'confirm' }
