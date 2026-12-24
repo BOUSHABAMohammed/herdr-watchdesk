@@ -202,6 +202,8 @@ python3 -B -m unittest test_install
 
 The host tests simulate Herdr calls, including team starts, remote addresses and 50, 100 and 200 agents. The horizontal task tests simulate macOS, Linux and Windows. Linux containers also cover the sidebar, local Python helpers and installation. These tests do not measure GPU time or certify a native Windows, Linux or remote installation. Python archive tests use temporary fixtures and POSIX permissions. On systems without private POSIX storage the archive can be unavailable. The sidebar works independently.
 
+Before distributing a ZIP, run `python3 -B tests/test_focus_release_privacy.py --zip /path/to/Herdr-Watchdesk.zip` from the **source checkout**. Review changes to `tests/release-files.txt` individually. Run it on the build machine with the same Git version. The ZIP must match `git archive` of local HEAD byte for byte. The check rejects unexpected files, links, changed media and some common credential and workstation-path patterns. It cannot detect every secret. Review the screenshot, animations, video, audio and metadata separately before updating the media hashes. Archive exclusions do not remove anything from public Git history.
+
 ## Known limitations
 
 Herdr stops any mod render that takes longer than 50 ms of wall-clock time. With many agents on a busy Mac (Low Power Mode, heavy load, or Herdr in the background), the sidebar can occasionally show Herdr's "interrupted" notice for a moment. The last good frame stays on screen, nothing is lost, and the next render clears the notice.

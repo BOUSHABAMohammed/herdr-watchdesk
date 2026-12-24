@@ -171,9 +171,9 @@ test('untracked directory links show link text, not the linked directory content
 
 test('staged rename from file to folder does not include newly added siblings', async t => {
   const { cwd, write, git, run } = fixture(t);
-  git('config', 'user.name', 'BOUSHABAMohammed');
-  git('config', 'user.email', '15806599+BOUSHABAMohammed@users.noreply.github.com');
-  for (const key of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT']) assert.match(git('var', key), /15806599\+BOUSHABAMohammed@/);
+  git('config', 'user.name', 'Watchdesk Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  for (const key of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT']) assert.match(git('var', key), /Watchdesk Fixture <fixture@example\.invalid>/);
   write('x', 'original\n');
   git('add', '.');
   git('commit', '-qm', 'fixture');

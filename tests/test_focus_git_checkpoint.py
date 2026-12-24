@@ -23,15 +23,15 @@ class CheckpointTests(unittest.TestCase):
         self.repo = self.home / 'repo'
         self.repo.mkdir()
         self.git('init', '-q', '-b', 'main')
-        self.git('config', 'user.name', 'BOUSHABAMohammed')
-        self.git('config', 'user.email', '15806599+BOUSHABAMohammed@users.noreply.github.com')
+        self.git('config', 'user.name', 'Watchdesk Fixture')
+        self.git('config', 'user.email', 'fixture@example.invalid')
 
     def git(self, *args):
         return subprocess.check_output(['git', *args], cwd=self.repo, env=self.env)
 
     def commit(self):
         for key in ('GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'):
-            self.assertIn(b'15806599+BOUSHABAMohammed@users.noreply.github.com', self.git('var', key))
+            self.assertIn(b'Watchdesk Fixture <fixture@example.invalid>', self.git('var', key))
         self.git('commit', '-qm', 'fixture')
 
     def run_helper(self, action, token='', path='', branch='main', space='space', error=None, code=''):

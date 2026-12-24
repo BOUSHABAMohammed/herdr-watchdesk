@@ -19,10 +19,10 @@ class CommitTests(unittest.TestCase):
         self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
         self.env.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home), GIT_CONFIG_NOSYSTEM='1')
         self.git('init', '-q', '-b', 'feature/new')
-        self.git('config', 'user.name', 'BOUSHABAMohammed')
-        self.git('config', 'user.email', '15806599+BOUSHABAMohammed@users.noreply.github.com')
+        self.git('config', 'user.name', 'Watchdesk Fixture')
+        self.git('config', 'user.email', 'fixture@example.invalid')
         for key in ('GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'):
-            self.assertIn('BOUSHABAMohammed <15806599+BOUSHABAMohammed@users.noreply.github.com>', self.git('var', key))
+            self.assertIn('Watchdesk Fixture <fixture@example.invalid>', self.git('var', key))
         self.scope = dict(cwd=str(self.repo), branch='feature/new', head='(initial)')
         for name in ['a', 'b']:
             (self.repo / name).write_text('initial\n')

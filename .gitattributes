@@ -1,0 +1,5 @@
+/.gitattributes export-ignore
+/AGENTS.md export-ignore
+/.herdr export-ignore
+/tests/release-files.txt export-ignore
+/tests/test_focus_release_privacy.py export-ignore

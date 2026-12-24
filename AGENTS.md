@@ -1,8 +1,7 @@
 # Herdr Watchdesk
 
-Work in the Git checkout. On the maintainer’s Mac it lives at
-`~/Documents/Projects/personal/herdr-watchdesk`. Run commands from the repository
-root. The local companion guide is `~/.config/herdr-app/release/DEVELOPMENT.md`.
+Work in the Git checkout. Run commands from the repository root. The local
+companion guide is `~/.config/herdr-app/release/DEVELOPMENT.md`.
 
 ## Protect the everyday installation
 
@@ -79,7 +78,8 @@ python3 -B -m unittest test_install
 
 ```sh
 out="$HOME/.config/herdr-app/release/${version:?Set version to vX.Y.Z first}"
-watchdesk-dev test && watchdesk-dev package "$version"
+watchdesk-dev test && watchdesk-dev package "$version" &&
+  python3 -B tests/test_focus_release_privacy.py --zip "$out/Herdr-Watchdesk.zip"
 ```
 
 The helper packages tracked files from HEAD into a new directory. Never use the
