@@ -11,6 +11,8 @@ const secret = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:(?:AKIA|ASIA)[A-Z0-9]{16
 
 const unsafePath = p => p && (sensitive.test(p) || secret.test(p) || /[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(p));
 
+export const unsafeDiff = diff => secret.test(diff) || /[\ufffd\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(diff);
+
 function protectedNames(files) {
   const blocked = new Set(), destinations = new Map();
   for (const { path, from } of files) {
@@ -68,7 +70,7 @@ export async function capture(exec, work, choice = {}) {
   const files = (await batches(included, async file => {
     const diff = await patch(exec, data.repo, file, 5);
     const version = revision(diff);
-    if (!version || !diff || secret.test(diff) || /[\ufffd\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(diff)) { skipped.push(file.path); return null; }
+    if (!version || !diff || unsafeDiff(diff)) { skipped.push(file.path); return null; }
     size += diff.length;
     if (size > 96000) throw new Error('Diff exceeds 96,000 characters. No review started.');
     const model = parsePatch(diff, file);

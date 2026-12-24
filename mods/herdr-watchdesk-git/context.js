@@ -19,12 +19,13 @@ export const exec = Object.assign((...args) => hostExec(...args), {
     if (result.code !== 0) throw new Error('Pi bridge unavailable.');
     return JSON.parse(result.stdout);
   },
-  async verifyFiles(repo, checks) {
+  async verifyFiles(repo, checks, action = 'check') {
     if (repo.on != null) throw new Error('Local worktrees only.');
     const helper = `${appHome()}/mods/herdr-watchdesk-git/verify_fixes.py`;
-    const result = await hostExec('/usr/bin/python3', ['-I', '-B', helper, JSON.stringify(checks)],
+    const result = await hostExec('/usr/bin/python3', ['-I', '-B', helper, typeof checks === 'string' ? checks : JSON.stringify(checks), action],
       { cwd: repo.cwd, on: null, timeout: 12000 });
-    if (result.code !== 0) throw new Error('Live files differ from the reviewed version or cannot be verified. Review current code first.');
+    if (result.code !== 0) throw new Error('Could not verify live files. Check for changes, unsupported files or the 8 MiB limit.');
+    return action === 'compare' ? JSON.parse(result.stdout) : result.stdout.trim();
   },
   async checkpoint(repo, action, branch, id = '', path = '', context = 0, code = '') {
     if (repo.on != null) throw new Error('Checkpoints are available for local worktrees only.');

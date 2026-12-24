@@ -24,8 +24,72 @@ function root(cwd) {
     { cwd, timeout: 1500, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\n$/, ''));
 }
 
+// Track only the most recent correction run in memory. Replacing the session,
+// reloading the extension or starting a second run loses automatic eligibility.
+export function completionTracker() {
+  let run;
+  const interrupt = () => { if (run) run.interrupted = true; };
+  return {
+    arm(id, text, session, leaf) {
+      run = { id, text, session: session.getSessionId(), leaf, starts: 0, users: 0 };
+    },
+    event(type, event) {
+      if (!run) return;
+      if (type === 'input' && !run.starts && !run.input && event.source === 'extension' && event.text === run.text) {
+        run.input = true;
+      } else if (type === 'agent_start') {
+        if (++run.starts !== 1 || run.settled) interrupt();
+      } else if (type === 'message_end') {
+        const m = event.message;
+        if (m.role === 'user') run.users++;
+        if (run.settled || run.users > 1 || ['error', 'aborted', 'length'].includes(m.stopReason)) interrupt();
+      } else if (type === 'agent_settled') {
+        if (event.aborted !== false || run.starts !== 1 || run.users !== 1 || run.settled) interrupt();
+        run.settled = Date.now();
+      } else interrupt();
+    },
+    status(id, ctx) {
+      const session = ctx.sessionManager;
+      const manual = { status: 'manual', id };
+      if (!run || run.id !== id || run.interrupted || run.session !== session.getSessionId() || ctx.hasPendingMessages()) return manual;
+      if (!run.settled) return { status: 'running', id };
+      if (!ctx.isIdle()) return manual;
+      const branch = session.getBranch();
+      const start = run.leaf == null ? 0 : branch.findIndex(e => e.id === run.leaf) + 1;
+      if (run.leaf != null && !start) return manual;
+      const entries = branch.slice(start);
+      // Pi persists its own system prompt before the first user turn.
+      const messages = entries.filter(e => e.type === 'message' && e.message.role !== 'system');
+      const first = messages[0], last = messages.at(-1);
+      const body = first?.message.content;
+      const text = typeof body === 'string' ? body : body?.length === 1 && body[0].type === 'text' ? body[0].text : null;
+      // A red test followed by a successful rerun is a normal correction.
+      const failed = new Set(), tools = new Map();
+      for (const { message: m } of messages) {
+        if (m.role === 'assistant' && Array.isArray(m.content)) {
+          for (const call of m.content) {
+            if (call.type === 'toolCall' && call.id && call.arguments) {
+              tools.set(call.id, JSON.stringify([call.name, call.arguments]));
+            }
+          }
+        }
+        if (m.role === 'toolResult') {
+          const key = tools.get(m.toolCallId);
+          if (!key && m.isError) return manual;
+          if (m.isError) failed.add(key); else failed.delete(key);
+        }
+      }
+      if (failed.size || first?.message.role !== 'user' || text !== run.text || entries.some(e => e.type === 'compaction') ||
+          messages.slice(1).some(e => !['assistant', 'toolResult'].includes(e.message.role)) ||
+          last?.message.role !== 'assistant' || last.message.stopReason !== 'stop' ||
+          !last.message.content?.some(c => c.type === 'text' && c.text.trim())) return manual;
+      return { status: 'settled', id, entry: first.id, finished: run.settled, final: last.id };
+    },
+  };
+}
+
 // The binding changes across reloads, session changes and new conversation turns.
-export function receiver(pi, ctx, terminal, worktree, blocked) {
+export function receiver(pi, ctx, terminal, worktree, blocked, tracker) {
   const instance = randomUUID(), seen = new Set();
   const session = ctx.sessionManager;
   let pending = false, uncertain = false;
@@ -37,6 +101,7 @@ export function receiver(pi, ctx, terminal, worktree, blocked) {
     }
     if (request.action === 'probe') return { status: 'ready', binding: binding() };
     const { id, text } = request;
+    if (request.action === 'completion') return tracker?.status(id, ctx) ?? { status: 'manual', id };
     if (request.action !== 'send' || typeof id !== 'string' || !id || id.length > 100 || typeof text !== 'string' ||
         !text.startsWith('Review comments on ') || Buffer.byteLength(text) > 8000 || /[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(text)) {
       return refuse('Invalid review.');
@@ -54,6 +119,8 @@ export function receiver(pi, ctx, terminal, worktree, blocked) {
     try {
       // No steering, queueing, template expansion or terminal input. A void return
       // is NOT a receipt: wait for the exact next user message on this branch.
+      const track = tracker && text.startsWith('Review comments on approved findings · explicit correction request.');
+      if (track) tracker.arm(id, text, session, leaf);
       pi.sendUserMessage(text, { expandPromptTemplates: false });
       const deadline = Date.now() + 6000;
       while (connected() && Date.now() < deadline) {
@@ -68,7 +135,7 @@ export function receiver(pi, ctx, terminal, worktree, blocked) {
         const value = typeof body === 'string' ? body : body.length === 1 && body[0].type === 'text' ? body[0].text : null;
         if (value === text) {
           uncertain = false;
-          return { status: 'received', id, entry: entry.id };
+          return { status: 'received', id, entry: entry.id, ...(track ? { tracked: true } : {}) };
         }
         break;
       }
@@ -77,7 +144,7 @@ export function receiver(pi, ctx, terminal, worktree, blocked) {
   };
 }
 
-export async function listen(pi, ctx, terminal, blocked) {
+export async function listen(pi, ctx, terminal, blocked, tracker) {
   const dir = join(homedir(), '.cache', 'watchdesk-pi');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const info = lstatSync(dir);
@@ -90,7 +157,7 @@ export async function listen(pi, ctx, terminal, blocked) {
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const sockets = new Set();
   let closed = false;
-  const receive = receiver(pi, ctx, terminal, root(ctx.cwd), blocked);
+  const receive = receiver(pi, ctx, terminal, root(ctx.cwd), blocked, tracker);
   const server = createServer(socket => {
     sockets.add(socket);
     socket.on('error', () => socket.destroy());

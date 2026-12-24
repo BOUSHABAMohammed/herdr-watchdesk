@@ -62,6 +62,10 @@ def request(payload):
 
 
 def run(action, value):
+    if action == 'completion':
+        payload = json.loads(value)
+        payload['action'] = 'completion'
+        return request(payload)
     if action == 'probe':
         payload = json.loads(value)
         payload['action'] = 'probe'

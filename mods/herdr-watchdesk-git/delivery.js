@@ -134,18 +134,19 @@ export async function guardedSend(io, scope, expected, target, text, transaction
   inFlight.add(attempt.id);
   let refusal;
   try {
-    let received;
+    let received, receipt;
     if (target.binding) {
       const reply = await io.exec.pi(scope.repo, target, 'send', attempt.id, text, () =>
         io.active() && io.read().attempt?.id === attempt.id && io.targets().some(t => t.identity === target.identity));
       received = reply.status === 'received' && reply.id === attempt.id && Boolean(reply.entry);
+      if (received && reply.tracked === true) receipt = { entry: reply.entry, pid: target.pid };
       if (reply.status === 'refused') refusal = reply.error || 'Pi declined this review.';
     } else {
       const result = await io.send(['send', '--if', 'idle', '--', target.address, text]);
       received = result.code === 0;
     }
     if (received && io.read().attempt?.id === attempt.id) {
-      io.write(transaction.success(attempt));
+      io.write(transaction.success(attempt, receipt));
       return true;
     }
   } catch { /* A disconnect or failed receipt write cannot establish non-delivery. */ }

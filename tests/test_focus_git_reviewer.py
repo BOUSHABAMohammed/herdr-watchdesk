@@ -162,6 +162,41 @@ if (Path.home() / 'slow-close').exists(): time.sleep(5)
         self.call('run', self.token)
         self.assertEqual(self.result()['state'], 'complete')
 
+    def test_verification_requires_exact_coverage_and_reports_new_findings_separately(self):
+        payload = json.loads(self.input.read_text())
+        payload['issues'] = [dict(number=2, path='a.js', detail='Boundary'), dict(number=5, path='a.js', detail='Regression')]
+        resolved = dict(number=2, status='resolved', detail='Fixed')
+        unresolved = dict(number=5, status='unresolved', detail='Still present')
+        for decisions in [[], [resolved], [resolved, resolved], [resolved, dict(unresolved, number=6)],
+                          [resolved, dict(unresolved, status='maybe')], [resolved, unresolved]]:
+            with self.subTest(decisions=decisions):
+                token = self.call('prepare').stdout.strip()
+                folder = self.folder.parent / token
+                (folder / 'input.json').write_text(json.dumps(payload))
+                (self.home / 'reply').write_text(json.dumps(dict(reviewed=[0], decisions=decisions, findings=[FINDING])))
+                output = self.call('run', token)
+                result = json.loads((folder / 'result.json').read_text())
+                if decisions == [resolved, unresolved]:
+                    self.assertEqual(result['state'], 'complete')
+                    self.assertEqual(result['decisions'], decisions)
+                    self.assertEqual(result['findings'][0]['path'], 'a.js')
+                    self.assertIn('#5 UNRESOLVED', output.stdout)
+                    self.assertIn('New #1', output.stdout)
+                else:
+                    self.assertEqual(result['state'], 'failed')
+                    self.assertNotIn('decisions', result)
+
+    def test_queued_check_can_be_cancelled_before_any_provider_request(self):
+        token = self.call('prepare').stdout.strip()
+        folder = self.folder.parent / token
+        shutil.copyfile(self.input, folder / 'input.json')
+        self.call('enqueue', self.token, token)
+        self.assertEqual(json.loads((folder / 'result.json').read_text())['state'], 'queued')
+        self.call('cancel', token)
+        self.call('run', token)
+        self.assertEqual(json.loads((folder / 'result.json').read_text())['state'], 'failed')
+        self.assertFalse((self.home / 'calls').exists())
+
     def test_valid_zero_findings_and_discard(self):
         (self.home / 'reply').write_text('{"reviewed":[0],"findings":[]}')
         self.call('run', self.token)

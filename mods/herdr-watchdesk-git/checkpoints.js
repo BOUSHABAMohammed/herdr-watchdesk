@@ -64,7 +64,8 @@ export class Checkpoints {
           await savePoint(scope, true);
         } else if (action === 'clear' && point) {
           const since = { branch: point.branch, repo: compare(scope, point) };
-          if (shared(reviewKey(since))?.attempt) throw new Error('Check fix delivery in Since review before clearing.');
+          const job = shared(reviewKey(since));
+          if (job?.attempt || job?.verification) throw new Error('Check fix delivery and end verification in Since review before clearing.');
           const state = shared(bucket({ ...scope, repo: compare(scope, point) }));
           if (state?.drafts?.length || state?.attempt) throw new Error('Resolve Since review drafts before clearing.');
           await exec.checkpoint(scope.repo, 'clear', point.branch, point.id);

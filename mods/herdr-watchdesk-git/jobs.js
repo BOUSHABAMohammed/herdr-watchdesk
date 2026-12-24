@@ -3,6 +3,8 @@ import { v_flex, h_flex } from 'gpui-base';
 import { agents, appHome, closeOverlay, openOverlay, panes, props, readTextFile, run, setShared, shared, terminals, writeTextFile } from 'herdr';
 import { accepted, reviewerPane, reviewOrigin, visibleText } from './fixes.js';
 import { openFixes } from './fix-dialog.js';
+import { Verification } from './verification-ui.js';
+import { reportBlocks } from './verification.js';
 import { capture, current, pathKey, reviewKey } from './independent.js';
 import { exec, label, location, visible } from './context.js';
 import { targetKey } from './comparisons.js';
@@ -48,14 +50,20 @@ export function inspectFinding(data, finding) {
     props: { finding: { key, token: job.token, id: finding.id, space: data.repo.space, parent: props()?.overlay } } });
 }
 
-export function outgoingView({ outgoing, overlay }, t) {
+export function outgoingView({ outgoing, overlay, issues, report }, t) {
   return v_flex().size_full().p(14).gap(8).bg(t.surface).text_color(t.foreground).text_size(13)
-    .child(line().child('Outgoing changes · frozen snapshot').child(div().flex_1())
+    .child(line().child(report ? 'Verification · approved paths only' : 'Outgoing changes · frozen snapshot').child(div().flex_1())
       .child(action('Close', () => closeOverlay(overlay), t)))
     .child(v_flex().id('outgoing').flex_1().min_h(0).overflow_y_scrollbar().gap(10)
+      .children((issues ?? []).map(issue => {
+        const d = report?.decisions.find(row => row.number === issue.number);
+        return wrap(visibleText(`#${issue.number} · ${issue.path} · ${issue.location} · ${issue.title}\n${d ? d.status + ': ' + d.detail : issue.detail}`));
+      }))
       .children(outgoing.map((f, i) => v_flex().flex_none().gap(5)
         .child(wrap(`${i} · ${f.group} · ${f.path}`).text_color(t.accent))
-        .child(wrap(f.diff).font_family('Menlo').text_size(12)))));
+        .children((report ? reportBlocks(f, report.findings.filter(item => item.file === i)) : [{ text: f.diff }]).map(({ text, finding }) =>
+          finding ? wrap(visibleText(`New #${finding.id + 1} · ${finding.severity} · ${finding.title}\n${finding.detail}`)).bg(t.raised).p(8)
+            : wrap(text).font_family('Menlo').text_size(12))))));
 }
 
 export function findingView({ finding: { key, token, id, space, parent }, overlay }, t) {
@@ -64,6 +72,7 @@ export function findingView({ finding: { key, token, id, space, parent }, overla
   const box = v_flex().size_full().p(16).gap(10).bg(t.surface).text_color(t.foreground).text_size(13);
   if (!f) return box.child('Review replaced.').child(action('Close', close, t));
   const file = job.manifest[f.file];
+  const verdict = job.verification?.state === 'complete' && job.verification.decisions.find(d => d.number === id + 1);
   const decide = decision => () => {
     const latest = shared(key);
     if (latest?.token !== token || latest.outdated || latest.attempt || latest.findings[id]?.request) return;
@@ -76,19 +85,24 @@ export function findingView({ finding: { key, token, id, space, parent }, overla
     .child(v_flex().id('finding-body').flex_1().min_h(0).overflow_y_scrollbar().child(wrap(visibleText(f.detail))))
     .when(Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1}`, () => discuss(job, space, overlay, parent), t))
       .child(wrap(`Ask about #${id + 1} in the reviewer task.`))))
-    .child(wrap(f.request ? `Fix requested · ${f.request.address}. Not yet verified.` : job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
+    .child(wrap(verdict ? `Verification · ${verdict.status}` : f.request ? `Fix requested · ${f.request.address}. No current verdict.` : job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
     .child(line().child(action('Close', close, t)).child(div().flex_1())
       .when(!job.outdated && !job.attempt && !f.request, el => el.child(action(f.decision === 'dismissed' ? 'Undo dismissal' : 'Dismiss', decide(f.decision === 'dismissed' ? null : 'dismissed'), t))
         .child(action(f.decision === 'accepted' ? 'Undo acceptance' : 'Accept', decide(f.decision === 'accepted' ? null : 'accepted'), t, true))));
 }
 
 export class Jobs {
-  reset() { this.picker = this.prepared = this.error = this.checking = null; this.save = this.show = false; }
+  reset() {
+    this.picker = this.prepared = this.error = this.checking = null; this.save = this.show = false;
+    this.verifier = new Verification(control, directory, script, taskFor);
+  }
 
   async poll(data, cx) {
     if (!data || data.repo.on != null || !data.summary) return;
     const key = reviewKey(data), job = shared(key);
-    if (!valid(job?.token) || this.checking || job.attempt || job.outdated || job.state === 'failed') return;
+    if (!valid(job?.token) || this.checking || job.attempt || job.state === 'failed') return;
+    if (job.verification) await this.verifier.poll(data, job, cx);
+    if (job.outdated || this.checking) return;
     const check = this.checking = {};
     try {
       let update = {};
@@ -96,7 +110,7 @@ export class Jobs {
         const raw = await readTextFile(`${directory(job.token)}/result.json`);
         const result = raw && JSON.parse(raw);
         if (result?.state === 'complete' && Array.isArray(result.findings)) {
-          update = { state: 'complete', digest: result.digest, findings: result.findings };
+          update = { state: 'complete', digest: result.digest, findings: result.findings, reusable: result.reusable === true };
         } else if (result?.state === 'failed' || (!result && Date.now() - job.at > 30000)) {
           update = { state: 'failed', error: result?.error || 'Review interrupted or incomplete. Check the reviewer task.' };
         } else if (result?.state === 'running') {
@@ -135,7 +149,7 @@ export class Jobs {
     const data = view.data;
     if (this.busy || !data || !visible() || view.key !== JSON.stringify(location())) return;
     const key = reviewKey(data), prior = shared(key);
-    if (pending(prior) || prior?.attempt) return;
+    if (pending(prior) || prior?.attempt || prior?.verification) return;
     const picker = this.picker;
     if (!picker || picker.key !== key) return;
     const active = () => this.picker === picker && visible() && view.key === JSON.stringify(location()) && view.data &&
@@ -171,7 +185,7 @@ export class Jobs {
         await writeTextFile(`${directory(token)}/input.json`, JSON.stringify({ files: snapshot.files, reviewer }), null);
         if (!active()) return;
         if (JSON.stringify(profile(reviewerFor(data))) !== JSON.stringify(reviewer)) throw new Error('Reviewer changed. Check the scope again.');
-        const job = { ...snapshot.job, origin: snapshot.origin, reviewer: { model: reviewer.model, effort: reviewer.effort }, at: Date.now(), token, state: 'starting', findings: [] };
+        const job = { ...snapshot.job, origin: snapshot.origin, reviewer: { model: reviewer.model, effort: reviewer.effort, instructions: reviewer.instructions }, at: Date.now(), token, state: 'starting', findings: [] };
         setShared(key, job);
         try {
           run('tab.new', { name: taskName(token), space: data.repo.space, focus: false, folder: directory(token),
@@ -223,6 +237,12 @@ export class Jobs {
           width: 0.85, height: 0.85, props: { outgoing: files.map(({ group, path, diff }) => ({ group, path, diff })) } }), t))
           .child(action('Back', cx => { this.save = false; this.prepared = null; cx.notify(); }, t))
           .child(action('Start review', cx => this.start(view, cx), t, true)));
+    }
+    if (job?.verification) {
+      box.child(this.verifier.render(data, job, t, action));
+      const owner = taskFor(job, data.repo.space) ? job : { token: job.verification.run };
+      if (owner.token && taskFor(owner, data.repo.space)) box.child(line().child(action('Open reviewer', () => discuss(owner, data.repo.space), t)));
+      return box;
     }
     if (!pending(job) && this.picker) return box.child(wrap(describeReviewer(reviewerFor(data))))
       .child(line().child(action('Change reviewer…', () => settings(data), t))).child(this.picker.render(view, t, action));

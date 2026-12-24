@@ -5,7 +5,8 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { patch, snapshot } from '../mods/herdr-watchdesk-git/git.js';
-import { verifyFixes } from '../mods/herdr-watchdesk-git/fixes.js';
+import { requested, verifyFixes } from '../mods/herdr-watchdesk-git/fixes.js';
+import { correctionDelta, reportBlocks } from '../mods/herdr-watchdesk-git/verification.js';
 import { fileURLToPath } from 'node:url';
 import { capture, current, reviewKey } from '../mods/herdr-watchdesk-git/independent.js';
 import { targets, pin, fetchTarget, targetKey } from '../mods/herdr-watchdesk-git/comparisons.js';
@@ -111,6 +112,46 @@ test('a staged-only finding cannot request a fix over a different unstaged versi
   await assert.rejects(verifyFixes(exec, data, approved(job), [0]), /Live file mismatch/);
   const unstaged = approved(job); unstaged.findings[0].file = 1;
   await verifyFixes(exec, data, unstaged, [0]);
+});
+
+test('verification freezes only approved post-images and sees uncommitted corrections to a branch review', async t => {
+  const { work, git, write, target, exec, cwd } = fixture(t);
+  const home = mkdtempSync(join(tmpdir(), 'wd-verify-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  mkdirSync(join(home, 'mods/git'), { recursive: true });
+  const script = join(home, 'mods/git/verify_fixes.py');
+  copyFileSync(new URL('../mods/herdr-watchdesk-git/verify_fixes.py', import.meta.url), script);
+  exec.verifyFiles = async (repo, arg, action) => {
+    const result = exec('python3', ['-I', '-B', script, typeof arg === 'string' ? arg : JSON.stringify(arg), action], repo);
+    if (result.code !== 0) throw new Error('Verification unavailable');
+    return action === 'compare' ? JSON.parse(result.stdout) : result.stdout.trim();
+  };
+  const data = await work();
+  const review = approved((await capture(exec, data, { kind: 'branch', ref: 'refs/heads/trunk', id: target })).job);
+  const refs = git('for-each-ref'), index = readFileSync(join(cwd, '.git/index'));
+  const baseline = await verifyFixes(exec, data, review, [0], true);
+  const job = requested(review, [0], { id: 'req', address: 't1', at: Date.now(), baseline });
+  await assert.rejects(correctionDelta(exec, data, job), /No changes/);
+  write('b', 'not approved'); write('a', 'corrected');
+  const delta = await correctionDelta(exec, data, job);
+  assert.deepEqual(delta.files.map(f => f.path), ['a']);
+  assert.match(delta.files[0].diff, /-after\n\+corrected/);
+  assert.ok(!JSON.stringify(delta).includes('not approved'));
+  const inline = reportBlocks(delta.files[0], [{ anchor: 'after:1', title: 'new' }, { anchor: null, title: 'file' }]);
+  assert.match(inline[0].text, /\+corrected/);
+  assert.equal(inline[1].finding.title, 'new');
+  assert.equal(inline.at(-1).finding.title, 'file');
+  write('a', 'corrected');
+  assert.equal((await correctionDelta(exec, data, job)).digest, delta.digest);
+  await assert.rejects(correctionDelta(exec, data, job, 1), /after completion/);
+  write('a', 'DB_PASSWORD=hunter2hunter2');
+  await assert.rejects(correctionDelta(exec, data, job), /sensitive/);
+  rmSync(join(cwd, 'a'));
+  assert.match((await correctionDelta(exec, data, job)).files[0].diff, /deleted file mode/);
+  assert.equal(git('for-each-ref'), refs);
+  assert.deepEqual(readFileSync(join(cwd, '.git/index')), index);
+  await exec.verifyFiles(data.repo, baseline, 'discard');
+  await assert.rejects(correctionDelta(exec, data, job), /unavailable/);
 });
 
 test('specific commit resolves abbreviations, handles roots, first-parent merges and rejects non-commits', async t => {

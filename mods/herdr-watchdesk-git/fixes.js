@@ -31,7 +31,7 @@ export function fixMessage(job, ids) {
 
 // Comparing two pinned commits alone cannot tell us whether a finding still
 // applies to the live working file. Check its post-image, not just the diff.
-export async function verifyFixes(exec, scope, job, ids) {
+export async function verifyFixes(exec, scope, job, ids, save = false) {
   const rows = batch(job, ids);
   if (scope.repo.on != null || scope.repo.history) throw new Error('Open the original local worktree.');
   const fresh = await snapshot(exec, scope.repo);
@@ -55,23 +55,43 @@ export async function verifyFixes(exec, scope, job, ids) {
     if (!mode && !/^0+$/.test(match[1])) throw new Error('Only regular live files and absent deletions can be verified.');
     return { path: file.path, oid: match[1], mode: mode ?? null };
   });
-  await exec.verifyFiles(scope.repo, checks);
+  return exec.verifyFiles(scope.repo, checks, save ? 'save' : 'check');
 }
 
-export function requested(job, ids, attempt) {
+export function requested(job, ids, attempt, receipt) {
   const { id, address, at } = attempt;
   const { attempt: pending, ...rest } = job;
+  if (attempt.baseline) {
+    rest.verification = { id, address, at, ids, baseline: attempt.baseline, receipt: receipt ?? null,
+      state: receipt && attempt.auto ? 'waiting' : 'manual' };
+  }
   return { ...rest, findings: job.findings.map(f => ids.includes(f.id) ? { ...f, request: { id, address, at } } : f) };
 }
 
-export async function sendFixes(io, scope, job, ids, target, text) {
+export async function sendFixes(io, scope, job, ids, target, text, verification = null) {
   if (text !== fixMessage(job, ids)) throw new Error('Correction request changed.');
   if (target?.pi && (!target.binding || !io.exec.pi)) throw new Error('Pi companion required. Reload Pi and recheck.');
-  return guardedSend(io, scope, job, target, text, {
-    verify: () => verifyFixes(io.exec, scope, job, ids),
-    reserve: attempt => ({ ...job, attempt: { ...attempt, ids } }),
-    success: attempt => requested(job, ids, attempt),
-  });
+  if (job.verification) throw new Error('Finish the current verification first.');
+  let baseline;
+  const reservation = attempt => ({ ...attempt, ids, ...(baseline ? { baseline, auto: verification === 'auto' } : {}) });
+  try {
+    return await guardedSend(io, scope, job, target, text, {
+      verify: async () => {
+        const key = await verifyFixes(io.exec, scope, job, ids, Boolean(verification));
+        if (verification) {
+          if (!/^[a-f0-9]{32}$/.test(key)) throw new Error('Could not freeze the approved files.');
+          baseline = key;
+        }
+      },
+      reserve: attempt => ({ ...job, attempt: reservation(attempt) }),
+      success: (attempt, receipt) => requested(job, ids, reservation(attempt), receipt),
+    });
+  } finally {
+    const state = io.read();
+    if (baseline && state?.attempt?.baseline !== baseline && state?.verification?.baseline !== baseline) {
+      await io.exec.verifyFiles(scope.repo, baseline, 'discard').catch(() => {});
+    }
+  }
 }
 
 export function agentStamp(terminal) {
