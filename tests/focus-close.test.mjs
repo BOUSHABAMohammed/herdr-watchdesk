@@ -6,6 +6,15 @@ import { calls, pane, reset } from './focus-host.mjs'
 register('./focus-host.mjs', import.meta.url)
 const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
 const { tabLinks } = await import('../mods/herdr-watchdesk/archivedTabs.js')
+const { closeCommand } = await import('../mods/herdr-watchdesk/closing.js')
+
+test('close shortcuts leave a visible Git review without closing its hidden task or pane', () => {
+  pane.layout = { children: [{ id: 'review-stack', type: 'stack', active: 'review-preview' }] }
+  for (const command of ['close-tab', 'close-pane']) {
+    closeCommand(command, () => assert.fail('must not touch the hidden terminal'))
+    assert.deepEqual(calls.at(-1), ['layout.select', { stack: 'review-stack', child: 'main' }])
+  }
+})
 let sidebar, modal, focused, stopped
 const cx = {
   focus_handle() {

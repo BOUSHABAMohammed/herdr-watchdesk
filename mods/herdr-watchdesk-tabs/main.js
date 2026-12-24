@@ -235,6 +235,15 @@ export default class Tabs extends View {
     const selected = shown[active]?.id;
     const allPanes = panes();
     const root = layout(), sidebar = findNode(root, SIDEBAR.id), w = window();
+    // Only the disposable review prototype supplies this stack. Never add a task.
+    const review = findNode(root, "review-stack");
+    const previewing = review?.active === "review-preview";
+    const previewFile = review && shared('watchdesk.git.selection');
+    const showReview = previewing || Boolean(previewFile && previewFile.repo?.space === space?.id && previewFile.repo?.tab === selected);
+    const switchReview = open => run("layout.select", { stack: "review-stack", child: open ? "review-preview" : "main" });
+    if (previewing && this.selected !== undefined && this.selected !== selected) switchReview(false);
+    else if (previewing && !this.previewing) run("herdr-watchdesk-git.focus");
+    this.previewing = previewing;
     rememberWidth(root, sidebar);
     this.syncSidebar(sidebar);
     // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.
@@ -255,11 +264,13 @@ export default class Tabs extends View {
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
     const restore = sidebar?.hidden ? 28 : 0;
-    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
+    const available = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28;
+    const reviewWidth = !showReview || available < 90 ? 0 : available < 210 ? 32 : 100;
+    const compact = available - reviewWidth < 90;
     const left = Math.max(compact ? 4 : 11, lightsPadding);
     const right = compact ? 4 : 12;
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
-    const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
+    const tabRoom = rowWidth - left - right - restore - captionWidth - 28 - reviewWidth;
     // Keep room for the active tab before giving any of it to the panels.
     const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0);
     const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 32;
@@ -283,6 +294,7 @@ export default class Tabs extends View {
       const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
       const program = lead?.program;
       const name = label(c, lead);
+      if (previewing && c.active) c = { ...c, active: false };
       const programSheet = c.active && sheetColor;
       const ink = c.active ? sheetInk ?? t.foreground : t.muted;
       const squeeze = c.active && narrowTab;
@@ -295,7 +307,10 @@ export default class Tabs extends View {
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
           if (from && from !== c.id && shown.some(tab => tab.id === from)) run("tab.move", { id: from, index: i + 1 });
-          else selectTab(c.id);
+          else {
+            if (previewing) switchReview(false);
+            selectTab(c.id);
+          }
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "herdr-watchdesk-tabs", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
@@ -342,6 +357,16 @@ export default class Tabs extends View {
     const fade = side => div().absolute().top(0).h_full().w(36).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
+    if (review && panel && space && !checking()) {
+      const key = `git.panel.width:${space.id}`;
+      if (this.widthSpace !== space.id) {
+        this.widthSpace = space.id;
+        const px = Number(localStorage.getItem(key)) || 368;
+        if (px !== panel.size?.px) run("layout.resize", { id: "panel", px });
+      } else if (!panel.hidden && panel.size?.px && Number(localStorage.getItem(key)) !== panel.size.px) {
+        localStorage.setItem(key, String(panel.size.px));
+      }
+    }
     this.syncPanel(space, panel, body, enabled, cx);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -375,12 +400,23 @@ export default class Tabs extends View {
         .when(hiddenLeft.length > 0, el => el.child(fade("left")))
         .when(hiddenRight.length > 0, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
+      .when(reviewWidth > 0, el => el.child(h_flex().id("review-toggle").w(reviewWidth).h(TAB_HEIGHT).self_end()
+        .tooltip(previewing ? 'Close review' : 'Review changes')
+        .items_center().justify_center().rounded_t(9).text_size(13).text_color(t.foreground)
+        .when(previewing, tab => tab.bg(t.selected)).hover(s => s.bg(t.hover))
+        .on_mouse_down("left", stop).on_click(() => {
+          if (previewing) {
+            try { setShared('watchdesk.git.selection', null); } catch { /* Still return to the task. */ }
+          }
+          switchReview(!previewing);
+        })
+        .child(reviewWidth === 32 ? (previewing ? '×' : '±') : previewing ? 'Review   ×' : 'Review')))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
         .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New task", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
       .child(div().flex_1())
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
-        .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+        .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", review ? "Git" : "Changes", "mods/changes/changes.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

@@ -1,0 +1,213 @@
+import { View, div } from 'gpui-kit';
+import { h_flex, v_flex, ScrollHandle } from 'gpui-base';
+import { agents, checking, nextCommand, props, run, setShared, shared, theme } from 'herdr';
+import { Checkpoints } from './checkpoints.js';
+import { folders, snapshot } from './git.js';
+import { exec, label, location, selectionKey, visible } from './context.js';
+import Preview from './preview.js';
+import ReviewDialog, { openReview, readReview } from './dialog.js';
+import { sameFile } from './comments.js';
+import { checkMarks, fileKey, marksKey, orderedFiles } from './review.js';
+import { Commit, writable } from './commit.js';
+
+const green = '#54b886', red = '#e57b81';
+const page = 150;
+
+export default class Git extends View {
+  init(args, cx) {
+    if (props()?.preview || props()?.reviewDialog) {
+      this.preview = props().reviewDialog ? new ReviewDialog() : new Preview();
+      return this.preview.init(args, cx);
+    }
+    this.points = new Checkpoints();
+    this.commits = new Map();
+    this.scroll = ScrollHandle.new();
+    this.folded = new Set();
+    this.limit = page;
+    if (checking()) return;
+    this.sync(cx);
+    cx.timer.every(4000, cx => this.sync(cx, true));
+    cx.spawn(async cx => {
+      for (;;) {
+        const command = await nextCommand();
+        if (command === 'refresh') this.sync(cx, true);
+        if (command === 'review' && this.data && visible()) openReview(this.data);
+        if (command === 'first' && this.data?.files.length) this.open(this.data.files[0], cx);
+      }
+    });
+  }
+
+  async close() { await this.preview?.close(); }
+
+  sync(cx, force = false) {
+    const target = visible() ? location() : null;
+    const key = JSON.stringify(target);
+    if (key !== this.key) {
+      this.key = key;
+      this.points.reset();
+      this.commit = null;
+      this.details = false;
+      this.data = this.error = this.request = null;
+      this.folded.clear();
+      this.limit = page;
+      this.cursor = 0;
+      this.scroll.scroll_to_item(0);
+    } else if (!force) return;
+    if (!target || this.request || this.commit?.busy === true) return;
+    const request = this.request = {};
+    cx.spawn(async cx => {
+      try {
+        const work = await snapshot(exec, target);
+        if (request !== this.request) return;
+        const data = await this.points.resolve(work, () => request === this.request);
+        if (request !== this.request) return;
+        if (data) {
+          data.files = orderedFiles(data.files);
+          data.repo.agent = agents().find(a => a.space === target.space && a.tab === target.tab && a.focused)?.address;
+        }
+        if (!writable(data)) this.commit = null;
+        else {
+          const id = JSON.stringify([data.repo.space, data.repo.cwd, data.branch]);
+          if (!this.commits.has(id)) this.commits.set(id, new Commit(this, data));
+          this.commit = this.commits.get(id);
+        }
+        if (this.commit && !this.commit.busy) {
+          if (this.commit.scope.head !== data.head) {
+            this.commit.scope.head = data.head;
+            this.commit.selected.clear();
+            this.commit.confirm = null;
+          }
+          for (const path of this.commit.selected.keys()) if (!data.files.some(f => f.path === path)) {
+            this.commit.selected.delete(path);
+            this.commit.confirm = null;
+          }
+        }
+        this.data = data;
+        this.error = data ? null : 'Not a Git worktree';
+        if (data?.files.length) {
+          cx.notify();
+          const marks = shared(marksKey) ?? {};
+          const result = await checkMarks(exec, data, marks, this.cursor);
+          if (request !== this.request) return;
+          this.cursor = result.cursor;
+          if (result.stale.length) {
+            const current = { ...shared(marksKey) };
+            for (const key of result.stale) if (current[key] === marks[key]) delete current[key];
+            setShared(marksKey, current);
+          }
+        }
+      } catch (e) {
+        if (request !== this.request) return;
+        this.data = null;
+        this.error = String(e);
+      } finally {
+        if (request === this.request) {
+          this.request = null;
+          cx.notify();
+        }
+      }
+    });
+  }
+
+  open(file, cx) {
+    if (!visible() || this.key !== JSON.stringify(location()) || !this.data?.files.includes(file)) return;
+    const { repo, branch, head } = this.data;
+    try {
+      // Only selection metadata crosses views. Never persist patch contents.
+      setShared(selectionKey, { repo, branch, head, file, at: Date.now() });
+      run('layout.select', { stack: 'review-stack', child: 'review-preview' });
+    } catch (e) { this.error = String(e); cx.notify(); }
+  }
+
+  heading(id, title, count, nested, t) {
+    return h_flex().id(id).h(29).flex_none().px(8).gap(6).items_center().rounded(5)
+      .text_color(nested ? t.muted : t.foreground).hover(s => s.bg(t.hover))
+      .on_click((_, cx) => {
+        if (this.folded.has(id)) this.folded.delete(id); else this.folded.add(id);
+        cx.notify();
+      }).child(this.folded.has(id) ? '›' : '⌄')
+      .child(div().flex_1().min_w(0).truncate().child(label(title)))
+      .child(div().text_color(t.muted).child(String(count)));
+  }
+
+  row(versions, selected, marks, drafts, t) {
+    const file = versions[0], mixed = versions.length > 1;
+    const count = drafts.filter(d => versions.some(f => sameFile(d.file, f))).length;
+    const { code, path, stats, from } = file;
+    const name = label(path.slice(path.lastIndexOf('/') + 1));
+    const repo = this.data.repo;
+    const active = selected?.repo?.cwd === repo.cwd && selected.repo.on === repo.on
+      && selected.repo.space === repo.space && selected.repo.tab === repo.tab
+      && versions.some(f => sameFile(f, selected.file));
+    const color = code === 'D' || code === 'U' ? red : code === 'A' || code === '?' ? green : t.accent;
+    return h_flex().id(JSON.stringify([file.group, path])).h(28).flex_none().items_center().gap(7).px(8).rounded(5)
+      .tooltip(label(from ? `${from} → ${path}` : path)).when(active, el => el.bg(t.selected))
+      .hover(s => s.bg(t.hover)).on_click((_, cx) => this.open(versions.at(-1), cx))
+      .when(Boolean(this.commit), el => el.child(this.commit.checkbox(file, t)))
+      .child(div().w(14).text_color(color).child(code))
+      .when(versions.every(f => Boolean(marks[fileKey(this.data, f)])),  el => el.child(div().text_color(green).child('✓')))
+      .child(div().flex_1().min_w(0).truncate().child(from ? `${label(from)} → ${name}` : name))
+      .when(mixed, el => el.children(versions.map(f => div().id('version-' + f.group).text_size(11).px(3).py(4).rounded(3)
+        .bg(active && sameFile(f, selected.file) ? t.hover : t.raised).cursor_pointer()
+        .on_click((_, cx) => { cx.stop_propagation(); this.open(f, cx); }).child(f.group))))
+      .when(count > 0, el => el.child(div().text_color(t.accent).child(`✎ ${count}`)))
+      .when(!mixed && Boolean(stats?.binary), el => el.child(div().text_color(t.muted).child('Binary')))
+      .when(!mixed && stats?.add != null, el => el.child(div().text_color(green).child(`+${stats.add}`))
+        .child(div().text_color(red).child(`−${stats.del}`)));
+  }
+
+  rows(t, drafts) {
+    const rows = [], selected = shared(selectionKey), marks = shared(marksKey) ?? {};
+    const paths = new Map();
+    for (const file of this.data.files) {
+      if (!paths.has(file.path)) paths.set(file.path, []);
+      paths.get(file.path).push(file);
+    }
+    for (const [dir, entries] of folders([...paths.values()].slice(0, this.limit).map(group => group[0]))) {
+      if (dir) rows.push(this.heading(dir, dir, entries.length, true, t));
+      if (this.folded.has(dir)) continue;
+      for (const first of entries) {
+        rows.push(this.row(paths.get(first.path), selected, marks, drafts, t));
+      }
+    }
+    if (paths.size > this.limit) rows.push(div().id('more').p(8).text_color(t.accent)
+      .on_click((_, cx) => { this.limit += page; cx.notify(); })
+      .child(`Show more · ${this.limit} of ${paths.size} files`));
+    return rows;
+  }
+
+  render(cx) {
+    if (this.preview) return this.preview.render(cx);
+    if (!checking()) this.sync(cx);
+    const t = theme(), data = this.data, summary = data?.summary;
+    const drafts = data ? readReview(data).drafts : [];
+    const since = Boolean(data?.repo.checkpoint);
+    const marks = shared(marksKey) ?? {};
+    const reviewed = data?.files.filter(f => marks[fileKey(data, f)]).length ?? 0;
+    const message = this.error || (!data ? (this.request ? 'Reading Git…' : 'Open a project to see changes')
+      : data.files.length || this.points.error ? null : since ? 'No changes since review' : 'Working tree clean');
+    return v_flex().size_full().min_w(0).p(8).gap(5).bg(t.background).text_color(t.foreground).text_size(13)
+      .child(h_flex().h(32).items_center().px(8).gap(8).child('Git')
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(data?.branch ?? ''))
+        .when(Boolean(data), el => el.child(div().id('git-details').px(6).cursor_pointer().tooltip('Worktree and checkpoints')
+          .on_click((_, cx) => { this.details = !this.details; cx.notify(); }).child('•••')))
+        .child(div().id('refresh').px(7).py(4).rounded(5).hover(s => s.bg(t.hover))
+          .on_click((_, cx) => this.sync(cx, true)).child('Refresh')))
+      .when(Boolean(data && this.details), el => el.child(div().px(8).truncate().text_size(12).text_color(t.muted)
+        .child(label((data.repo.on ? data.repo.on + ':' : '') + data.repo.cwd))))
+      .when(Boolean(data && data.repo.on == null && (this.details || since || this.points.error)), el => el.child(this.points.render(this, t)))
+      .when(Boolean(summary?.count), el => el.child(h_flex().id('git-summary').h(32).px(8).gap(8).items_center()
+        .tooltip(since ? 'Net worktree edits since the checkpoint, including untracked files.' : 'Line totals sum staged and unstaged edits. Untracked and binary files are excluded.')
+        .child(div().flex_1().child(`${summary.count} changed ${summary.count === 1 ? 'file' : 'files'}`))
+        .child(div().text_color(green).child(`+${summary.add}`))
+        .child(div().text_color(red).child(`−${summary.del}`))))
+      .when(reviewed > 0, el => el.child(div().px(8).text_size(12).text_color(green)
+        .child(`${reviewed}/${data.files.length} changes reviewed`)))
+      .when(Boolean(message), el => el.child(div().p(8).text_color(t.muted).child(message)))
+      .when(Boolean(data), el => el.child(v_flex().id('git-rows').flex_1().min_h(0)
+        .overflow_y_scrollbar().mode('hover').track_scroll(this.scroll).children(this.rows(t, drafts))))
+      .when(drafts.length > 0, el => el.child(div().id('review-drafts').p(8).rounded(5).bg(t.selected).cursor_pointer()
+        .on_click(() => openReview(data)).child(`Review comments · ${drafts.length}`)))
+      .when(Boolean(data && this.commit), el => el.child(this.commit.render(t)));
+  }
+}

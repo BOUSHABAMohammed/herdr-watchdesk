@@ -1,0 +1,140 @@
+"""Local whole-file commits. No shell, inferred push destination or automatic retries."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+
+
+def git(*args, optional=False):
+    r = subprocess.run(['git', '--literal-pathspecs', '--no-optional-locks', *args],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+    if r.returncode and not (optional and r.returncode == 1):
+        raise ValueError(r.stderr.decode(errors='replace').strip() or 'Git refused the operation.')
+    return r.stdout.decode().removesuffix('\n')
+
+
+def validate(scope):
+    if not os.path.samefile(git('rev-parse', '--show-toplevel'), scope['cwd']):
+        raise ValueError('Worktree changed.')
+    if git('symbolic-ref', '--quiet', 'HEAD') != 'refs/heads/' + scope['branch']:
+        raise ValueError('Branch changed.')
+    head = git('rev-parse', '--verify', '--quiet', 'HEAD', optional=True) or '(initial)'
+    if head != scope['head']:
+        raise ValueError('HEAD changed. Select files again.')
+    for name in ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer'):
+        if Path(git('rev-parse', '--git-path', name)).exists():
+            raise ValueError('Finish the current Git operation first.')
+    if git('ls-files', '-u', '-z'):
+        raise ValueError('Resolve conflicts before committing.')
+
+
+def fingerprint(paths):
+    if not paths or len(paths) != len(set(paths)):
+        raise ValueError('Select distinct changed files.')
+    for path in paths:
+        if not path or Path(path).is_absolute() or '..' in Path(path).parts or str(Path(path)) != path or path == '.':
+            raise ValueError('Invalid path.')
+    if len(paths) == 2 and paths[0].casefold() == paths[1].casefold():
+        raise ValueError('Commit case-only renames in the terminal.')
+    records = git('status', '--porcelain=v1', '--no-renames', '--untracked-files=all', '-z', '--', *paths)
+    changes = {}
+    for entry in records.rstrip('\0').split('\0'):
+        path = entry[3:]
+        if path in changes or (entry.startswith('D ') and os.path.lexists(path)):
+            raise ValueError('A staged removal has a replacement file. Resolve it separately.')
+        changes[path] = entry[:2]
+    if set(changes) != set(paths):
+        raise ValueError('Paths changed or contain a nested repository. Refresh Git.')
+    index = git('ls-files', '--stage', '-z', '--', *paths)
+    for entry in index.split('\0'):
+        if entry and (entry.startswith('160000 ') or entry.partition('\t')[2] not in paths):
+            raise ValueError('Review submodules and directory replacements separately.')
+    if git('rev-parse', '--verify', '--quiet', 'HEAD', optional=True):
+        net = git('diff', '--no-ext-diff', '--no-textconv', '--name-only', '--no-renames', '-z', 'HEAD', '--', *paths)
+        if set(net.split('\0')) - {''} != {p for p, xy in changes.items() if xy != '??'}:
+            raise ValueError('No net working change for a selected path. Review the index separately.')
+    digest = hashlib.sha256((records + index).encode())
+    for path in paths:
+        p = Path(path)
+        if any(parent.is_symlink() for parent in p.parents):
+            raise ValueError('Path now crosses a symbolic link.')
+        try:
+            info = p.lstat()
+        except FileNotFoundError:
+            digest.update(b'deleted\0')
+            continue
+        digest.update(f'{info.st_mode}:{info.st_size}:'.encode())
+        if stat.S_ISLNK(info.st_mode):
+            digest.update(os.readlink(os.fsencode(path)))
+        elif stat.S_ISREG(info.st_mode):
+            with p.open('rb') as source:
+                for block in iter(lambda: source.read(1024 * 1024), b''):
+                    digest.update(block)
+        else:
+            raise ValueError('Only regular files and symbolic links can be committed here.')
+    return digest.hexdigest(), [p for p, xy in changes.items() if xy == '??']
+
+
+def destination(scope):
+    ref = 'refs/heads/' + scope['branch']
+    remote, branch = git('for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', ref).split('\0')
+    if not remote or remote == '.' or remote.startswith('-') or not branch.startswith('refs/heads/'):
+        raise ValueError('Set a tracking branch before pushing.')
+    urls = git('remote', 'get-url', '--push', '--all', remote).splitlines()
+    if len(urls) != 1 or git('config', '--bool', '--get', f'remote.{remote}.mirror', optional=True) == 'true':
+        raise ValueError('Use a single non-mirror push destination.')
+    return {'remote': remote, 'ref': branch, 'urlId': hashlib.sha256(urls[0].encode()).hexdigest()}
+
+
+def run(action, scope, selected, message='', target=None):
+    validate(scope)
+    if action == 'select':
+        return fingerprint(selected)[0]
+    if action == 'destination':
+        return destination(scope)
+    if action == 'push':
+        if not target or destination(scope) != target:
+            raise ValueError('Push destination changed.')
+        git('push', '--no-follow-tags', '--recurse-submodules=no', '--', target['remote'], scope['head'] + ':' + target['ref'])
+        return 'Pushed'
+    if action != 'commit' or not selected or not message.strip():
+        raise ValueError('Select files and enter a commit message.')
+    paths, fresh = [], []
+    for item in selected:
+        token, new = fingerprint(item['paths'])
+        if token != item['token']:
+            raise ValueError('Selected files changed. Reselect them before committing.')
+        paths.extend(item['paths'])
+        fresh.extend(new)
+    if len(paths) != len(set(paths)):
+        raise ValueError('Overlapping paths. Refresh Git.')
+    if target and destination(scope) != target:
+        raise ValueError('Push destination changed.')
+    validate(scope)
+    # --only ignores unrelated staged changes. Git needs an intent entry for new files.
+    if fresh:
+        git('add', '--intent-to-add', '--', *fresh)
+    try:
+        git('commit', '--only', '-m', message, '--', *paths)
+    except ValueError as e:
+        if fresh:
+            raise ValueError(f'{e} New files may remain marked intent-to-add.') from e
+        raise
+    head = git('rev-parse', 'HEAD')
+    parents = git('rev-list', '--parents', '-n', '1', head).split()[1:]
+    expected = [] if scope['head'] == '(initial)' else [scope['head']]
+    actual = git('diff-tree', '--root', '--no-renames', '--no-commit-id', '--name-only', '-r', '-z', head)
+    if parents != expected or set(actual.rstrip('\0').split('\0')) != set(paths):
+        raise ValueError('Commit completed with unexpected changes. Inspect Git before pushing.')
+    return head
+
+
+if __name__ == '__main__':
+    try:
+        print(json.dumps(run(*json.loads(sys.argv[1]))))
+    except Exception as error:
+        sys.exit(str(error))

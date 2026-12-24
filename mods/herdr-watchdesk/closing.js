@@ -1,5 +1,5 @@
 import { hasUnseenBookmark } from './history.js'
-import { agents, run, layoutOptions, machines, notify, openOverlay, panes, settings, spaces, terminals } from 'herdr'
+import { agents, run, layout, layoutOptions, machines, notify, openOverlay, panes, settings, setShared, spaces, terminals } from 'herdr'
 import { keepSpaces } from './keepSpace.js'
 import { translate } from './strings.js'
 import { idleGuard } from './idleGuard.js'
@@ -283,10 +283,21 @@ function agentNotes(info, item, tab, state, agent) {
 
 // Keys resolve the active target once. Buttons and menus always pass an explicit ID.
 /** @param {string} command @param {Function} load */
+function reviewing(node) {
+  if (!node || node.hidden) return false
+  if (node.id === 'review-stack' && node.active === 'review-preview') return true
+  return node.children?.some(child => (node.type !== 'stack' || child.id === node.active) && reviewing(child))
+}
+
 export function closeCommand(command, load) {
   const match = /^close-(tab|pane)(?::(.+))?$/.exec(command)
   if (!match) return
   const [, kind, id] = match
+  // Untargeted shortcuts belong to the visible review, never its hidden terminal.
+  if (!id && reviewing(layout())) {
+    try { setShared('watchdesk.git.selection', null) } catch { /* Close even when storage is full. */ }
+    return run('layout.select', { stack: 'review-stack', child: 'main' })
+  }
   const pane = kind === 'pane' && panes().find(p => id ? p.pane === id : p.focused)
   if (kind === 'pane' && !pane) return
   const tabId = pane ? pane.tab : id || spaces().find(s => s.active)?.tabs.find(t => t.active)?.id

@@ -1,0 +1,336 @@
+import { View, div } from 'gpui-kit';
+import { h_flex, v_flex, TextareaState, VirtualListScrollHandle } from 'gpui-base';
+import { checking, closeOverlay, nextCommand, openOverlay, props, run, setShared, shared, theme } from 'herdr';
+import { patch, snapshot } from './git.js';
+import { exec, label, location, selectionKey } from './context.js';
+import { displayRows, parsePatch } from './diff.js';
+import { diffList } from './render.js';
+import { selectLines } from './lines.js';
+import { annotate, bucket, lineAnchor, sameFile, updateDraft } from './comments.js';
+import { compose, editDraft, openReview, readReview } from './dialog.js';
+import { adjacent, changeMark, fileKey, marksKey, revision } from './review.js';
+
+const modeKey = 'watchdesk.git.split';
+
+export default class Preview extends View {
+  init(_, cx) {
+    this.handle = cx.focus_handle();
+    this.scroll = VirtualListScrollHandle.new();
+    this.pending = new Map(); // Fallback if mod storage is full.
+    this.dialog = Boolean(props()?.overlay);
+    this.handle.focus();
+    this.split = Boolean(shared(modeKey));
+    if (!checking()) this.load(cx);
+    if (!this.dialog && !checking()) cx.spawn(async cx => {
+      for (;;) {
+        const command = await nextCommand();
+        if (command === 'resume') {
+          this.covered = false;
+          this.handle.focus();
+          this.load(cx);
+          this.restore(cx);
+        }
+        if (this.covered) continue;
+        if (command === 'focus') this.handle.focus();
+        if (command === 'expand') this.expand();
+        if (command === 'inspect') this.keyboard = this.handle.is_focused() ? 'Preview' : 'Elsewhere';
+        if (this.editor && command !== 'inspect') continue;
+        if (command === 'toggle-view') this.toggleMode(cx);
+        if (command === 'reviewed') this.mark(cx);
+        if (command === 'comment' && this.version) this.comment(this.rows.find(row => ['+', '-', 'pair'].includes(row.kind)));
+        if (command === 'next' || command === 'previous') this.move(command === 'next' ? 1 : -1, cx);
+        if (command === 'context') {
+          const fold = this.rows?.find(row => row.kind === 'fold');
+          if (fold) this.fold(fold.id, cx);
+        }
+        cx.notify();
+      }
+    });
+  }
+
+  async close() {
+    this.stash();
+    if (this.dialog) run('herdr-watchdesk-git.resume');
+  }
+
+  expand() {
+    if (!this.selection || !this.model || this.editor) return;
+    let top = 0, offset = this.scroll.offset().y;
+    const sizes = this.paint?.sizes ?? [];
+    while (top < sizes.length && offset >= sizes[top]) offset -= sizes[top++];
+    openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', width: 0.94, height: 0.9,
+      props: { preview: true, selection: this.selection, text: this.text, expanded: [...this.expanded],
+        top } });
+    // Only the visible preview owns a pending editor during expanded navigation.
+    this.covered = true;
+  }
+
+  closePreview() {
+    if (!this.stash()) return;
+    if (this.dialog) closeOverlay(props().overlay);
+    else {
+      if (shared(selectionKey)?.at === this.selection?.at) setShared(selectionKey, null);
+      run('layout.select', { stack: 'review-stack', child: 'main' });
+    }
+  }
+
+  rebuild() {
+    const drafts = readReview(this.selection).drafts;
+    this.draftKey = JSON.stringify(drafts);
+    const local = drafts.filter(d => sameFile(d.file, this.selection.file) && d.head === this.selection.head);
+    this.rows = annotate(displayRows(this.model.rows, this.split, this.expanded), local, this.version);
+  }
+
+  begin(index, side, cx) {
+    if (this.editor || !this.version) return;
+    this.drag = { index, side };
+    this.extend(index, cx);
+  }
+
+  extend(index, cx) {
+    if (!this.drag || this.drag.last === index) return;
+    this.drag.last = index;
+    this.range = selectLines(this.rows, this.drag.index, index, this.drag.side);
+    cx.notify();
+  }
+
+  finish(index, cx) {
+    if (!this.drag) return;
+    this.extend(index, cx);
+    this.drag = null;
+    if (this.range) this.inline(null, cx);
+  }
+
+  edit(draft, cx) {
+    if (this.editor) return;
+    if (draft.anchor.kind !== 'line') return editDraft(this.selection, draft);
+    this.range = draft.anchor;
+    this.inline(draft, cx);
+  }
+
+  pendingKey() {
+    const { group, from, path } = this.selection.file;
+    return 'watchdesk.git.inline.v1:' + JSON.stringify([bucket(this.selection), group, from, path, this.version]);
+  }
+
+  stash() {
+    if (!this.editor) return true;
+    const { input, original } = this.editor;
+    const key = this.pendingKey();
+    const state = { text: input.value(), original, range: this.range, expanded: [...this.expanded] };
+    try {
+      setShared(key, state);
+      this.pending.delete(key);
+    } catch {
+      this.pending.set(key, state);
+      this.editor.error = 'Could not keep this text. Add or cancel before leaving.';
+      return false;
+    }
+    return true;
+  }
+
+  restore(cx) {
+    if (!this.version || this.editor || this.covered) return;
+    const key = this.pendingKey();
+    const pending = this.pending.get(key) ?? shared(key);
+    if (!pending) return;
+    this.range = pending.range;
+    this.expanded = new Set(pending.expanded);
+    this.rebuild();
+    this.inline(pending.original, cx, pending.text);
+  }
+
+  inline(original, cx, text = original?.text ?? '') {
+    const { side, end } = this.range;
+    const at = this.rows.findIndex(row => row[side]?.number === end) + 1;
+    if (!at) { this.range = null; if (original) editDraft(this.selection, original); return; }
+    const input = TextareaState.new({ rows: 3, value: text, placeholder: 'Ask a question or request a change…' });
+    const editor = this.editor = { input, original, at };
+    cx.notify();
+    cx.timer.after(30, () => {
+      if (this.editor !== editor) return;
+      this.scroll.scroll_to_item(at, 'center');
+      input.focus();
+      const follow = cx => {
+        if (this.editor !== editor) return;
+        const y = this.scroll.offset().y;
+        if (editor.y !== y) { editor.y = y; cx.notify(); }
+        cx.timer.after(32, follow);
+      };
+      cx.timer.after(32, follow);
+    });
+  }
+
+  cancel(cx) {
+    if (this.editor) {
+      const key = this.pendingKey();
+      this.pending.delete(key);
+      if (shared(key)) setShared(key, null);
+    }
+    this.editor = this.range = this.drag = null;
+    this.handle.focus();
+    cx.notify();
+  }
+
+  saveInline(cx, remove = false) {
+    const { original, input } = this.editor;
+    const { head, file } = this.selection;
+    const draft = original ?? { id: `${Date.now()}-${Math.random()}`, head, file, version: this.version };
+    try {
+      const next = remove ? null : { ...draft, anchor: this.range, text: input.value().trim() };
+      setShared(bucket(this.selection), updateDraft(readReview(this.selection), original, next));
+      this.cancel(cx);
+    } catch (e) { this.editor.error = String(e); cx.notify(); }
+  }
+
+  comment(row) {
+    if (!this.version) return;
+    const anchors = [];
+    for (const side of ['after', 'before']) {
+      if (!row?.[side]) continue;
+      const anchor = lineAnchor(row, side);
+      const lines = this.model.rows.filter(r => r[side]?.number >= anchor.start && r[side].number < anchor.start + 50);
+      anchors.push({ anchor, limit: lines.at(-1)[side].number, quote: row[side].text.slice(0, 300) });
+    }
+    if (row && row.kind !== ' ') anchors.push({ anchor: { ...anchors[0].anchor, kind: 'hunk' }, quote: anchors[0].quote });
+    anchors.push({ anchor: { kind: 'file' } });
+    compose(this.selection, this.version, anchors);
+  }
+
+  fold(id, cx) {
+    if (this.expanded.has(id)) this.expanded.delete(id); else this.expanded.add(id);
+    this.rebuild();
+    cx.notify();
+  }
+
+  toggleMode(cx) {
+    if (this.editor || this.drag) return;
+    setShared(modeKey, !this.split);
+    cx.notify();
+  }
+
+  display(text, cx) {
+    if (!text) { this.message = 'No patch available. Refresh Git and select the file again.'; return; }
+    this.model = parsePatch(text, this.selection.file);
+    this.text = text.slice(0, 1000001);
+    this.version = !this.model.truncated && !this.model.binary && this.selection.file.group !== 'Conflicts'
+      ? revision(text) : null;
+    this.rebuild();
+    this.message = this.model.truncated ? 'Large patch · partial preview only' : null;
+    this.restore(cx);
+  }
+
+  load(cx) {
+    const choice = shared(selectionKey);
+    const here = location();
+    const selection = choice && here && choice.repo.space === here.space && choice.repo.tab === here.tab ? choice : null;
+    const key = JSON.stringify(selection);
+    if (key === this.key) return;
+    this.key = key;
+    this.stash();
+    this.editor = this.range = this.drag = this.paint = null;
+    this.selection = selection;
+    this.model = this.text = this.rows = this.version = null;
+    this.busy = false;
+    this.expanded = new Set();
+    this.scroll.scroll_to_item(0);
+    this.message = 'Select a file in Git to preview its changes.';
+    if (!selection) return;
+    if (this.dialog && props().selection.at === selection.at) {
+      this.expanded = new Set(props().expanded);
+      this.display(props().text, cx);
+      this.scroll.scroll_to_item(props().top);
+      return;
+    }
+    this.message = 'Loading changes…';
+    cx.spawn(async cx => {
+      try {
+        const text = await patch(exec, selection.repo, selection.file);
+        if (this.key === key) this.display(text, cx);
+      } catch (e) {
+        if (this.key === key) this.message = String(e);
+      }
+      cx.notify();
+    });
+  }
+
+  move(direction, cx) {
+    const item = this.selection;
+    if (!item || this.busy || this.editor) return;
+    this.busy = true;
+    cx.spawn(async cx => {
+      try {
+        const data = await snapshot(exec, item.repo);
+        if (item !== this.selection || shared(selectionKey)?.at !== item.at) return;
+        const file = adjacent(data, item, direction);
+        if (!file) this.message = 'No other change in this comparison. Choose a file in Git.';
+        else setShared(selectionKey, { ...item, file, at: Date.now() });
+      } catch (e) { if (item === this.selection) this.message = String(e); }
+      finally { if (item === this.selection) this.busy = false; cx.notify(); }
+    });
+  }
+
+  mark(cx) {
+    const item = this.selection, version = this.version;
+    if (!version || !item || this.busy) return;
+    const id = fileKey(item, item.file);
+    const marks = shared(marksKey) ?? {};
+    if (marks[id] === version) {
+      setShared(marksKey, changeMark(marks, id, null));
+      return;
+    }
+    this.busy = true;
+    cx.spawn(async cx => {
+      try {
+        const current = revision(await patch(exec, item.repo, item.file, 0));
+        if (item !== this.selection || shared(selectionKey)?.at !== item.at) return;
+        if (current !== version) this.message = 'Changed since opening. Reselect the file before marking it reviewed.';
+        else {
+          setShared(marksKey, changeMark(shared(marksKey) ?? {}, id, version));
+          this.message = null;
+        }
+      } catch (e) { if (item === this.selection) this.message = String(e); }
+      finally { if (item === this.selection) this.busy = false; cx.notify(); }
+    });
+  }
+
+  render(cx) {
+    const t = theme();
+    if (!checking() && !this.covered) this.load(cx);
+    if (!this.editor && !this.drag && this.split !== Boolean(shared(modeKey))) {
+      this.split = !this.split;
+      if (this.model) this.rebuild();
+    }
+    const item = this.selection;
+    const drafts = item ? readReview(item).drafts : [];
+    if (this.model && !this.editor && !this.drag && JSON.stringify(drafts) !== this.draftKey) this.rebuild();
+    const marked = this.version && shared(marksKey)?.[fileKey(item, item.file)] === this.version;
+    const action = (title, click, tip = title) => div().id(title).px(8).py(5).rounded(6).bg(t.raised)
+      .tooltip(tip).cursor_pointer().hover(s => s.bg(t.hover)).on_click(click).child(title);
+    return v_flex().size_full().bg(t.background).text_color(t.foreground).text_size(12.5)
+      .track_focus(this.handle).on_mouse_down('left', () => { if (!this.editor) this.handle.focus(); })
+      .on_key_down((e, cx) => {
+        if (this.editor && e.key !== 'escape') return;
+        cx.stop_propagation();
+        if (this.editor || this.drag) return this.cancel(cx);
+        if (e.key === 'escape') this.closePreview();
+        if (!this.dialog && e.key === 'e') this.expand();
+        if (e.key === 'n' || e.key === 'p') this.move(e.key === 'n' ? 1 : -1, cx);
+      })
+      .child(h_flex().px(10).py(7).gap(6).items_center()
+        .child(div().flex_1().min_w(0).truncate().child(item ? `${item.branch} · ${item.file.group} / ${label(item.file.path)}` : 'Review'))
+        .when(Boolean(this.keyboard), bar => bar.child('Keyboard: ' + this.keyboard))
+        .when(!this.dialog && Boolean(this.model) && !this.editor, bar => bar.child(action('Expand', () => this.expand(), 'Expand (E)')))
+        .child(action(this.dialog ? 'Back' : 'Close', () => this.closePreview(), 'Return (Escape)')))
+      .when(Boolean(item && !this.editor), el => el.child(h_flex().px(10).pb(7).gap(5).items_center().flex_wrap()
+        .child(action('‹', (_, cx) => this.move(-1, cx), 'Previous change (P)'))
+        .child(action('›', (_, cx) => this.move(1, cx), 'Next change (N)'))
+        .when(Boolean(this.model && !this.model.binary), bar => bar.child(action(this.split ? 'Unified' : 'Split', (_, cx) => this.toggleMode(cx))))
+        .when(Boolean(this.version), bar => bar.child(action('File comment', () => this.comment(), 'Comment on this file, or click a line for inline feedback')))
+        .child(div().flex_1())
+        .when(drafts.length > 0, bar => bar.child(action(`Review · ${drafts.length}`, () => openReview(item, this.dialog ? props().overlay : null))))
+        .when(Boolean(this.version), bar => bar.child(action(marked ? '✓ Reviewed' : 'Mark reviewed', (_, cx) => this.mark(cx))))))
+      .when(Boolean(this.message), el => el.child(div().p(10).text_color(t.muted).child(this.message)))
+      .when(Boolean(this.rows?.length), el => el.child(diffList(this, t)));
+  }
+}
