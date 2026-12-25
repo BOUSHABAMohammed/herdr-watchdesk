@@ -1,12 +1,12 @@
 # Herdr Watchdesk
 
-Supervise coding agents and review their changes in Herdr. Open a diff beside the agent sidebar, ask a question about a line, then commit only the files you choose.
+Run multiple coding agents in Herdr. See what’s ready to review, open the agent’s reply from **Done**, and turn a follow-up idea into a new task.
 
-[Download v1.6.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.zip) · [Git review demo (MP4, 20 seconds)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
+[Download v1.6.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.zip) · [Watch the workflow (MP4, 36 seconds)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
 
 ![Reviewing a checkout change: switch to a split diff, draft an inline question, inspect review scopes and select three files for a commit.](demo.gif)
 
-- **[Git review](GUIDE.md#review-a-change)** opens in the Git panel by default. The demo shows the reusable Review tab enabled by [Watchdesk close shortcuts](GUIDE.md#install). Compare staged and unstaged changes, expand context, and mark files reviewed without staging them.
+- **[Git review](GUIDE.md#review-a-change)** opens in the Git panel by default. The GIF shows the reusable Review tab enabled by [Watchdesk close shortcuts](GUIDE.md#install). Compare staged and unstaged changes, expand context, and mark files reviewed without staging them.
 - **Independent review** sends a previewed snapshot to your chosen Pi, Claude Code or Codex reviewer. You decide which findings to send to an implementing agent. AI review is optional and can incur provider charges.
 
 - **Tasks** keep a single conversation on one row. Split the pane or name the task to show the group. The active pane stays highlighted in its space’s color, even when you hover elsewhere.

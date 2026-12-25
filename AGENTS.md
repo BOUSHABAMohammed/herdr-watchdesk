@@ -3,20 +3,18 @@
 Work in the Git checkout. Run commands from the repository root. The local
 companion guide is `~/.config/herdr-app/release/DEVELOPMENT.md`.
 
-## Next release: v1.6.0 daily beta
+## Daily beta and release candidates
 
-- Work directly on `beta/v1.6.0` for all features, fixes and tests targeting
-  v1.6.0. Do not start new work from `main` during this cycle.
+- Keep `beta/v1.6.0` available for development until the maintainer names
+  the next integration branch. Do not develop directly on `main`.
 - The maintainer uses `herdr-watchdesk-beta` daily. It is a live layout, not
   the disposable preview. Test in isolation first. For an approved beta update,
   back up the affected beta files, preserve beta-specific IDs, paths and state
   keys, check the staged mods and verify the running layout and errors afterward.
   Do not use the stable installer to update beta.
-- Feature freeze: `rc/v1.6.0-rc.1` is reserved for the tested integration
-  commit. Keep the candidate fixed; make corrections on `beta/v1.6.0` and cut
-  a new candidate after testing. Keep `main` and the stable installation
-  unchanged until the maintainer approves promotion. Publishing requires
-  separate approval.
+- Keep `rc/v1.6.0-rc.1` (code freeze) and `rc/v1.6.0-rc.2` (launch film)
+  fixed. Make corrections on the integration branch and cut a new candidate
+  after testing. Promotion, publishing and installation each require approval.
 
 ## Protect the everyday installation
 
