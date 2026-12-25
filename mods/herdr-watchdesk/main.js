@@ -24,7 +24,7 @@ import {
   window,
 } from 'herdr'
 import { tabLinks } from './archivedTabs.js'
-import { closeCommand, closeKind } from './closing.js'
+import { acknowledgeOlder, closeCommand, closeKind } from './closing.js'
 import { idleGuard } from './idleGuard.js'
 import { idleReview, openIdleReview } from './idleReview.js'
 import { backgroundClose, closeDialog, initClose } from './closeDialog.js'
@@ -185,6 +185,7 @@ export default class Focus extends View {
   }
 
   command(name, cx) {
+    if (name.startsWith('ack-older:')) return acknowledgeOlder(this, name.slice(10))
     if (name.startsWith('dialog:')) return dialogReply(this, name.slice(7), cx)
     if (name === 'focus') return this.handle.focus()
     if (name === 'idle-review' && this.state) return openIdleReview(this)

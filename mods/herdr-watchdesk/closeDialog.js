@@ -17,6 +17,7 @@ export function initClose(v, cx, load, props) {
 
 function choices(info) {
   const items = [['cancel', 'Cancel']]
+  for (const { id } of info?.older || []) items.push(['older:' + id, 'Mark older replies as seen'])
   if (info?.review) items.push(['review', 'Review'])
   if (info?.archive) items.push(['archive-first', 'Archive task first…'])
   if (info?.plan?.automatic) items.push(['close', info.space ? 'Quit agents first' : 'Close gracefully'], ['force', 'Force close'])
@@ -33,6 +34,7 @@ function finish(v, overlay) {
 function returnToList(v, cx) {
   v.starting = null
   v.targetPane = null
+  v.ack = v.ackNotice = null
   v.invalidIdle = v.changed = v.replaced = false
   v.failure = null
   v.revision = null
@@ -45,12 +47,38 @@ function decide(v, props, shown, action, cx) {
   const { closeTarget: target, overlay, idleReview } = props
   if (v.finished || (idleReview && v.targetPane !== target)) return
   if (action === 'cancel') return idleReview ? returnToList(v, cx) : finish(v, overlay)
-  if (v.invalidIdle || v.starting) return
+  if (v.invalidIdle || v.starting || v.ack) return
   const current = inspectClose(target, v.load, !!v.replaced)
   if (!current || current.revision !== shown?.revision || !choices(current).some(([id]) => id === action)) {
     v.choice = 'cancel'
     if (target.idleGuard) v.invalidIdle = true
     v.changed = true
+    return cx.notify()
+  }
+  if (action.startsWith('older:')) {
+    v.choice = 'cancel'
+    const request = shown.older.find(r => r.id === action.slice(6))
+    if (!current.older.some(r => r.id === request.id && r.rev === request.rev && r.stamp === request.stamp)) {
+      v.changed = true
+      return cx.notify()
+    }
+    v.ack = request
+    v.ackNotice = 'Updating older replies…'
+    run('herdr-watchdesk.ack-older:' + encodeURIComponent(JSON.stringify(request)).replace(/\./g, '%2E'))
+    // The sidebar handles commands asynchronously. Never infer success from dispatch.
+    let attempts = 0
+    const refresh = c => {
+      if (v.finished || v.ack !== request) return
+      const state = v.load()
+      if (state.rev === request.rev && ++attempts < 15) return c.timer.after(100, refresh)
+      v.ack = null
+      v.choice = 'cancel'
+      v.ackNotice = state.rev > request.rev && state.records?.[request.id]?.results?.length === 1
+        ? 'Older warning cleared for ' + request.id + '. Latest reply unchanged.'
+        : 'Could not confirm the change. Check the agent and try again.'
+      c.notify()
+    }
+    cx.timer.after(100, refresh)
     return cx.notify()
   }
   if (action === 'force' || action === 'close') {
@@ -261,7 +289,7 @@ function control(v, item, act) {
     })
 }
 
-function details(v, info) {
+function details(v, info, inline, act) {
   const t = v.t
   const body = v_flex().id('close-details').min_h(0).flex_1().gap(10).overflow_y_scrollbar()
   if (v.starting) return body.child(div().child(v.progress))
@@ -273,8 +301,16 @@ function details(v, info) {
     .child(div().font_semibold().text_size(15).truncate().child(info.title))
     .child(div().text_size(12).truncate().child(info.context))
     .child(div().text_size(11).text_color(t.muted).truncate().child(info.reference))
-  body.child(card).child(div().font_medium().whitespace_normal().child(info.warnings))
-    .child(div().whitespace_normal().child(info.reason))
+  body.child(card).child(div().flex_none().font_medium().whitespace_normal().child(info.warnings))
+  if (v.ackNotice) body.child(div().flex_none().whitespace_normal().child(v.ackNotice))
+  for (const item of inline) {
+    const id = item[0].slice(6)
+    const agent = info.agents.find(i => i.id === id)
+    body.child(h_flex().flex_none().flex_wrap().items_center().gap(6)
+      .child(div().whitespace_normal().child([agent.role || agent.name, id].filter(Boolean).join(' · ')))
+      .child(control(v, item, act)))
+  }
+  body.child(div().flex_none().whitespace_normal().child(info.reason))
     .child(div().text_color(t.muted).whitespace_normal().child('History is not saved automatically.'))
   if (v.changed) body.child(div().whitespace_normal().text_color(t.ansi3).child('Agent activity changed. Check the details again.'))
   return body
@@ -283,8 +319,9 @@ function details(v, info) {
 export function closeDialog(v, props) {
   const info = v.starting || v.invalidIdle ? undefined : inspectClose(props.closeTarget, v.load, !!v.replaced)
   if (!v.starting && props.closeTarget.idleGuard && !info) v.invalidIdle = true
-  const items = choices(info)
-  if (v.failure && info?.plan.automatic) items.find(([id]) => id === 'close')[1] = 'Retry'
+  const items = choices(v.ack ? undefined : info)
+  const inline = items.filter(([id]) => id.startsWith('older:'))
+  if (!v.ack && v.failure && info?.plan.automatic) items.find(([id]) => id === 'close')[1] = 'Retry'
   if (v.revision !== info?.revision) v.choice = 'cancel'
   v.revision = info?.revision
   const act = (id, cx) => decide(v, props, info, id, cx)
@@ -299,7 +336,7 @@ export function closeDialog(v, props) {
       .child(h_flex().size(26).items_center().justify_center().rounded(13).bg(t.surface)
         .text_color(t.ansi1).font_bold().text_size(18).child('!'))
       .child(div().font_semibold().text_size(18).child(title)))
-    .child(details(v, info))
+    .child(details(v, info, inline, act))
     .child(h_flex().w_full().flex_none().flex_wrap().justify_end().gap(8).border_t(1).border_color(t.border).pt(12)
-      .children(items.map(item => control(v, item, act))))
+      .children(items.filter(item => !inline.includes(item)).map(item => control(v, item, act))))
 }

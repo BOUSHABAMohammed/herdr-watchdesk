@@ -49,7 +49,7 @@ test('migration removes older details from both stores, not the latest bookmark 
     assert.deepEqual(saved.hiddenSpaces, ['s'])
     assert.equal(saved.pins.s, true)
   }
-  assert.match(closeWarnings([record]), /Acknowledge older replies/)
+  assert.match(closeWarnings([record]), /Older replies may be unread/)
   picker(view)('keep')
   assert.deepEqual(record.results, [latest, marker])
   picker(view)('older-1')
@@ -75,6 +75,36 @@ test('close review routes an older warning to an existing group without weakenin
   pane.options = { show_ended: true }
   assert.deepEqual(check().review, { group: 'ended', id: 'a' })
 })
+
+for (const scenario of ['seen', 'unseen', 'replacement', 'save failure']) {
+  test('inline older acknowledgment keeps pane open: ' + scenario, t => {
+    const { view, record, stored } = start(t)
+    if (scenario === 'seen') {
+      record.results[0].seen = true
+      pane.terminals[0].labels = { 'herdr.seen': '2' }
+      view.flush()
+    }
+    const before = structuredClone(record.results[0])
+    const guard = identity(view.model, view.model.tabs.get('tb'))
+    pane.props = { overlay: 'confirm', closeTarget: { kind: 'pane', tab: 'tb', pane: 'p', terminal: 'a', guard, fromChrome: true } }
+    const dialog = new Watchdesk()
+    dialog.init({}, cx)
+    const find = (el, id) => typeof el !== 'string' && (el.elementId === id ? el : el.childNodes.map(n => find(n, id)).find(Boolean))
+    const draw = () => dialog.render(cx)
+    find(draw(), 'older:a').click({ click_count: 1 }, { ...cx, stop_propagation() {} })
+    const command = calls.at(-1)[0]
+    assert.match(command, /^herdr-watchdesk\.ack-older:/)
+    assert.ok(!find(draw(), 'close'))
+    if (scenario === 'replacement') pane.terminals[0].created_ms++
+    if (scenario === 'save failure') globalThis.localStorage.setItem = () => { throw Error('full') }
+    view.command(command.slice('herdr-watchdesk.'.length), cx)
+    settle(cx)
+    const expected = ['seen', 'unseen'].includes(scenario) ? [before] : [before, marker]
+    for (const raw of [stored.get(STORE), pane.shared[MIRROR]]) assert.deepEqual(JSON.parse(raw).records.a.results, expected)
+    assert.ok(find(draw(), 'cancel').activeDescendant)
+    assert.ok(!calls.some(([name]) => ['close', 'pane.close', 'tab.close', 'space.close'].includes(name)))
+  })
+}
 
 test('stale acknowledgment never clears a new turn or replacement agent’s warning', t => {
   const { view, record } = start(t)

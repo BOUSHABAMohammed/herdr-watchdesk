@@ -73,7 +73,7 @@ export function openClose(target, retry = undefined) {
   const size = globalThis.window?.viewport_size?.()
   const zoom = Number(settings().zoom) || 1
   const width = size ? Math.min(510, Math.max(1, size.width / zoom - 32)) : 510
-  const height = size ? Math.min(width < 460 ? 396 : 332, Math.max(1, size.height / zoom - 32)) : 332
+  const height = size ? Math.min(width < 460 ? 520 : 440, Math.max(1, size.height / zoom - 32)) : 440
   openOverlay({ mod: 'herdr-watchdesk', kind: 'dialog', modal: true, width, height, props: { closeTarget: target, ...(retry ? { retry } : {}) } })
 }
 
@@ -118,7 +118,7 @@ export function closeWarnings(list, unknown = false) {
   if (fresh) parts.push(fresh + (fresh === 1 ? ' new reply' : ' new replies'))
   if (unknown) parts.push('Unreviewed replies unknown: the sidebar could not share its saved state. Check Inbox before closing')
   else if (saved) parts.push(list.some(hasOlderUnread)
-    ? 'Unreviewed replies · See Watchdesk settings → Acknowledge older replies…' : 'Unreviewed replies')
+    ? 'Unreviewed replies · Older replies may be unread.' : 'Unreviewed replies')
   return parts.join(' · ')
 }
 
@@ -225,11 +225,41 @@ function unreadWarning(item) {
     'This agent has unreviewed replies. Check Inbox before closing. '
 }
 
+function terminalStamp(t) {
+  return JSON.stringify([!!t, t?.created_ms, t?.pid, t?.foreground?.pid, t?.turn, t?.state, t?.status_ms])
+}
+
+// Only the sidebar can mutate bookmarks. Publish pending changes before comparing
+// the dialog's revision, including when a new reply arrived in transit.
+export function acknowledgeOlder(view, payload) {
+  let request
+  try { request = JSON.parse(decodeURIComponent(payload)) } catch { return }
+  if (!request || typeof request.id !== 'string' || !(request.rev > 0)) return
+  view.flush()
+  const record = view.state.records[request.id]
+  if (view.storageError || view.mirrorRev !== request.rev || !hasOlderUnread(record) ||
+      request.stamp !== terminalStamp(terminals().find(t => t.address === request.id))) return
+  const results = record.results
+  record.results = [results[0]]
+  view.flush()
+  if (view.storageError || view.mirrorRev === -1) {
+    record.results = results
+    view.flush()
+  }
+}
+
 // Read a disposable snapshot. No writes, navigation, terminal output or review acknowledgements.
 export function inspectClose(target, load, replacing = false) {
+  const state = load()
+  const info = inspectTarget(target, state, replacing)
+  if (!info || !state.rev || mirrorUnknown(state, target.mirrorRev)) return info
+  const older = info.agents.filter(hasOlderUnread).map(i => ({ id: i.id, rev: state.rev, stamp: terminalStamp(i.raw) }))
+  return { ...info, older }
+}
+
+function inspectTarget(target, state, replacing) {
   const data = { spaces: spaces(), panes: panes(), terminals: terminals(), agents: agents(), ready: false }
   // Missing core timestamps must not turn each inspection into a new completion.
-  const state = load()
   const model = snapshot(data, state, 0)
   if (target.kind === 'space') return inspectSpace(target, model, data, state)
   const tab = model.tabs.get(target.tab)
