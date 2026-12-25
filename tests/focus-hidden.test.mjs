@@ -69,6 +69,100 @@ function click(id) {
 }
 const ids = () => view.list.filter((r) => r.i?.kind === 'space').map((r) => r.id)
 
+function focusSpace(id) {
+  const at = view.list.findIndex(r => r.id === id)
+  get('row' + at).rightDown({}, cx)
+  click('action-Focus on this project')
+}
+
+test('hiding the last visible member of a focused folder releases focus, including grouped rows', () => {
+  pane.panes[1].cwd = '/work/design'
+  render()
+  focusSpace('a')
+  assert.deepEqual(ids(), ['a', 'b'])
+  hide('a')
+  assert.deepEqual(ids(), ['b'])
+  hide('b')
+  assert.equal(view.state.concentrate, null)
+  assert.deepEqual(ids(), ['remote/c'])
+  click('view-hidden')
+  click('show-all-hidden')
+  pane.options.group_spaces = true
+  render()
+  focusSpace('a')
+  hide('a')
+  assert.deepEqual(ids(), ['remote/c'])
+  assert.equal(view.state.concentrate, null)
+})
+
+test('single restore clears only conflicting focus; both bulk actions clear focus', () => {
+  hide('b')
+  focusSpace('a')
+  click('view-hidden')
+  click('restore-space-b')
+  click('Spaces')
+  assert.deepEqual(ids(), ['a', 'b', 'remote/c'])
+  pane.panes[1].cwd = '/work/design'
+  render()
+  hide('b')
+  focusSpace('a')
+  click('view-hidden')
+  click('restore-space-b')
+  click('Spaces')
+  assert.deepEqual(ids(), ['a', 'b'])
+  for (const settings of [false, true]) {
+    hide('b')
+    if (settings) setting('Show all hidden spaces')
+    else { click('view-hidden'); click('show-all-hidden') }
+    assert.deepEqual(ids(), ['a', 'b', 'remote/c'])
+    focusSpace('a')
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('hidden count and unavailable message use saved IDs without rebuilding the model', () => {
+  render().resize({ width: 212 }, cx)
+  const model = view.model
+  assert.equal(get('view-hidden'), undefined)
+  hide('remote/c')
+  assert.equal(text(get('view-hidden')), '1 hidden')
+  assert.equal(get('view-hidden').accessible, 'View hidden spaces · 1')
+  click('view-hidden')
+  assert.equal(view.model, model)
+  pane.spaces.pop()
+  assert.match(text(get('focus-list')), /1 hidden space unavailable.*offline or closed/)
+  assert.deepEqual(view.state.hiddenSpaces, ['remote/c'])
+  click('show-all-hidden')
+  assert.equal(get('view-hidden'), undefined)
+  assert.deepEqual(view.state.hiddenSpaces, [])
+})
+
+test('double-clicking the hidden count cannot restore all spaces or forget offline IDs', () => {
+  hide('b')
+  hide('remote/c')
+  pane.spaces.pop()
+  click('view-hidden')
+  get('show-all-hidden').click({ click_count: 2 }, cx)
+  render()
+  assert.equal(view.state.page, hidden)
+  assert.deepEqual(view.state.hiddenSpaces, ['b', 'remote/c'])
+  assert.deepEqual(ids(), ['b'])
+})
+
+test('duplicate labels use the same native order on both sides of a restore', () => {
+  pane.spaces[2].name = 'Design'
+  render()
+  hide('b')
+  hide('remote/c')
+  assert.equal(text(get('view-hidden')), '2 hidden')
+  assert.match(text(get('row0')), /Design · Space 1/)
+  click('view-hidden')
+  assert.match(text(get('row0')), /Design · Space 2/)
+  assert.match(text(get('row1')), /Design · Space 3/)
+  click('restore-space-b')
+  assert.match(text(get('row0')), /Design · Space 3/)
+})
+
 test('menu and eye actions share state, restoration only changes the targeted ID', () => {
   view.state.pins.a = true
   view.state.folds.ta = true

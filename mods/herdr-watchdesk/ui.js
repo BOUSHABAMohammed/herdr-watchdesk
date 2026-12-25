@@ -11,7 +11,7 @@ import { isPinned } from './projects.js'
 import { describe, rowText, short } from './presentation.js'
 import { hideTip, rowTip } from './tips.js'
 import {
-  pages, visibilityAction, menuKey, menuActions, showMenu, selectAction, openItem, openSettings,
+  pages, visibilityAction, showAllHidden, menuKey, menuActions, showMenu, selectAction, openItem, openSettings,
   newTab, newTabFromRow, closeFromRow, closeSpaceFromRow, actionKey, occupies,
 } from './actions.js'
 import { paneSelection, projectColor, sidebarInk } from './colors.js'
@@ -93,12 +93,14 @@ export function header(v) {
 export function emptyList(v) {
   const box = v_flex().p(10).gap(5).text_color(v.t.muted)
   if (v.query) return box.child(translate(v, 'No matches'))
-  if (v.state.page === 'Hidden Spaces')
-    return box.child(translate(v, 'No hidden spaces')).child(div().text_size(12).whitespace_normal()
-      .child('Right-click a space and choose Hide from Spaces.'))
-  if (v.state.page === 'Spaces' && v.model.roots.some((s) => v.state.hiddenSpaces.includes(s.id)))
-    return box.child(translate(v, 'No visible spaces')).child(button(v, 'view-hidden', 'View hidden spaces',
-      () => v.change('Hidden Spaces'), v.t.accent))
+  if (v.state.page === 'Hidden Spaces') {
+    const n = v.state.hiddenSpaces.length
+    const title = n ? counted(v, n, 'hidden space unavailable', 'hidden spaces unavailable') : translate(v, 'No hidden spaces')
+    const help = n ? 'These spaces may be offline or closed.' : 'Right-click a space and choose Hide from Spaces.'
+    return box.child(title).child(div().text_size(12).whitespace_normal().child(translate(v, help)))
+  }
+  if (v.state.page === 'Spaces' && v.state.hiddenSpaces.length)
+    return box.child(translate(v, 'No visible spaces'))
   if (v.state.page === 'Inbox') return box.child(translate(v, 'All caught up'))
   return box.child(translate(v, 'Nothing here yet'))
 }
@@ -149,6 +151,18 @@ export function search(v) {
   if (v.query) field.child(button(v, 'clear', '×', () => v.clear(), v.t.foreground, 'Clear filter' + (v.menu ? '' : escTag(v))))
   field.child(button(v, 'filters', '≡', () => { v.tools = !v.tools }, v.t.muted, 'Agent filters'))
   const box = v_flex().flex_none().mb(6).child(field)
+  const n = v.state.hiddenSpaces.length
+  if (n && v.state.page === 'Spaces') {
+    const label = counted(v, n, 'hidden', 'hidden')
+    box.child(button(v, 'view-hidden', label, () => v.change('Hidden Spaces'), v.t.accent,
+      translate(v, 'View hidden spaces') + ' · ' + n).mx(6).text_size(12))
+  } else if (n && v.state.page === 'Hidden Spaces') {
+    box.child(button(v, 'show-all-hidden', translate(v, 'Show all hidden spaces'), e => {
+      // This replaces the hidden count under the pointer after the first click.
+      if (e.click_count > 1) return
+      showAllHidden(v)
+    }, v.t.accent).mx(6).text_size(12))
+  }
   const focused = selectedProject(v)
   if (focused && v.state.page === 'Spaces')
     box.child(button(v, 'all-projects', '×  ' + focused.name, () => { v.state.concentrate = null }, v.t.accent, 'Show all projects'))

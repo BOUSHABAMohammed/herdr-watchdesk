@@ -107,16 +107,24 @@ function projectRow(spaces) {
 
 // Space IDs own tabs and actions. Folder inheritance must not merge new spaces.
 // Disambiguate identical display names without renaming the native spaces.
-function individualSpaces(spaces) {
+export function individualSpaces(roots, hiddenIds, showHidden = false) {
+  // Number against the same native order on both pages, before visibility or search.
+  const hidden = hiddenIds?.length ? new Set(hiddenIds) : null
   const counts = new Map()
-  for (const s of spaces) counts.set(s.name, (counts.get(s.name) || 0) + 1)
-  return spaces.map((space, index) => counts.get(space.name) > 1
-    ? { ...space, suffix: ' · Space ' + (index + 1) }
-    : space)
+  for (const s of roots) counts.set(s.name, (counts.get(s.name) || 0) + 1)
+  const result = []
+  for (let index = 0; index < roots.length; index++) {
+    const space = roots[index]
+    if (!!hidden?.has(space.id) !== showHidden) continue
+    const suffix = counts.get(space.name) > 1 ? ' · Space ' + (index + 1) : ''
+    if (showHidden) result.push({ ...space, hidden: true, suffix })
+    else result.push(suffix ? { ...space, suffix } : space)
+  }
+  return result
 }
 
 export function visibleProjects(roots, state, options) {
-  if (!options?.group_spaces) return individualSpaces(roots.filter(s => !state.hiddenSpaces?.includes(s.id)))
+  if (!options?.group_spaces) return individualSpaces(roots, state.hiddenSpaces)
   const groups = new Map()
   for (const space of roots) {
     if (state.hiddenSpaces?.includes(space.id)) continue

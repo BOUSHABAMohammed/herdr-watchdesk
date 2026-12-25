@@ -86,7 +86,8 @@ export function alertText(i) {
 }
 
 export function selectedProject(v) {
-  return v.state.concentrate && v.model.roots.find(s => projectKey(s) === v.state.concentrate)
+  return v.state.concentrate && v.model.roots.find(s =>
+    projectKey(s) === v.state.concentrate && !v.state.hiddenSpaces.includes(s.id))
 }
 
 export function matchesFilter(i, query, fields, state) {

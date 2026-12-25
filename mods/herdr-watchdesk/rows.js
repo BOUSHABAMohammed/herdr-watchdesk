@@ -2,7 +2,7 @@ import { missions, teamRows, compactMember } from './missions.js'
 import { priority, snoozed, matchesFilter, projectKey } from './supervision.js'
 import { commonWaitKind, groups, statusLabel, tabLabel, totals } from './model.js'
 import { describe } from './presentation.js'
-import { isPinned, visibleProjects } from './projects.js'
+import { individualSpaces, isPinned, visibleProjects } from './projects.js'
 
 export function reveal(model, state, options) {
   const active = [...model.tabs.values()].find((t) => t.active)
@@ -27,19 +27,16 @@ export function reveal(model, state, options) {
 // Hidden Spaces manages native spaces individually, even when the visible tree
 // combines several of them into one project. Keep offline IDs in saved state.
 function hiddenRows(roots, state, query) {
-  const hidden = new Set(state.hiddenSpaces)
-  const spaces = roots.filter((s) => hidden.has(s.id))
-  const names = new Map()
-  for (const s of spaces) names.set(s.name, (names.get(s.name) || 0) + 1)
+  if (!state.hiddenSpaces.length) return []
+  const spaces = individualSpaces(roots, state.hiddenSpaces, true)
   const needle = query.toLowerCase()
-  return spaces.flatMap((space, index) => {
-    const tab = space.children.find((t) => tabLabel(t)?.toLowerCase().includes(needle))
-    const fields = [space.name, space.location?.path, space.machine]
-    if (needle && !tab && !fields.some((s) => s?.toLowerCase().includes(needle))) return []
-    const suffix = names.get(space.name) > 1 ? ' · Space ' + (index + 1) : ''
-    const i = { ...space, hidden: true, suffix }
-    return [{ kind: 'node', id: i.id, i, depth: 0, previewTab: tab }]
-  })
+  const out = []
+  for (const space of spaces) {
+    const tab = needle ? space.children.find(t => tabLabel(t)?.toLowerCase().includes(needle)) : space.children[0]
+    if (needle && !tab && ![space.name, space.location?.path, space.machine].some(s => s?.toLowerCase().includes(needle))) continue
+    out.push({ kind: 'node', id: space.id, i: space, depth: 0, previewTab: tab })
+  }
+  return out
 }
 
 // A live done turn is not an ended session. Keep real panes and actionable failures.

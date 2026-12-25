@@ -1,6 +1,7 @@
 import { openIdleReview } from './idleReview.js'
 import { keepHelper } from './keep.js'
 import { extraActions } from './tools.js'
+import { projectKey } from './supervision.js'
 import { translate } from './strings.js'
 import { notify, run, panes, spaces, terminalRows, terminals } from 'herdr'
 import { hideTip, showDetails, tipKey } from './tips.js'
@@ -54,7 +55,9 @@ export const pages = ['Spaces', 'Agents', 'Inbox', 'Teams', 'Hidden Spaces']
 
 export function visibilityAction(view, item) {
   if (item.hidden) return ['Restore to Spaces', () => {
-    view.state.hiddenSpaces = view.state.hiddenSpaces.filter((id) => id !== item.id)
+    const state = view.state
+    state.hiddenSpaces = state.hiddenSpaces.filter((id) => id !== item.id)
+    if (state.concentrate && state.concentrate !== projectKey(item)) state.concentrate = null
   }]
   return ['Hide from Spaces', () => hideProject(view, item)]
 }
@@ -198,13 +201,16 @@ function olderReplies(view) {
   openPicker(view, { title: translate(view, 'Acknowledge older replies'), choices })
 }
 
+export function showAllHidden(view) {
+  view.state.hiddenSpaces = []
+  view.state.concentrate = null
+  view.change('Spaces')
+}
+
 export function settingsActions(view) {
   return [
     ['Watchdesk options in Look…', () => run('app.settings', { section: 'look' })],
-    ...(view.state.hiddenSpaces.length ? [['Show all hidden spaces', () => {
-      view.state.hiddenSpaces = []
-      view.change('Spaces')
-    }]] : []),
+    ...(view.state.hiddenSpaces.length ? [['Show all hidden spaces', () => showAllHidden(view)]] : []),
     ['Reset Watchdesk width to 300 px', () => run('layout.resize', { id: 'sidebar', px: 300 })],
     ['Reset Watchdesk pins and folds', () => Object.assign(view.state, { pins: {}, folds: {}, last: null })],
     ['Review idle agents…', () => openIdleReview(view)],

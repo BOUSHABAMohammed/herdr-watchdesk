@@ -26,6 +26,12 @@ This setting is on by default under **Settings → Look → Keep spaces open**. 
 
 **New discussion…** in a space’s right-click menu lists the installed agents and shows the folder the new task will start in.
 
+## Hide and restore spaces
+
+Right-click a space and choose **Hide from Spaces**. This hides the sidebar row without closing tasks or stopping agents. A grouped row hides all its spaces together. Agents and Inbox still include hidden spaces.
+
+Click the **N hidden** count below search, or open **Settings → Hidden Spaces**. Click the eye beside a space to restore it, then return to **Spaces**. Restoring a space outside the focused project clears project focus. The count includes unavailable spaces, which stay hidden if they reconnect. **Show all hidden spaces** clears the entire hidden list, including unavailable spaces, and returns to Spaces. It does not reopen closed spaces.
+
 ## Review idle agents
 
 Hiding a space leaves its terminals running. To free memory, open **Watchdesk settings → Review idle agents…** or find **Watchdesk · Review idle agents** in the command palette.
