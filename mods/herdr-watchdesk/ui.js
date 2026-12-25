@@ -8,7 +8,7 @@ import { splitDirection, splitFromRow } from './split.js'
 import { closeKind } from './closing.js'
 import { statusLabel, tabLabel } from './model.js'
 import { isPinned } from './projects.js'
-import { describe, rowText, short } from './presentation.js'
+import { describe, rowText, short, watchdeskTree } from './presentation.js'
 import { hideTip, rowTip } from './tips.js'
 import {
   pages, visibilityAction, showAllHidden, menuKey, menuActions, showMenu, selectAction, openItem, openSettings,
@@ -377,7 +377,10 @@ function replyNotice(v, r) {
   if (!r.closed || v.options.counts === false || i.hidden) return
   // Expanded branches delegate each completion to their visible children.
   const n = i.kind === 'space' ? i.children.reduce((sum, tab) => sum + tab.newReplies, 0) : i.newReplies
-  return newReplyCount(v, n)
+  const notice = newReplyCount(v, n)
+  if (notice && i.kind === 'tab' && watchdeskTree(v))
+    notice.hint += ' · ' + translate(v, 'Opens the oldest unread reply')
+  return notice
 }
 
 // Unread agents of a row, oldest first. A space or tab badge opens the first one.
@@ -454,21 +457,25 @@ function node(v, b, r, index, selection) {
   const notice = replyNotice(v, r)
   const text = nodeText(v, r, r.mission || title, r.compact || r.mission ? [] : details, selection)
   if (r.mission && r.closed) teamSummary(v, text, r.team, !notice)
+  const agentBranch = r.branch && !i.kind
+  const leading = agentBranch && watchdeskTree(v)
+  if (leading) b.child(foldButton(v, r, index))
   if (!i.kind && (!v.narrow || v.state.page === 'Spaces')) b.child(nodeIcon(i, t))
   if (v.state.page === 'Spaces' && !i.kind && !i.active && (!i.tone || i.tone === 'default')) text.text_color(t.muted)
   const space = i.kind === 'space'
   const close = v.state.page === 'Agents' ? (r.idleGuard || r.closable) && 'pane'
     : v.state.page === 'Spaces' && v.temporaryTab !== (i.tab || i.id) && closeKind(i)
   // Keep the title card out of the hover area of the action buttons.
-  if (space || close) rowTip(v, text.id(space ? 'space-title-' + i.id : 'row-title-' + index), menuKey(r), info, i, keysWork(v, index))
-  else rowTip(v, b, menuKey(r), info, i, keysWork(v, index))
+  const key = menuKey(r)
+  const target = space || close ? text.id(space ? 'space-title-' + i.id : 'row-title-' + index) : b
+  rowTip(v, target, key, info, i, keysWork(v, index))
   const stacked = v.narrow || !v.wide && (notice || !!r.counts)
   if (stacked && r.counts && v.options.counts) branchCounts(v, text, r, true)
   if (space) spaceDot(v, b, i)
   b.child(text)
-  if (r.branch && !i.kind) b.child(foldButton(v, r, index))
+  if (agentBranch && !leading) b.child(foldButton(v, r, index))
   // Hover buttons come before anything permanent: the title gives way, nothing else moves.
-  rowActions(v, b, r, index, info, space, close)
+  rowActions(v, b, r, index, info, space, close, key)
   if (r.compact && (!i.newReply || r.alias)) compactStatus(v, b, i)
   if (!r.compact && elapsed && !v.narrow && !i.newReply)
     b.child(div().flex_none().text_size(11).text_color(t.dim).child(elapsed))
@@ -496,7 +503,7 @@ export function inboxAction(i) {
   return { question: 'Quick reply', permission: 'Review' }[i.waitKind] || 'Inspect'
 }
 
-function rowActions(v, b, r, index, info, space, close) {
+function rowActions(v, b, r, index, info, space, close, key) {
   const i = r.i
   const respond = v.state.page === 'Inbox' && inboxAction(i)
   if (respond)
@@ -504,11 +511,10 @@ function rowActions(v, b, r, index, info, space, close) {
       // An ended session has no terminal to peek: open what clicking its row opens.
       () => i.ended ? v.activate(r) : run('terminal.peek', { terminal: i.id }), v.t.accent, translate(v, respond) + ' · ' + (i.role || i.name)))
   const canAdd = space && !i.hidden && v.state.page === 'Spaces'
-  const active = v.hoverRow === menuKey(r) || v.handle.is_focused() && v.at === index || v.menu === i.id
+  const active = v.hoverRow === key || v.handle.is_focused() && v.at === index || v.menu === i.id
   const show = v.options.row_actions !== 'hover' || active
   if (v.options.row_actions === 'hover' && (space || close))
     b.on_hover((on, cx) => {
-      const key = menuKey(r)
       if (!on && v.hoverRow !== key) return
       v.hoverRow = on ? key : null
       cx.notify()
@@ -526,7 +532,8 @@ function describeActions(v, b, r, index, info, space, close, notice) {
   const hint = i.hidden ? translate(v, 'Hidden space') + ' · ' + info.hint : [info.hint, notice?.hint].filter(Boolean).join(' · ')
   const split = close === 'tab' || r.task ? ' · V to split ' + splitDirection : ''
   const key = canAdd ? ' · T for new task' : close ? split + ' · X to close ' + (close === 'tab' ? 'task' : close) : ''
-  b.role('button').accessibility_label(hint + (keysWork(v, index) ? key : ''))
+  const active = r.containsActive && watchdeskTree(v) ? ' · ' + translate(v, 'Contains active pane') : ''
+  b.role('button').accessibility_label(hint + active + (keysWork(v, index) ? key : ''))
     .when((canAdd || close || i.ended) && v.at === index && !v.menu && !v.searching, el => el.aria_active_descendant())
     .on_mouse_down('right', (_, cx) => openRowMenu(v, r, index, cx))
 }
@@ -619,8 +626,12 @@ export function row(v, r, index) {
     })
   // Absolute decorations never shift labels or take space from badges. Keyboard
   // navigation can target a different row without moving the current pane marker.
-  if (selection) b.bg(selection.fill).relative()
-    .child(div().absolute().left(3).top(4).bottom(4).w(3).rounded(2).bg(selection.bar))
+  if (selection) b.bg(selection.fill)
+  if (selection || (r.containsActive && watchdeskTree(v))) {
+    const token = i.kind === 'space' ? projectColor(v.state, i) : guideTint(v, r)
+    const bar = selection?.bar ?? sidebarInk(t[token] || t.accent, t.chrome, t.hover, 3)
+    b.relative().child(div().absolute().left(selection ? 3 : 1).top(4).bottom(4).w(3).rounded(2).bg(bar))
+  }
   if (ownsKeys(v, index)) {
     const ring = div().absolute().inset_0().rounded(5)
     if (inTree) ring.border_2().border_color(sidebarInk(t.muted || t.foreground, selection?.fill || t.chrome, t.hover, 3))

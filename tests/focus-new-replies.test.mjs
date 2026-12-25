@@ -72,6 +72,42 @@ function badge(id, expected) {
   assert.ok(row.accessible.includes(label))
 }
 
+test('Watchdesk keeps completion accessible without a redundant line or a jump on read', () => {
+  pane.options.density = 'watchdesk'
+  view.state.folds = { s: false, t: false, u: false }
+  terminal('c').parent = 'a'
+  report('c', 'done')
+  const done = line('c')
+  assert.match(text(done), /Done/)
+  assert.doesNotMatch(text(done), /Turn complete/)
+  assert.match(done.accessible, /Turn complete/)
+  const alias = view.list.findIndex(r => r.alias && r.id === 'c')
+  assert.match(text(elements(render()).find(el => el.elementId === 'row' + alias)), /Turn complete/)
+  view.state.folds.u = true
+  const pill = elements(line('u')).find(el => el.elementId === 'new-reply-u')
+  assert.match(pill.hint, /Opens the oldest unread reply/)
+  assert.match(pill.accessible, /Opens the oldest unread reply/)
+  view.state.folds.u = false
+  agent('c').status = 'idle'
+  assert.doesNotMatch(text(line('c')), /Turn complete|Done/)
+})
+
+test('agent disclosures precede the title even at narrow widths and on hover', () => {
+  pane.options.density = 'watchdesk'
+  pane.options.row_actions = 'hover'
+  view.state.folds = { s: false, t: false, a: false }
+  terminal('c').parent = 'a'
+  for (const narrow of [false, true]) {
+    view.narrow = narrow
+    const parent = line('a')
+    assert.match(text(parent), /▾.*Discussion a/)
+    parent.hoverChange(true, cx)
+    assert.match(text(line('a')), /▾.*Discussion a/)
+    parent.hoverChange(false, cx)
+    assert.doesNotMatch(text(line('b')), /▾|▸/)
+  }
+})
+
 test('one badge per agent across tabs, folds and native consultation of one split pane', () => {
   report('a', 'done')
   report('b', 'done')

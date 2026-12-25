@@ -21,7 +21,7 @@ function fixture(n) {
   return { spaces,panes,terminals,options:Object.fromEntries(Object.entries(options).map(([k,o])=>[k,o.default])) }
 }
 const cx={focus_handle:()=>({focus(){},is_focused:()=>false})}
-for (const n of [50,100,200]) test('supervision under load · '+n+' agents', t=>{
+for (const n of [50,100,200,500]) test('supervision under load · '+n+' agents', t=>{
   reset(fixture(n))
   const v = new Focus()
   v.init({},cx)

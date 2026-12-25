@@ -86,6 +86,8 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
   // A removed split may leave a history record. Only ignore records the tree
   // itself would omit; a pending reply, failure or visible child keeps its row.
   const omittedHistory = child => child.history && !child.children.length && !(options.show_ended && options.history)
+  // Follow the focused pane as folds truncate the list, without a second tree walk.
+  let activeIndex = -1
   function visit(i, depth, owner, showAll, nearest = undefined, task = undefined) {
     // Presentation only. Keep native ownership, task ordering and pane identity intact.
     // Do not collapse based on filtered children or an incomplete native snapshot.
@@ -101,7 +103,7 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
     const shown = visible(i)
     const own = shown && (showAll || match(i))
     const alias = owner && !owner.kind && i.tab !== owner.tab
-    /** @type {{kind:string,id:string,i:object,depth:number,alias:boolean,closed:boolean,source?:object,task?:object,branch?:boolean,counts?:object,compact?:boolean}} */
+    /** @type {{kind:string,id:string,i:object,depth:number,alias:boolean,closed:boolean,source?:object,task?:object,branch?:boolean,counts?:object,compact?:boolean,containsActive?:boolean}} */
     const row = { kind: 'node', id: i.id, i, depth, alias, closed: folded(i.id, i.kind && !i.active) }
     if (task) row.task = task
     if (task || i.kind === 'tab') row.source = splitSource(task || i, model)
@@ -113,12 +115,17 @@ export function rows(model, state, options, query, temporaryTab = undefined) {
       nearest.counts.working++
     }
     if (i.agent && !i.ended && !query) row.compact = compactMember(options, teams.get(i.tab))
+    if (shown && i.active && !i.kind && !alias && model.tabs.get(i.tab)?.active) activeIndex = start
     if (shown) out.push(row)
     const next = depth + Number(!!shown)
     const before = out.length
     if (!alias) descendants(i, next, shown ? own : showAll, shown ? row : nearest)
     row.branch = out.length > before
     if (row.branch && row.closed && shown) {
+      if (activeIndex >= before) {
+        row.containsActive = true
+        activeIndex = start
+      }
       out.length = before
       row.counts = totals(i.children, i, visibleTabs)
     }

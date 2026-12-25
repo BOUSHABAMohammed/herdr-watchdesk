@@ -89,6 +89,8 @@ const french = {
   '1 done': '1 terminé', '1 unread': '1 non lu', '1 waiting': '1 en attente', '1 failed': '1 en échec',
   '1 working': '1 actif', '1 idle': '1 en veille', '1 unknown': '1 inconnu', '1 task': '1 tâche', tasks: 'tâches', 'Click to open': 'Cliquer pour ouvrir',
   'Finished · Not read yet': 'Terminé · Pas encore lu',
+  'Opens the oldest unread reply': 'Ouvre la plus ancienne réponse non lue',
+  'Contains active pane': 'Contient le volet actif',
   '1 agent finished · Not read yet': '1 agent terminé · Pas encore lu',
   'agents finished · Not read yet': 'agents terminés · Pas encore lus',
   '1 agent with unreviewed replies': '1 agent avec des réponses non lues',

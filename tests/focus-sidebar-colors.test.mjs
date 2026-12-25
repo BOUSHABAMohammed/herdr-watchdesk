@@ -66,6 +66,26 @@ test('hover and keyboard focus never move the active bar; only a native pane swi
   assert.equal(bars(row(view, alias, 99)).length, 0)
 })
 
+test('only the visible fold containing the active pane gets a bar, never the pane fill', () => {
+  pane.options.density = 'watchdesk'
+  render()
+  view.state.folds = { s: false, t: true, u: true }
+  const task = render()
+  assert.equal(bars(task.t)[0].fillColor, dark.ansi2)
+  assert.match(task.t.accessible, /Contains active pane/)
+  assert.equal(Object.hasOwn(task.t, 'fillColor'), false)
+  assert.equal(bars(task.s).length + bars(task.u).length, 0)
+  view.state.folds.s = true
+  const space = render().s
+  assert.equal(bars(space)[0].fillColor, dark.ansi2)
+  assert.match(space.accessible, /Contains active pane/)
+  pane.options.density = 'detailed'
+  assert.equal(bars(render().s).length, 0)
+  pane.options.density = 'watchdesk'
+  view.state.folds = { s: false, t: false }
+  assert.equal(bars(render().a).length, 1)
+})
+
 test('contrast uses the composited hover surface, including light themes and pale ANSI colors', () => {
   assert.equal(sidebarInk(dark.ansi2, dark.chrome, dark.hover), dark.ansi2)
   const light = { ...dark, chrome: '#ffffff', foreground: '#151515', ansi2: '#ccffcc', hover: '#00000010' }

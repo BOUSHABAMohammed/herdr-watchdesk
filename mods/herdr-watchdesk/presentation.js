@@ -75,11 +75,11 @@ export function spaceLabels(list) {
 export const startsIn = (v, folder) => translate(v, 'Starts in') + ' ' + folder
 
 // A live done report can become idle independently of the saved review queue.
-function activity(i) {
+function activity(i, showCompletion = true) {
   if (!i.agent) return ''
   if (i.status === 'failed') return 'Failed'
   if (i.ended) return endedReply(i) ? 'Ended · Check last reply' : 'Ended · No linked output'
-  if (i.liveStatus === 'done') return 'Turn complete'
+  if (i.liveStatus === 'done') return showCompletion ? 'Turn complete' : ''
   return statusLabel(i.status, i.waitKind)
 }
 
@@ -205,8 +205,12 @@ export function rowText(v, r, age) {
   return result
 }
 
+export function watchdeskTree(v) {
+  return v.state.page === 'Spaces' && v.options.density === 'watchdesk' && !v.query
+}
+
 function baseText(v, r, data, age) {
-  if (v.state.page === 'Spaces' && v.options.density === 'watchdesk' && !v.query) {
+  if (watchdeskTree(v)) {
     if (r.i.kind === 'tab') {
       const preview = r.branch && !r.closed ? '' : join(data.app, data.preview)
       return { title: data.title, details: preview ? [preview] : [], info: data, elapsed: undefined }
@@ -228,7 +232,10 @@ function treeItem(v, r, data, age) {
   const helper = i.parent && !i.pane
   const terminal = i.customName || i.app || i.name
   const name = i.role ? i.role : helper ? i.name : i.agent ? data.title : terminal + (i.suffix || '')
-  const status = i.agent && (i.status !== 'idle' || i.liveStatus === 'done') ? translate(v, activity(i)) : ''
+  // Keep completion in the title card and accessible hint, not a second line
+  // that reappears after reading. Aliases have no Done badge of their own.
+  const label = i.agent && (i.status !== 'idle' || i.liveStatus === 'done') ? activity(i, !!r.alias) : ''
+  const status = label && translate(v, label)
   const elapsed = i.agent && (!helper || i.status === 'blocked') ? age : ''
   return { title: name + relation(v.model, r), details: status ? [status] : [], info: data, elapsed }
 }
