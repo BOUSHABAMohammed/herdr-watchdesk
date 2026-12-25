@@ -520,15 +520,16 @@ function rowActions(v, b, r, index, info, space, close, key) {
       v.hoverRow = on ? key : null
       cx.notify()
     })
-  const count = canAdd && ideaCount(v, i)
-  if (count) b.child(button(v, 'ideas-' + i.id, '💡 ' + count, e => {
-    if (e.click_count <= 1 && v.list[index] === r) openIdeas(v, i)
-  }, v.t.foreground, 'Ideas · ' + count).flex_none().h(23).on_mouse_down('left', (_, cx) => cx.stop_propagation()))
   if (show && canAdd) b.child(spaceTabButton(v, r, index, info))
   if (show && space && i.hidden) b.child(restoreButton(v, i, index, info))
   if (show && canAdd && !v.narrow && !i.spaceIds) b.child(closeSpaceButton(v, r, index, info))
   if (show && (close === 'tab' || close && r.task)) b.child(splitButton(v, r, index, info))
   if (show && close) b.child(closeButton(v, r, index, close, info))
+  // Keep persistent badges to the right of every hover-only control.
+  const count = canAdd && ideaCount(v, i)
+  if (count) b.child(button(v, 'ideas-' + i.id, '💡 ' + count, e => {
+    if (e.click_count <= 1 && v.list[index] === r) openIdeas(v, i)
+  }, v.t.foreground, 'Ideas · ' + count).flex_none().h(23).on_mouse_down('left', (_, cx) => cx.stop_propagation()))
 }
 
 function describeActions(v, b, r, index, info, space, close, notice) {

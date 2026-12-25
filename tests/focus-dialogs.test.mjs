@@ -76,6 +76,22 @@ test('hovering adds buttons before the badge, never after it or in place of it',
   assert.deepEqual(after.filter(id => !before.includes(id)), ['new-tab-s', 'close-space-s'])
 })
 
+test('hover keeps the Ideas button anchored beside the unread badge', () => {
+  focused = false
+  v.state.folds.s = true
+  v.ideaTargets = [{ id: 's', ref: 'repo' }]
+  v.ideaCache = new Map([['repo', { count: 2 }]])
+  const ids = () => row('s').childNodes.map(el => el.elementId).filter(Boolean)
+  const before = ids()
+  assert.deepEqual(before.slice(-2), ['ideas-s', 'new-reply-s'])
+  row('s').hoverChange(true, cx)
+  const after = ids()
+  assert.deepEqual(after.slice(after.indexOf('ideas-s')), before.slice(-2))
+  assert.ok(after.includes('new-tab-s') && after.includes('close-space-s'))
+  row('s').hoverChange(false, cx)
+  assert.deepEqual(ids(), before)
+})
+
 test('a badge opens the unread agent once and does not activate the row', () => {
   v.state.folds.s = true
   get('new-reply-s').click({ click_count: 1 }, cx)
