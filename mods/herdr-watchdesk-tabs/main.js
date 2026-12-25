@@ -129,6 +129,43 @@ export default class Tabs extends View {
     this.showPanel(value, cx);
   }
 
+  syncPanelWidth(space, panel, cx) {
+    const key = `git.panel.width:${space.id}`;
+    const current = panel.size?.px;
+    const saved = Number(localStorage.getItem(key));
+    if (this.widthSpace !== space.id) {
+      this.widthSpace = space.id;
+      this.lastPanelWidth = undefined;
+      const px = Number.isFinite(saved) && saved > 0 ? saved : current || 368;
+      // A previous space's resize may still be queued, even if this frame looks correct.
+      if (px !== current || this.pendingWidth) {
+        this.lastPanelWidth = current;
+        const pending = this.pendingWidth = { px, changed: px !== current };
+        cx.timer.after(1000, cx => {
+          if (this.pendingWidth !== pending) return;
+          // A clamped or rejected restore must not overwrite the preference.
+          this.pendingWidth = null;
+          cx.notify();
+        });
+        run("layout.resize", { id: "panel", px });
+        return;
+      }
+    }
+    if (this.pendingWidth) {
+      this.lastPanelWidth = current;
+      if (current !== this.pendingWidth.px) {
+        this.pendingWidth.changed = true;
+        return;
+      }
+      if (!this.pendingWidth.changed) return;
+      this.pendingWidth = null;
+      this.lastPanelWidth = undefined;
+    }
+    if (panel.hidden || !current || current === this.lastPanelWidth) return;
+    this.lastPanelWidth = current;
+    if (saved !== current) localStorage.setItem(key, String(current));
+  }
+
   syncSidebar(sidebar) {
     const previous = this.sidebarMode;
     const mode = this.sidebarMode = sidebarMode();
@@ -357,16 +394,7 @@ export default class Tabs extends View {
     const fade = side => div().absolute().top(0).h_full().w(36).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
-    if (review && panel && space && !checking()) {
-      const key = `git.panel.width:${space.id}`;
-      if (this.widthSpace !== space.id) {
-        this.widthSpace = space.id;
-        const px = Number(localStorage.getItem(key)) || 368;
-        if (px !== panel.size?.px) run("layout.resize", { id: "panel", px });
-      } else if (!panel.hidden && panel.size?.px && Number(localStorage.getItem(key)) !== panel.size.px) {
-        localStorage.setItem(key, String(panel.size.px));
-      }
-    }
+    if (review && panel && space && !checking()) this.syncPanelWidth(space, panel, cx);
     this.syncPanel(space, panel, body, enabled, cx);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;

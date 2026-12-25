@@ -91,6 +91,41 @@ if (Path.home() / 'slow-close').exists(): time.sleep(5)
         self.assertEqual([(f['id'], f['file']) for f in self.result()['findings']], [(0, 0), (1, 1)])
         self.assertEqual(len((self.home / 'calls').read_text().splitlines()), 3)
 
+    def test_fenced_json_completes_all_batches_without_retries(self):
+        self.batched()
+        reply = self.home / 'reply'
+        reply.write_text('  ```json\r\n' + reply.read_text() + '\r\n```\n')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'complete')
+        self.assertEqual([f['file'] for f in self.result()['findings']], [0, 1])
+        self.assertEqual((self.home / 'calls').read_text().splitlines(), ['call', 'call'])
+
+    def test_fenced_verification_validates_decisions_and_findings_together(self):
+        payload = json.loads(self.input.read_text())
+        payload['issues'] = [dict(number=2, path='a.js', detail='Boundary')]
+        self.input.write_text(json.dumps(payload))
+        decisions = [dict(number=2, status='resolved', detail='Fixed')]
+        reply = json.dumps(dict(reviewed=[0], decisions=decisions, findings=[FINDING]))
+        (self.home / 'reply').write_text(f'```\n{reply}\n```')
+        self.call('run', self.token)
+        self.assertEqual(self.result()['state'], 'complete')
+        self.assertEqual(self.result()['decisions'], decisions)
+        self.assertEqual(self.result()['findings'][0]['title'], FINDING['title'])
+
+    def test_review_format_errors_reject_extra_text_and_multiple_fences(self):
+        block = '```json\n{"reviewed":[0],"findings":[]}\n```'
+        for content in ['Here:\n' + block, block + '\n' + block, block + '\nmore', block[:-3], '```json\n{}\n```']:
+            with self.subTest(content=content):
+                (self.home / 'reply').write_text(content)
+                token = self.call('prepare').stdout.strip()
+                folder = self.folder.parent / token
+                shutil.copyfile(self.input, folder / 'input.json')
+                self.call('run', token)
+                result = json.loads((folder / 'result.json').read_text())
+                self.assertEqual(result['state'], 'failed')
+                self.assertIn('Invalid reviewer response', result['error'])
+                self.assertNotIn('findings', result)
+
     def test_incomplete_second_batch_never_publishes_partial_verdict(self):
         self.batched(2)
         output = self.call('run', self.token).stdout

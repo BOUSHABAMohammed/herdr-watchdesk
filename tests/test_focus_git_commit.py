@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HELPER = Path(__file__).resolve().parents[1] / 'mods/herdr-watchdesk-git/commit.py'
@@ -43,6 +44,75 @@ class CommitTests(unittest.TestCase):
 
     def pick(self, *paths):
         return dict(paths=paths, token=self.call('select', paths))
+
+    def test_background_hook_does_not_hold_commit_or_push_open(self):
+        self.git('init', '-q', '--bare', str(self.home / 'remote.git'))
+        self.git('remote', 'add', 'origin', str(self.home / 'remote.git'))
+        self.git('push', '-q', '-u', 'origin', 'feature/new')
+        target = self.call('destination', [])
+        (self.repo / 'a').write_text('changed\n')
+        for hook in ('post-commit', 'pre-push'):
+            path = self.repo / '.git/hooks' / hook
+            path.parent.mkdir(exist_ok=True)
+            # Keep the hook descriptors open until the helper returns, with a bounded fallback.
+            path.write_text('''#!/bin/sh
+(
+  i=0
+  while [ ! -e "$HOME/release" ] && [ "$i" -lt 100 ]; do
+    sleep 0.05
+    i=$((i+1))
+  done
+  if [ ! -e "$HOME/release" ]; then touch "$HOME/blocked"; fi
+  touch "$HOME/finished"
+) &
+''')
+            path.chmod(0o700)
+            try:
+                if hook == 'post-commit':
+                    result = self.call('commit', [self.pick('a')], 'change', target)
+                    self.scope['head'] = result['head']
+                else:
+                    self.assertEqual(self.call('push', [], target=target), 'Pushed')
+                self.assertFalse((self.home / 'blocked').exists(), hook)
+            finally:
+                (self.home / 'release').touch()
+                for _ in range(100):
+                    if (self.home / 'finished').exists():
+                        break
+                    time.sleep(0.02)
+                (self.home / 'finished').unlink()
+                (self.home / 'release').unlink()
+
+    def test_hooks_keep_glob_pathspecs_while_commit_paths_stay_literal(self):
+        self.check_hook_pathspecs()
+
+    def test_inherited_literal_pathspecs_do_not_affect_commit_or_hooks(self):
+        self.env['GIT_LITERAL_PATHSPECS'] = '1'
+        self.check_hook_pathspecs()
+
+    def check_hook_pathspecs(self):
+        remote = self.home / 'remote.git'
+        self.git('init', '-q', '--bare', str(remote))
+        self.git('remote', 'add', 'origin', str(remote))
+        self.git('push', '-q', '-u', 'origin', 'feature/new')
+        log = self.home / 'hooks.log'
+        for hook, command in [('pre-commit', "git diff --cached --name-only -- '*.js'"),
+                              ('pre-push', "git ls-files -- '*.js'")]:
+            path = self.repo / '.git/hooks' / hook
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(f'#!/bin/sh\n(echo "{hook} [$GIT_LITERAL_PATHSPECS]"; {command}) >> "{log}"\n')
+            path.chmod(0o700)
+        for name in ('*.js', 'other.js', ':(glob)*'):
+            (self.repo / name).write_text('one\n')
+        self.git('add', '--', 'other.js')
+        target = self.call('destination', [])
+        result = self.call('commit', [self.pick('*.js'), self.pick(':(glob)*')], 'literal', target)
+        self.assertTrue(result['verified'])
+        changed = self.git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').splitlines()
+        self.assertEqual(sorted(changed), ['*.js', ':(glob)*'])
+        self.scope['head'] = result['head']
+        self.assertEqual(self.call('push', [], target=target), 'Pushed')
+        self.assertEqual(log.read_text().splitlines(), ['pre-commit []', '*.js', 'pre-push []', '*.js', 'other.js'])
 
     def test_bulk_select_68_untracked_files_is_read_only_and_commit_rechecks_every_token(self):
         paths = [['research/%03d.md' % i] for i in range(68)]

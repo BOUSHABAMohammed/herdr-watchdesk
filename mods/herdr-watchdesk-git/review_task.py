@@ -74,7 +74,24 @@ def clean(text, limit):
 
 
 def validate(response, files):
-    obj = json.loads(response)
+    findings, _ = parse_review(response, files)
+    return findings
+
+
+def parse_review(response, files, issues=None):
+    # Only unwrap a single whole-response Markdown block. Never extract JSON from prose.
+    text = response.strip()
+    fence = re.fullmatch(r'```(?:json)?[ \t]*\r?\n(.*)\r?\n```', text, re.IGNORECASE | re.DOTALL)
+    try:
+        obj = json.loads(fence.group(1) if fence else text)
+        findings = validate_findings(obj, files)
+        decisions = validate_decisions(obj['decisions'], files, issues) if issues is not None else []
+        return findings, decisions
+    except (ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError('Invalid reviewer response. Expected one JSON report with complete coverage. No verdict.') from exc
+
+
+def validate_findings(obj, files):
     reviewed = obj['reviewed']
     if not isinstance(reviewed, list) or any(type(i) is not int for i in reviewed) or sorted(reviewed) != list(range(len(files))):
         raise ValueError('Incomplete file coverage')
@@ -276,9 +293,11 @@ def verify(profile, snapshot, files, issues, folder):
               'an additional required field "decisions":[{"number":1,"status":"resolved" or "unresolved",'
               '"detail":"evidence"}] covering every supplied issue number once. Approved issues: ' +
               json.dumps(issues) + '\n' + PROMPT + snapshot)
-    raw = ask(profile, prompt, folder)
-    findings = validate(raw, files)
-    decisions = json.loads(raw)['decisions']
+    return parse_review(ask(profile, prompt, folder), files, issues)
+
+
+def validate_decisions(decisions, files, issues):
+    numbers = [issue['number'] for issue in issues]
     if not isinstance(decisions, list) or len(decisions) != len(numbers):
         raise ValueError('Incomplete verification')
     out = []
@@ -291,7 +310,7 @@ def verify(profile, snapshot, files, issues, folder):
         if d['status'] == 'resolved' and not any(f['path'] == issue['path'] and f['diff'] for f in files):
             raise ValueError('No evidence')
         out.append(dict(number=number, status=d['status'], detail=clean(d['detail'], 1000)))
-    return findings, out
+    return out
 
 
 def discussion_verdict(previous, latest):

@@ -6,13 +6,27 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 
-def git(*args, optional=False):
-    r = subprocess.run(['git', '--literal-pathspecs', '--no-optional-locks', *args],
-                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+def git(*args, optional=False, literal=True):
+    # Git exports --literal-pathspecs to hooks, where globs such as '*.js' would
+    # then match nothing. Commands that run hooks must pass literal=False.
+    env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0'}
+    if not literal:
+        env.pop('GIT_LITERAL_PATHSPECS', None)
+    command = ['git', *(['--literal-pathspecs'] if literal else []), '--no-optional-locks', *args]
+    if args[0] in ('commit', 'push'):
+        # A background hook can keep pipes open after Git exits. Wait for Git only;
+        # neither caller uses stdout. Read a bounded snapshot without moving the writer's offset.
+        with tempfile.TemporaryFile() as errors:
+            r = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors, env=env)
+            if r.returncode:
+                detail = os.pread(errors.fileno(), 65536, 0).decode(errors='replace').strip()
+                raise ValueError(detail or 'Git refused the operation.')
+            return ''
+    r = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     if r.returncode and not (optional and r.returncode == 1):
         raise ValueError(r.stderr.decode(errors='replace').strip() or 'Git refused the operation.')
     return r.stdout.decode().removesuffix('\n')
@@ -237,7 +251,8 @@ def run(action, scope, selected, message='', target=None):
     if action == 'push':
         if not target or destination(scope) != target:
             raise ValueError('Push destination changed.')
-        git('push', '--no-follow-tags', '--recurse-submodules=no', '--', target['remote'], scope['head'] + ':' + target['ref'])
+        git('push', '--no-follow-tags', '--recurse-submodules=no', '--', target['remote'], scope['head'] + ':' + target['ref'],
+            literal=False)
         return 'Pushed'
     if action != 'commit' or not selected or not message.strip():
         raise ValueError('Select files and enter a commit message.')
@@ -296,7 +311,7 @@ def commit(scope, paths, fresh, message, expected):
     if fresh:
         git('add', '--intent-to-add', '--', *fresh)
     try:
-        git('commit', '--only', '-m', message, '--', *paths)
+        git('commit', '--only', '-m', message, '--', *(':(literal)' + path for path in paths), literal=False)
     except ValueError as e:
         if fresh:
             raise ValueError(f'{e} New files may remain marked intent-to-add.') from e

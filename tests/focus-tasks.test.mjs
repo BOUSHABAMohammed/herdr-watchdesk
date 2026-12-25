@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
-import { calls, pane, reset, timer } from './focus-host.mjs'
+import { calls, pane, reset, settle, timer } from './focus-host.mjs'
 
 register('./focus-host.mjs', import.meta.url)
 const { default: Focus } = await import('../mods/herdr-watchdesk/main.js')
@@ -36,6 +36,40 @@ beforeEach(() => {
   view = new Focus()
   view.init({}, cx)
   view.state.folds = { s: false, t: false, u: true }
+})
+
+test('panel width follows each space without saving stale resize frames', t => {
+  const storage = new Map([['git.panel.width:b', '410']])
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value),
+  } })
+  t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage)
+  const strip = new Strip()
+  const paint = (id, px, hidden = false) => strip.syncPanelWidth({ id }, { size: { px }, hidden }, cx)
+  paint('a', 520)
+  assert.deepEqual(calls, [])
+  paint('a', 520)
+  paint('b', 520)
+  paint('b', 520)
+  assert.equal(storage.get('git.panel.width:b'), '410')
+  paint('a', 520) // Return before B's resize arrives.
+  paint('a', 520)
+  paint('a', 410)
+  assert.equal(storage.get('git.panel.width:a'), '520')
+  assert.deepEqual(calls, [['layout.resize', { id: 'panel', px: 410 }], ['layout.resize', { id: 'panel', px: 520 }]])
+  paint('a', 520)
+  settle(cx)
+  paint('a', 310, true)
+  assert.equal(storage.get('git.panel.width:a'), '520')
+  paint('a', 470)
+  assert.equal(storage.get('git.panel.width:a'), '470')
+  paint('b', 470)
+  settle(cx) // A rejected resize must not replace the saved width or block later drags.
+  paint('b', 470)
+  assert.equal(storage.get('git.panel.width:b'), '410')
+  paint('b', 435)
+  assert.equal(storage.get('git.panel.width:b'), '435')
 })
 
 test('one live pane borrows its conversation title, not a permanent rename; shells keep Task N', () => {
