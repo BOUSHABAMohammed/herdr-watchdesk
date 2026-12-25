@@ -36,7 +36,8 @@ function change(v, mode, idea = undefined, cx = undefined) {
   } else if (mode === 'template') {
     v.text.set_value(v.data.template)
   } else {
-    v.text.set_value(resolvePrompt(v.data.template, idea))
+    v.text.set_value(v.data.draft?.prompt ?? resolvePrompt(v.data.template, idea))
+    if (v.data.copyOnly) return
     v.agent = v.agents = null
     const input = v.text
     cx.spawn(async c => {
@@ -53,7 +54,7 @@ function change(v, mode, idea = undefined, cx = undefined) {
 }
 
 function submit(v) {
-  if (v.finished) return
+  if (v.finished || v.data.copyOnly) return
   const data = { space: v.space, rev: v.idea?.rev }
   if (v.mode === 'template') {
     data.template = v.text.value()
@@ -114,6 +115,9 @@ export function ideasView(v) {
   } else if (v.mode === 'delete') {
     title = 'Delete this idea permanently?'
     body.child(note(v, v.idea.title))
+  } else if (v.data.copyOnly) {
+    title = 'Unsent prompt · ' + project.label
+    body.child(note(v, project.folder)).child(area(v, 'prompt'))
   } else {
     title = 'Start from idea · ' + project.label
     body.child(note(v, project.folder))
@@ -123,7 +127,7 @@ export function ideasView(v) {
       () => { v.agent = p }, v.agent === p ? 'primary' : 'plain'))
     body.child(bar).child(area(v, 'prompt')).child(note(v, 'Starting a new task removes this idea. No history is kept.'))
   }
-  if (v.mode !== 'list') buttons.push(button(v, 'confirm-idea', v.mode === 'delete' ? 'Delete' : v.mode === 'launch' ? 'Start' : 'Save',
+  if (v.mode !== 'list' && !v.data.copyOnly) buttons.push(button(v, 'confirm-idea', v.mode === 'delete' ? 'Delete' : v.mode === 'launch' ? 'Start' : 'Save',
     () => submit(v), v.mode === 'delete' ? 'danger' : 'primary'))
   return shell(v, title, body, buttons, undefined, [v.error, v.t.ansi1])
 }

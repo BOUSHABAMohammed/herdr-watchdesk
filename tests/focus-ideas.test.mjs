@@ -191,6 +191,82 @@ for (const reason of ['busy', 'changed repository', 'agent missing']) test('refu
   assert.equal(calls.some(([name]) => name === 'tab.new'), false)
 })
 
+for (const launchPrompt of [false, true]) test('a delayed failure preserves the ' + (launchPrompt ? 'prompt' : 'draft') + ' without replacing the next dialog', async () => {
+  await capture()
+  const d = list()
+  if (launchPrompt) {
+    d.click('launch-' + d.copy.data.list[0].rev)
+    await settle()
+    d.click('agent-pi')
+  } else {
+    d.click('new-idea')
+    d.copy.title.set_value('Important')
+  }
+  d.copy.text.set_value('Keep this text')
+  let reject
+  pane.exec = () => new Promise((_, fail) => { reject = fail })
+  d.click('confirm-idea')
+  while (!reject) await new Promise(resolve => setImmediate(resolve))
+  v.command('idea', cx)
+  const next = modal()
+  next.copy.title.set_value('Another draft')
+  reject(Error('offline'))
+  await settle()
+  assert.equal(calls.filter(([name]) => name === 'overlay').at(-1)[1], next.spec)
+  assert.equal(next.copy.title.value(), 'Another draft')
+  next.click('cancel')
+  v.command('idea', cx)
+  const retry = modal()
+  await settle()
+  assert.equal(retry.copy.text.value(), 'Keep this text')
+  assert.equal(retry.copy.mode, launchPrompt ? 'launch' : 'edit')
+  assert.ok(![...saved.values()].join('').includes('Keep this text'))
+})
+
+test('a changed folder requires a fresh explicit choice before saving', async () => {
+  v.command('idea', cx)
+  const d = modal()
+  d.copy.title.set_value('Which project?')
+  pane.spaces[0].folder = '/other'
+  d.click('confirm-idea')
+  await settle()
+  const retry = modal()
+  assert.equal(retry.copy.space, undefined)
+  retry.click('confirm-idea')
+  assert.ok(retry.copy.error)
+  retry.click('destination-main')
+  retry.click('confirm-idea')
+  await settle()
+  assert.ok([...saved].some(([k, val]) => k.includes('/clone/.git') && val.includes('Which project?')))
+})
+
+test('a stale edit after handoff can be saved as a new idea', async () => {
+  const rev = await launch()
+  const d = list()
+  d.click('edit-' + rev)
+  d.copy.title.set_value('Follow up')
+  handoff(v.launch.commands[0])
+  d.click('confirm-idea')
+  await settle()
+  const retry = modal()
+  assert.match(retry.copy.error, /new idea/i)
+  assert.equal(retry.copy.idea, undefined)
+  retry.click('confirm-idea')
+  await settle()
+  assert.equal(list().copy.data.list[0].title, 'Follow up')
+})
+
+test('filtered roots from archived tabs do not invalidate unchanged destinations', async () => {
+  await capture()
+  const { spaceTree } = await import('../mods/herdr-watchdesk/archivedTabs.js')
+  const links = new Map([['archived', { id: 'archived', hidden: true }]])
+  const targets = v.ideaTargets
+  pane.checking = false
+  v.model = spaceTree(v.model, links)
+  refreshIdeas(v, cx)
+  assert.equal(v.ideaTargets, targets)
+})
+
 test('a live matching launch removes only the handed-off revision, with no history', async () => {
   await launch()
   const start = calls.find(([name]) => name === 'tab.new')[1]
@@ -225,12 +301,17 @@ test('separate machines, fallback only outside Git, never on a timeout', async (
   const initialized = await repository(space)
   pane.exec = () => git('--path-format=absolute\n.git')
   await assert.rejects(repository(space), /Git 2.31/)
-  pane.exec = (cmd, args) => {
+  pane.exec = (cmd, args, options) => {
+    if (cmd === 'pwd') {
+      assert.deepEqual(args, ['-P'])
+      return git(options.cwd === '/symlink' ? '/main' : options.cwd)
+    }
     assert.equal(cmd, 'env')
     assert.deepEqual(args.slice(0, 2), ['LC_ALL=C', 'git'])
     return { code: 128, stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git' }
   }
   assert.equal(await repository(space), initialized)
+  assert.equal(await repository({ folder: '/symlink' }), initialized)
   assert.notEqual(await repository(space), await repository({ folder: '/other' }))
   pane.exec = () => ({ code: 128, stdout: '', stderr: 'fatal: not a git repository: /old/.git/worktrees/beta' })
   await assert.rejects(repository(space))

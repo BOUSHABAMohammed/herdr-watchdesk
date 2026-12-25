@@ -1,6 +1,7 @@
 import { hc, machines, notify, panes, run, spaces, terminals } from 'herdr'
 import { ensureTerminal, keepSpaces } from './keepSpace.js'
 import { roleKey } from './supervision.js'
+import { showTasks } from './reviewStack.js'
 import { memberIds } from './colors.js'
 import { isPinned, shownFolder, visibleProjects } from './projects.js'
 import { spaceLabels } from './presentation.js'
@@ -498,6 +499,7 @@ function settle(v, done, dest, focus, whole) {
   if (!whole) v.state.folds[dest.tab] = false
   if (v.query) v.clear()
   v.state.concentrate = null
+  showTasks()
   run('space.select', { id: dest.space })
   run('tab.select', { id: dest.tab })
   if (target.toPane) run('pane.focus', { pane: target.toPane })

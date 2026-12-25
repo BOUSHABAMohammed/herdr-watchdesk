@@ -15,6 +15,36 @@ test('close shortcuts leave a visible Git review without closing its hidden task
     assert.deepEqual(calls.at(-1), ['layout.select', { stack: 'review-stack', child: 'main' }])
   }
 })
+test('sidebar navigation reveals a covered terminal before focus, without dismissing the saved review', () => {
+  pane.layout = { children: [{ id: 'review-stack', type: 'stack', active: 'review-preview' }] }
+  pane.shared = { 'watchdesk.git.selection': 'saved' }
+  pane.options.horizontal = false
+  pane.panes[1].tab = 'first'
+  pane.terminals[1].status = 'blocked'
+  draw()
+  const select = ['layout.select', { stack: 'review-stack', child: 'main' }]
+  for (const [i, command] of [
+    [sidebar.model.tabs.get('first'), ['tab.select', { id: 'first' }]],
+    [sidebar.model.items.get('x'), ['pane.focus', { pane: 'p0' }]],
+    [sidebar.model.items.get('y'), ['pane.focus', { pane: 'p1' }]],
+    [sidebar.model.tabs.get('second'), ['tab.select', { id: 'second' }]],
+    [sidebar.model.roots[0], ['space.select', { id: 's' }]],
+  ]) {
+    calls.length = 0
+    sidebar.activate({ kind: 'node', i }, cx)
+    assert.deepEqual(calls, [select, command])
+  }
+  sidebar.change('Inbox')
+  draw()
+  calls.length = 0
+  sidebar.activate(sidebar.list.find(r => r.i?.id === 'y'), cx)
+  assert.deepEqual(calls.slice(0, 2), [select, ['pane.focus', { pane: 'p1' }]])
+  assert.equal(pane.shared['watchdesk.git.selection'], 'saved')
+  calls.length = 0
+  sidebar.activate({ kind: 'node', i: { id: 'helper' } }, cx)
+  assert.deepEqual(calls, [['terminal.peek', { terminal: 'helper' }]])
+})
+
 let sidebar, modal, focused, stopped
 const cx = {
   focus_handle() {

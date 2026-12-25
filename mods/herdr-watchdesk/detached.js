@@ -1,3 +1,4 @@
+import { showTasks } from './reviewStack.js'
 import { agents, checking, exec, machines, openOverlay, panes, run, settings, spaces, terminals } from 'herdr'
 import { hasUnseenBookmark, recordSeenTurn } from './history.js'
 import { snapshot } from './model.js'
@@ -263,6 +264,7 @@ export function peek(d, state) {
 export function reattach(d, state) {
   if (!current(d, state)) return
   const machine = d.machine ?? null
+  showTasks()
   if (!spaces().some(s => (s.machine ?? null) === machine))
     run('space.new', { folder: d.cwd || undefined, ...(machine ? { machine } : {}) })
   run('terminal.keep', { terminal: d.id })

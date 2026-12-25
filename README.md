@@ -11,6 +11,7 @@ Supervise coding agents and review their changes in Herdr. Open a diff beside th
 
 - **Tasks** keep a single conversation on one row. Split the pane or name the task to show the group. The active pane stays highlighted in its space’s color, even when you hover elsewhere.
 
+- **[Ideas](GUIDE.md#ideas)** keeps a local list per repository across linked worktrees. Press **B** in the sidebar to capture an idea, then use the lightbulb to start an agent task.
 - **Spaces** lets you drag running local tasks and panes between projects, pin important work, and color or fold groups.
 - **[Keep spaces open](GUIDE.md#keep-spaces-open)** starts a fresh terminal when you close the last task in Watchdesk. Spaces sharing a folder appear separately by default. Click **×** on the space row to close the whole space.
 - **Agents** shows who’s working, waiting or finished. A **Done** badge marks finished work you haven’t read and clears when Herdr marks it as seen. Click it to open the agent.

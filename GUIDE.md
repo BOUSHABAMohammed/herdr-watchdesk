@@ -12,7 +12,7 @@ Supervise coding-agent teams across projects inside Herdr. It covers the whole l
 
 ![The same checkout task as a single conversation, a named group with two Done badges and a folded task showing 2 done](preview.png)
 
-The screenshot shows three sidebar views side by side using fictional data. In daily use, one sidebar sits beside your terminals.
+This v1.5.0 example shows three sidebar views side by side using fictional data. In v1.6.0, expanded rows omit repeated status totals, and only projects with saved ideas show a lightbulb. In daily use, one sidebar sits beside your terminals.
 
 ## Keep spaces open
 
@@ -33,6 +33,8 @@ Press **B** on an outlined project or task, right-click a space → **Capture id
 Ideas stay in local Watchdesk storage, not the repository. Repository detection uses Git 2.31 or newer on the destination machine (`env` on Unix, Windows PowerShell on Windows). Linked Git worktrees share a list on the same machine; separate clones and non-Git folders have separate lists. The project follows the folder shown for the space. Moving the folder can disconnect it from its saved list. Each list is limited to 768 KiB; existing ideas are never evicted to make room.
 
 **Settings → Ideas · Launch prompt…** defaults to `{{idea}}` (title, then description after a blank line). Use that placeholder once. **Start…** lets you choose an installed direct Pi, Claude Code or Codex launcher and edit the resolved prompt for this launch only. Commands and skills depend on the chosen agent. The prompt is a process argument on the selected machine; don't include secrets.
+
+If a save fails, Watchdesk restores the draft. If another dialog is already open, use **Capture idea** again to recover it before reloading the sidebar. Unsaved drafts are held only in memory. Check the destination again if a project moved. If an idea changed or was launched while you were editing, you can save the edit as a new idea instead of overwriting anything.
 
 A verified new agent task removes the idea permanently, not when the agent finishes. This verifies the launch command, not authentication, skill activation or a model response. If the launch is uncertain, check the task before retrying. Cancel keeps the idea; manual deletion requires confirmation. There is no Ideas history.
 

@@ -12,9 +12,11 @@ companion guide is `~/.config/herdr-app/release/DEVELOPMENT.md`.
   back up the affected beta files, preserve beta-specific IDs, paths and state
   keys, check the staged mods and verify the running layout and errors afterward.
   Do not use the stable installer to update beta.
-- At feature freeze, create the release candidate from the tested integration
-  commit and update this note. Keep `main` and the stable installation unchanged
-  until the maintainer approves promotion. Publishing requires separate approval.
+- Feature freeze: `rc/v1.6.0-rc.1` is reserved for the tested integration
+  commit. Keep the candidate fixed; make corrections on `beta/v1.6.0` and cut
+  a new candidate after testing. Keep `main` and the stable installation
+  unchanged until the maintainer approves promotion. Publishing requires
+  separate approval.
 
 ## Protect the everyday installation
 

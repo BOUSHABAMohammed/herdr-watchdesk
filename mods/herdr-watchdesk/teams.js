@@ -1,3 +1,4 @@
+import { showTasks } from './reviewStack.js'
 import { knownAgents, notify, panes, run, spaces } from 'herdr'
 import { openDialog } from './dialog.js'
 import { tabLabel } from './model.js'
@@ -209,6 +210,7 @@ export function advanceTeam(v, cx) {
       wait(job, cx)
       // The folder shown when picked, whatever the space's terminals did since. Splits inherit it.
       const folder = job.folder ? { folder: job.folder } : {}
+      showTasks()
       run('tab.new', { space: job.space, ...folder, name: job.tempName, argv: job.commands[0] })
       job.sent = true
     } else step(v, job, cx)

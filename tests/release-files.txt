@@ -108,6 +108,7 @@ mods/herdr-watchdesk/projects.js
 mods/herdr-watchdesk/python.js
 mods/herdr-watchdesk/quit_pi.py
 mods/herdr-watchdesk/reader.js
+mods/herdr-watchdesk/reviewStack.js
 mods/herdr-watchdesk/rows.js
 mods/herdr-watchdesk/shutdown.js
 mods/herdr-watchdesk/split.js

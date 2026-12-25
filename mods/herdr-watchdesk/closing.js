@@ -1,5 +1,6 @@
 import { hasOlderUnread, hasUnseenBookmark } from './history.js'
-import { agents, run, layout, layoutOptions, machines, notify, openOverlay, panes, settings, setShared, spaces, terminals } from 'herdr'
+import { reviewVisible } from './reviewStack.js'
+import { agents, run, layoutOptions, machines, notify, openOverlay, panes, settings, setShared, spaces, terminals } from 'herdr'
 import { keepSpaces } from './keepSpace.js'
 import { translate } from './strings.js'
 import { idleGuard } from './idleGuard.js'
@@ -320,18 +321,12 @@ function agentNotes(info, item, tab, state, agent) {
 
 // Keys resolve the active target once. Buttons and menus always pass an explicit ID.
 /** @param {string} command @param {Function} load */
-function reviewing(node) {
-  if (!node || node.hidden) return false
-  if (node.id === 'review-stack' && node.active === 'review-preview') return true
-  return node.children?.some(child => (node.type !== 'stack' || child.id === node.active) && reviewing(child))
-}
-
 export function closeCommand(command, load) {
   const match = /^close-(tab|pane)(?::(.+))?$/.exec(command)
   if (!match) return
   const [, kind, id] = match
   // Untargeted shortcuts belong to the visible review, never its hidden terminal.
-  if (!id && reviewing(layout())) {
+  if (!id && reviewVisible()) {
     try { setShared('watchdesk.git.selection', null) } catch { /* Close even when storage is full. */ }
     return run('layout.select', { stack: 'review-stack', child: 'main' })
   }

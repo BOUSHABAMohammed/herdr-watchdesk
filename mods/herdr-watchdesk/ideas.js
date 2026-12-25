@@ -60,8 +60,15 @@ export async function repository(space) {
     return identity(space.machine, path)
   }
   // Use the prospective common directory, so a later git init keeps this folder's ideas.
-  if (result.code === 128 && /^fatal: not a git repository \(/i.test(result.stderr))
-    return identity(space.machine, space.folder.replace(/\/$/, '') + '/.git')
+  if (result.code === 128 && /^fatal: not a git repository \(/i.test(result.stderr)) {
+    let folder = space.folder
+    if (!windows) {
+      const physical = await exec('pwd', ['-P'], options)
+      folder = physical.stdout.replace(/\n$/, '')
+      if (physical.code !== 0 || !folder.startsWith('/') || /[\r\n]/.test(folder)) throw Error('Cannot resolve the project folder.')
+    }
+    return identity(space.machine, folder.replace(/\/$/, '') + '/.git')
+  }
   throw Error('Could not identify the repository.')
 }
 
@@ -85,8 +92,10 @@ export function refreshIdeas(v, cx) {
   if (!v.ideasEnabled) return
   const cache = v.ideaCache ??= new Map()
   const live = new Set()
-  if (v.ideaRoots !== v.model.roots || v.ideaHidden !== v.state.hiddenSpaces.join('\n')) {
-    v.ideaRoots = v.model.roots
+  // The filtered tree is rebuilt for archived tabs even when all destinations are unchanged.
+  const roots = v.modelCache?.model.roots ?? v.model.roots
+  if (v.ideaRoots !== roots || v.ideaHidden !== v.state.hiddenSpaces.join('\n')) {
+    v.ideaRoots = roots
     v.ideaHidden = v.state.hiddenSpaces.join('\n')
     v.ideaTargets = destinations(v)
   }
@@ -127,6 +136,12 @@ function store(v, key, list) {
 }
 
 export function openIdeas(v, row, mode = 'list') {
+  if (mode === 'edit' && v.failedIdeas?.length) {
+    const failed = v.failedIdeas[0]
+    restoreDraft(v, failed)
+    v.failedIdeas.shift()
+    return
+  }
   const id = row?.targetId || row?.id
   const choices = destinations(v, id)
   const target = choices.find(s => id ? s.id === id : s.active)
@@ -145,6 +160,26 @@ function show(v, data, key) {
   openDialog(v, 'ideas', data, (reply, cx) => handle(v, reply, data, key, cx))
 }
 
+// Rebuild choices at recovery time. Never retarget a launch or overwrite a newer revision.
+function restoreDraft(v, { space, key, original, draft, error, stale, changedRepo }) {
+  const choices = destinations(v, space.id)
+  const moved = changedRepo || !choices.some(s => s.id === space.id && s.ref === space.ref)
+  const launch = !!draft.start
+  const detached = moved || stale
+  if (detached && launch) {
+    // Keep the original destination visible for copying, but don't offer an unsafe retry.
+    show(v, { mode: 'launch', choices: [space], space: space.id, list: [original], draft,
+      copyOnly: true, error: 'Project or idea changed. Copy the prompt and reopen Ideas.' }, key)
+    return
+  }
+  if (detached) {
+    draft = { title: draft.title, description: draft.description }
+    error = (original ? 'Save as a new idea. ' : '') + (moved ? 'Project changed. Choose a project.' : error)
+  }
+  show(v, { mode: launch ? 'launch' : 'edit', choices, space: moved ? undefined : space.id,
+    list: draft.rev ? [original] : [], draft, error }, key)
+}
+
 function handle(v, reply, data, key, cx) {
   // Ideas dialogs submit only once. Release the list and invalidate duplicate replies.
   const dialog = v.dialog = { nonce: revision(), onReply() {} }
@@ -159,9 +194,14 @@ function handle(v, reply, data, key, cx) {
   const original = data.list.find(i => i.rev === reply.rev)
   if (!space || (reply.rev && (!original || space.id !== data.space))) return warn('Project or idea changed.')
   // Only reopen before a tab has been requested, and never over a newer dialog.
-  const retry = error => {
-    if (reply.delete || v.dialog !== dialog) return warn(error)
-    show(v, { ...data, mode: reply.start ? 'launch' : 'edit', space: space.id, draft: reply, error }, key)
+  const retry = (error, changes = {}) => {
+    if (reply.delete) return warn(error)
+    const failed = { space, key, original, draft: reply, error, ...changes }
+    if (v.dialog === dialog) return restoreDraft(v, failed)
+    // Never replace a newer dialog. Failed drafts live in memory only, until next capture.
+    v.failedIdeas ??= []
+    v.failedIdeas.push(failed)
+    warn(error + ' Open Capture idea to recover your draft.')
   }
   if (reply.start && v.launch) return retry('Another task is starting. Idea kept.')
   const job = reply.start ? { idea: true, index: 0, space: space.id, machine: space.machine, folder: space.folder } : null
@@ -173,12 +213,16 @@ function handle(v, reply, data, key, cx) {
       const current = await repository(space)
       if (reply.rev && current !== key) {
         v.ideaCache?.delete(space.ref)
-        throw Error('Repository changed. Reopen Ideas.')
+        if (job && v.launch === job) v.launch = null
+        return retry('Repository changed. Reopen Ideas.', { changedRepo: true })
       }
       if (!destinations(v, space.id).some(s => s.id === space.id && s.ref === space.ref)) throw Error('Project changed.')
       const list = read(current)
       const at = list.findIndex(i => i.rev === reply.rev)
-      if (original && at < 0) throw Error('Idea changed.')
+      if (original && at < 0) {
+        if (job && v.launch === job) v.launch = null
+        return retry('Idea changed.', { stale: true })
+      }
       if (job) {
         job.commands = [command]
         job.complete = () => removeLaunched(v, current, original.rev)

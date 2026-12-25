@@ -2,6 +2,7 @@ import { div } from 'gpui-kit'
 import { h_flex, v_flex } from 'gpui-base'
 import { closeOverlay, knownAgents, openOverlay, panes, run, spaces, theme } from 'herdr'
 import { shownFolder } from './projects.js'
+import { showTasks } from './reviewStack.js'
 import { startsIn } from './presentation.js'
 
 export function chooseAgent(space, language) {
@@ -56,6 +57,9 @@ function agentChoice(agent, space, folder, close, t) {
     .hover((s) => s.bg(t.hover)).child(agent.name).on_click(() => {
       close()
       // In the folder the space showed when this list opened.
-      if (spaces().some((s) => s.id === space)) run('tab.new', { space, ...(folder ? { folder } : {}), argv: agent.run })
+      if (spaces().some((s) => s.id === space)) {
+        showTasks()
+        run('tab.new', { space, ...(folder ? { folder } : {}), argv: agent.run })
+      }
     })
 }

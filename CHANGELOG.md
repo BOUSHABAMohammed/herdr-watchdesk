@@ -8,6 +8,7 @@
 - Request a read-only independent review with Pi, Claude Code or Codex. Compare uncommitted changes, selected files, a branch, a commit or changes since a checkpoint. Preview the outgoing context before starting.
 - Approve correction requests separately. The optional macOS Pi companion can mirror verified replies and support one authorized follow-up check. Manual verification remains available.
 - Fold or unfold all folders and select whole files for local commits. Bulk selection is cancellable. Push requires confirmation and a supported same-name upstream.
+- Selecting a task or agent in the sidebar brings its terminal back in front of the center Review tab, even within the same task. The review remains available to reopen.
 - Check committed contents and modes before pushing. If hooks change the selection, keep the local commit and stop for review.
 
 ### Installation and migration
@@ -16,6 +17,9 @@
 - **Before opening the new layout:** automatic bookmarks now keep only the latest reply per agent. Older details are discarded without a backup. A warning preserves older unread status. Code rollback cannot recover discarded details. Manual archives and CLI histories are unchanged.
 
 ### Sidebar and performance
+
+- Capture **Ideas** with **B** in the sidebar or **Watchdesk · Capture idea** in the command palette. Linked worktrees share a local list. The lightbulb stays in place on hover and disappears when the list is empty.
+- Start an agent task from an idea with an editable prompt. Successful handoff removes the idea permanently; there is no Ideas history. Failed drafts can be recovered during the same sidebar session.
 
 - Reduced repeated work when terminal titles change or stored replies are unchanged. Large diffs now wrap styled text only for visible rows.
 - Expanded spaces, tasks and teams no longer repeat working, waiting and failed totals. Fold a branch to see its counts. Hidden working helpers still count on their nearest visible parent.

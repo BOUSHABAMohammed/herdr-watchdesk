@@ -1,3 +1,4 @@
+import { showTasks } from './reviewStack.js'
 import { openIdeas } from './ideas.js'
 import { openIdleReview } from './idleReview.js'
 import { keepHelper } from './keep.js'
@@ -38,13 +39,17 @@ export function occupies({ id, pane, tab, raw }, created = raw?.created_ms) {
 
 export function openItem(i, result, cx) {
   if (result?.olderUnread) return
-  if (i.kind) return run(i.kind + '.select', { id: i.targetId ?? i.id })
+  if (i.kind) {
+    showTasks()
+    return run(i.kind + '.select', { id: i.targetId ?? i.id })
+  }
   if (i.ended) return offerEndedReview(i, result)
   if (!i.pane) {
     run('terminal.peek', { terminal: i.id })
     if (result) offerReview(i, result)
     return
   }
+  showTasks()
   run('pane.focus', { pane: i.pane })
   if (!result) return
   if (!result.end) return offerReview(i, result)
@@ -74,6 +79,7 @@ function hideProject(view, item) {
 export function newTab(space) {
   const id = space.targetId ?? space.id
   if (!id || space.hidden || (space.spaceIds && !space.spaceIds.includes(id))) return
+  showTasks()
   run('tab.new', { space: id })
 }
 

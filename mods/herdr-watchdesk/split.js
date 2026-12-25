@@ -1,5 +1,6 @@
 import { machines, notify, panes, run, spaces, terminals } from 'herdr'
 import { tabLinks } from './archivedTabs.js'
+import { showTasks } from './reviewStack.js'
 import { hideTip } from './tips.js'
 
 // Side by side with a vertical divider, like the native Split right button.
@@ -43,6 +44,7 @@ export function splitFromRow(view, row, index, direction = splitDirection) {
       return
     }
     // An omitted pane targets global focus. Never select a tab or retry implicitly.
+    showTasks()
     run('pane.split', { direction, pane: row.source.pane })
     if (row.task) view.state.folds[task.id] = false
   } catch {

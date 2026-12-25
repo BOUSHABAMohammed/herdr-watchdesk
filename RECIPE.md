@@ -2,7 +2,7 @@
 
 Supervise coding agents across projects from a single sidebar. Find questions, inspect a helper and return to a folded tab without losing your place. This preview shows three of the sidebar pages together with sample projects.
 
-![Herdr Watchdesk](preview.png)
+![Herdr Watchdesk with a split Git review and a draft question](git-review.png)
 
 ## What you see
 
