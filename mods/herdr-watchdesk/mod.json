@@ -3,6 +3,10 @@
   "focusable": true,
   "palette": [
     {
+      "title": "Watchdesk · Capture idea",
+      "command": "herdr-watchdesk.idea"
+    },
+    {
       "title": "Watchdesk · Review idle agents",
       "command": "herdr-watchdesk.idle-review"
     },

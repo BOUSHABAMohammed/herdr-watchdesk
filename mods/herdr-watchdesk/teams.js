@@ -113,6 +113,7 @@ function cancel(v, body = 'Check installed programs and the target task. Existin
   defer = fn => fn()) {
   const job = v.launch
   v.launch = null
+  if (job?.idea) return notify({ title: 'Launch unconfirmed · Idea kept', body: 'Check the project before starting it again.' })
   if (job?.tab) body += ' Started panes stay in the task named “' + job.tempName + '”.'
   notify({ title: 'Team launch stopped', body })
   // Only while no tab was asked for: after that, a second Start could run the task twice.
@@ -173,6 +174,14 @@ function step(v, job, cx) {
   if (added.length !== 1 || tab.members.length !== job.index + 1) return cancel(v)
   const item = v.model.items.get(added[0].terminal)
   if (!item || item.tab !== job.tab || !matchesCommand(item.raw, job.commands[job.index])) return
+  if (job.idea) {
+    if (item.ended) return cancel(v)
+    if (!item.agent) return
+    v.launch = null
+    job.complete()
+    run('tab.rename', { id: job.tab, name: 'Idea' })
+    return
+  }
   const role = job.team.roles[job.index]
   const roles = v.state.roles ??= {}
   // The program key lets the role show while this agent is still starting.
@@ -196,7 +205,7 @@ export function advanceTeam(v, cx) {
       if (!v.model.roots.some(s => s.id === job.space && s.machine === job.machine)) return stop()
       job.before = new Set(v.model.tabs.keys())
       job.seen = new Set()
-      job.tempName = job.team.name + ' · starting ' + nonce()
+      job.tempName = (job.idea ? 'Idea' : job.team.name) + ' · starting ' + nonce()
       wait(job, cx)
       // The folder shown when picked, whatever the space's terminals did since. Splits inherit it.
       const folder = job.folder ? { folder: job.folder } : {}

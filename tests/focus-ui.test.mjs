@@ -94,9 +94,10 @@ test('space menu fits Hide and Show details with bottom padding when the window 
   assert.equal(panel().maxHeight, 360) // no native viewport during checks
   viewportHost(t, 1000, 800)
   const menu = panel()
-  assert.ok(menu.maxHeight >= 420, 'allow the heading, twelve 26px actions and padding')
+  assert.ok(menu.maxHeight >= 420, 'allow the heading, thirteen 26px actions and padding')
   assert.equal(menu.paddingY, 8)
-  assert.equal(menu.childNodes.length, 13)
+  assert.equal(menu.childNodes.length, 14)
+  assert.ok(find(menu, 'action-Capture idea…'))
   assert.deepEqual(menu.childNodes.slice(-2).map(item => item.elementId), ['action-Hide from Spaces', 'action-Show details'])
 })
 
@@ -119,7 +120,7 @@ test('short zoomed menus scroll to keyboard choices and reset when reopened', t 
   assert.equal(view.choice, 'New discussion…')
   key('escape')
   line('t').rightDown({}, cx)
-  assert.deepEqual(requests, [12, 11, 12, 1, 0])
+  assert.deepEqual(requests, [13, 12, 13, 1, 0])
 })
 
 test('one anchored menu across Inbox and live groups, safe dismissal on outside press, Escape and regrouping', () => {

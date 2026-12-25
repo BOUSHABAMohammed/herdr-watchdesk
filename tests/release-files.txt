@@ -90,6 +90,8 @@ mods/herdr-watchdesk/discussion.js
 mods/herdr-watchdesk/drag.js
 mods/herdr-watchdesk/eye.svg
 mods/herdr-watchdesk/history.js
+mods/herdr-watchdesk/ideas.js
+mods/herdr-watchdesk/ideasDialog.js
 mods/herdr-watchdesk/idleGuard.js
 mods/herdr-watchdesk/idleReview.js
 mods/herdr-watchdesk/keep.js
@@ -147,6 +149,7 @@ tests/focus-git-verification.test.mjs
 tests/focus-git.test.mjs
 tests/focus-hidden.test.mjs
 tests/focus-host.mjs
+tests/focus-ideas.test.mjs
 tests/focus-idle-review.test.mjs
 tests/focus-input.test.mjs
 tests/focus-keep-space.test.mjs

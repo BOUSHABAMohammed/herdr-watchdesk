@@ -50,6 +50,8 @@ const french = {
   'Open': 'Ouvrir',
   'Filter': 'Filtrer',
   'Previous or next view': 'Vue précédente ou suivante',
+  'Capture an idea': 'Noter une idée', 'Capture idea…': 'Noter une idée…',
+  'Ideas · Launch prompt…': 'Idées · Message de lancement…',
   'Next agent that needs you': 'Prochain agent qui vous attend',
   'New task in the space': 'Nouvelle tâche dans l’espace',
   'Split the task': 'Diviser la tâche',

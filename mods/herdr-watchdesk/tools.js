@@ -7,6 +7,7 @@ import { h_flex, v_flex } from 'gpui-base'
 import { roleKey, projectKey, snoozed, toggleSnooze } from './supervision.js'
 import { openHistory } from './conversations.js'
 import { openDialog, tones } from './dialog.js'
+import { openIdeas } from './ideas.js'
 import { NAME_LIMIT, openTeams, saveTeam } from './teams.js'
 
 const line = () => h_flex().items_center().flex_none().gap(4)
@@ -62,6 +63,7 @@ function projectActions(v, i) {
     [muted[key] ? 'Unmute notifications' : 'Mute notifications', () => {
       if (!departed(v, i)) v.state.muted = { ...muted, [key]: !muted[key] }
     }],
+    ['Capture idea…', whileCurrent(v, i, () => openIdeas(v, i, 'edit'))],
     ['Start team…', whileCurrent(v, i, () => openTeams(v, i))],
   ]
 }

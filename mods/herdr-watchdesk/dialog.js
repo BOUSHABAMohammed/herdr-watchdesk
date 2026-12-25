@@ -2,6 +2,7 @@ import { div } from 'gpui-kit'
 import { h_flex, v_flex, Input, InputState, ScrollHandle } from 'gpui-base'
 import { closeOverlay, openOverlay, run, settings, theme } from 'herdr'
 import { hideTip } from './tips.js'
+import { ideasView, initIdeas } from './ideasDialog.js'
 import { initTeams, teamsView } from './teamsDialog.js'
 import { translate } from './strings.js'
 import { NAME_LIMIT } from './teams.js'
@@ -9,7 +10,7 @@ import { NAME_LIMIT } from './teams.js'
 // One centered dialog at a time. A dialog is another copy of the mod with its own storage, so
 // it only shows the data it was given and replies with a command. The sidebar owns every change.
 const COMMAND = 'herdr-watchdesk.dialog:'
-const sizes = { choices: [400, 520], role: [420, 280], activity: [560, 520], shortcuts: [460, 600], teams: [600, 620] }
+const sizes = { ideas: [510, 430], choices: [400, 520], role: [420, 280], activity: [560, 520], shortcuts: [460, 600], teams: [600, 620] }
 
 /** @param {any} v @param {string} kind @param {object} data @param {(reply: any, cx: any) => void} onReply */
 export function openDialog(v, kind, data, onReply = () => {}) {
@@ -52,6 +53,7 @@ export function initDialog(view, data, cx) {
   view.handle.focus()
   if (data.kind === 'choices') view.at = Math.max(0, data.choices.findIndex(c => c.checked))
   if (data.kind === 'role') initRole(view)
+  if (data.kind === 'ideas') initIdeas(view, cx)
   if (data.kind === 'teams') initTeams(view, cx)
 }
 
@@ -103,7 +105,7 @@ export function shell(view, title, body, buttons, onKey = undefined, alert = und
   return box
 }
 
-const views = { choices: choicesView, role: roleView, activity: activityView, shortcuts: shortcutsView, teams: teamsView }
+const views = { ideas: ideasView, choices: choicesView, role: roleView, activity: activityView, shortcuts: shortcutsView, teams: teamsView }
 
 export function dialogView(view, { dialog, overlay }, cx) {
   view.t = /** @type {Record<string, `#${string}`>} */ (theme())
@@ -213,7 +215,7 @@ function activityView(view, data) {
 // --- Keyboard reference.
 const shortcuts = [
   ['↑ ↓ ← → Space', 'Move, fold and expand'], ['Enter', 'Open'], ['/', 'Filter'], ['[ ]', 'Previous or next view'],
-  ['N', 'Next agent that needs you'], ['T', 'New task in the space'], ['V', 'Split the task'],
+  ['B', 'Capture an idea'], ['N', 'Next agent that needs you'], ['T', 'New task in the space'], ['V', 'Split the task'],
   ['R', 'Rename'], ['M', 'Move to another space'], ['P', 'Pin or unpin'], ['X', 'Close the task or pane'],
   ['Z / ⇧Z', 'Fold this space / all spaces'], ['⌥↑ ⌥↓', 'Reorder'], ['I', 'Details'], ['PgUp PgDn', 'Scroll the details'],
   ['H', 'Conversation history'], ['⇧F10', 'Row menu'], ['?', 'This list'],

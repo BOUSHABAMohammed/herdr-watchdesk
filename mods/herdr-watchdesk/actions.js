@@ -1,3 +1,4 @@
+import { openIdeas } from './ideas.js'
 import { openIdleReview } from './idleReview.js'
 import { keepHelper } from './keep.js'
 import { extraActions } from './tools.js'
@@ -216,6 +217,7 @@ export function settingsActions(view) {
     ['Review idle agents…', () => openIdleReview(view)],
     ...(Object.values(view.state.records || {}).some(hasOlderUnread)
       ? [['Acknowledge older replies…', () => olderReplies(view)]] : []),
+    ['Ideas · Launch prompt…', () => openIdeas(view, null, 'template')],
     ['Keyboard shortcuts', () => openDialog(view, 'shortcuts', {})],
     ['Hidden Spaces', () => view.change('Hidden Spaces')],
     ['Conversation history', () => openHistory(undefined, view)],
@@ -380,7 +382,10 @@ export function keydown(view, e, cx) {
     const next = pages.indexOf(view.state.page) + (k === ']' ? 1 : -1)
     view.change(pages[(next + pages.length) % pages.length])
   } else if (k === 'h' && plainKey(e)) openHistory(undefined, view)
-  else if (k === 'n' && plainKey(e)) view.nextRequest()
+  else if (k === 'b' && plainKey(e)) {
+    const space = i?.kind === 'space' ? i : i?.space || view.model.tabs.get(i?.tab)?.space
+    if (!e.is_held) openIdeas(view, space, 'edit')
+  } else if (k === 'n' && plainKey(e)) view.nextRequest()
   else if (k === '?' || k === '/' && e.modifiers?.shift) openDialog(view, 'shortcuts', {})
   else if (k === '/') view.input.focus()
   else if ((k === 'down' || k === 'up') && e.modifiers?.alt && !e.modifiers?.platform && !e.modifiers?.control) {

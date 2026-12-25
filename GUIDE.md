@@ -26,6 +26,16 @@ This setting is on by default under **Settings → Look → Keep spaces open**. 
 
 **New discussion…** in a space’s right-click menu lists the installed agents and shows the folder the new task will start in.
 
+## Ideas
+
+Press **B** on an outlined project or task, right-click a space → **Capture idea…**, or use **Watchdesk · Capture idea** in the command palette (`herdr-watchdesk.idea` for your own shortcut). Check the selected project, enter a title (200 characters) and optionally a description (4,000). Enter in the title saves. Click the lightbulb count on a project to edit, delete or start an idea. Empty projects show no bulb.
+
+Ideas stay in local Watchdesk storage, not the repository. Repository detection uses Git 2.31 or newer on the destination machine (`env` on Unix, Windows PowerShell on Windows). Linked Git worktrees share a list on the same machine; separate clones and non-Git folders have separate lists. The project follows the folder shown for the space. Moving the folder can disconnect it from its saved list. Each list is limited to 768 KiB; existing ideas are never evicted to make room.
+
+**Settings → Ideas · Launch prompt…** defaults to `{{idea}}` (title, then description after a blank line). Use that placeholder once. **Start…** lets you choose an installed direct Pi, Claude Code or Codex launcher and edit the resolved prompt for this launch only. Commands and skills depend on the chosen agent. The prompt is a process argument on the selected machine; don't include secrets.
+
+A verified new agent task removes the idea permanently, not when the agent finishes. This verifies the launch command, not authentication, skill activation or a model response. If the launch is uncertain, check the task before retrying. Cancel keeps the idea; manual deletion requires confirmation. There is no Ideas history.
+
 ## Hide and restore spaces
 
 Right-click a space and choose **Hide from Spaces**. This hides the sidebar row without closing tasks or stopping agents. A grouped row hides all its spaces together. Agents and Inbox still include hidden spaces.

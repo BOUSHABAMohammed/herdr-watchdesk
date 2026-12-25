@@ -1436,7 +1436,7 @@ test('a failed ended session offers Inspect, which opens what its row opens', as
 
 test('every key in the shortcuts list is handled, and detached agents have their own', async () => {
   const press = { '↑ ↓ ← → Space': ['up', 'down', 'left', 'right', 'space'], Enter: ['enter'], '/': ['/'],
-    '[ ]': ['[', ']'], N: ['n'], T: ['t', 's'], V: ['v', 'u'], R: ['r'], M: ['m', 'u'], P: ['p'], X: ['x', 'u'],
+    '[ ]': ['[', ']'], B: ['b'], N: ['n'], T: ['t', 's'], V: ['v', 'u'], R: ['r'], M: ['m', 'u'], P: ['p'], X: ['x', 'u'],
     'Z / ⇧Z': ['z', 's', ['z', { shift: true }]], '⌥↑ ⌥↓': [['up', { alt: true }], ['down', { alt: true }]],
     I: ['i'], 'PgUp PgDn': ['pageup', 'pagedown'], H: ['h'], '⇧F10': [['f10', { shift: true }]],
     '?': [['/', { shift: true }]], Esc: ['escape'] }

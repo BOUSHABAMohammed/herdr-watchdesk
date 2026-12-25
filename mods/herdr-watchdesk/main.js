@@ -1,5 +1,6 @@
 import { translate } from './strings.js'
 import { dialogReply, dialogView, initDialog } from './dialog.js'
+import { openIdeas, refreshIdeas } from './ideas.js'
 import { advanceTeam } from './teams.js'
 import { toolsPanel, inboxBar, teamsBar } from './tools.js'
 import { View, div } from 'gpui-kit'
@@ -188,6 +189,7 @@ export default class Focus extends View {
   command(name, cx) {
     if (name.startsWith('ack-older:')) return acknowledgeOlder(this, name.slice(10))
     if (name.startsWith('dialog:')) return dialogReply(this, name.slice(7), cx)
+    if (name === 'idea' && this.state) return openIdeas(this, null, 'edit')
     if (name === 'focus') return this.handle.focus()
     if (name === 'idle-review' && this.state) return openIdleReview(this)
     if (name === 'next') return this.nextRequest()
@@ -438,6 +440,7 @@ export default class Focus extends View {
     this.t = /** @type {Record<string, `#${string}`>} */ (theme())
     this.options = layoutOptions()
     this.update(cx)
+    refreshIdeas(this, cx)
     advanceTeam(this, cx)
     const body = this.treeBody()
     return this.sidebar(body)

@@ -3,6 +3,7 @@ import { counted, translate } from './strings.js'
 import { div, svg, image } from 'gpui-kit'
 import { h_flex, v_flex, Input, Popup } from 'gpui-base'
 import { selectedProject } from './supervision.js'
+import { ideaCount, openIdeas } from './ideas.js'
 import { home, run, settings } from 'herdr'
 import { splitDirection, splitFromRow } from './split.js'
 import { closeKind } from './closing.js'
@@ -519,6 +520,10 @@ function rowActions(v, b, r, index, info, space, close, key) {
       v.hoverRow = on ? key : null
       cx.notify()
     })
+  const count = canAdd && ideaCount(v, i)
+  if (count) b.child(button(v, 'ideas-' + i.id, '💡 ' + count, e => {
+    if (e.click_count <= 1 && v.list[index] === r) openIdeas(v, i)
+  }, v.t.foreground, 'Ideas · ' + count).flex_none().h(23).on_mouse_down('left', (_, cx) => cx.stop_propagation()))
   if (show && canAdd) b.child(spaceTabButton(v, r, index, info))
   if (show && space && i.hidden) b.child(restoreButton(v, i, index, info))
   if (show && canAdd && !v.narrow && !i.spaceIds) b.child(closeSpaceButton(v, r, index, info))
