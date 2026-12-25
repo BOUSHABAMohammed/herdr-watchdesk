@@ -176,3 +176,4 @@ tests/test_focus_git_commit.py
 tests/test_focus_git_reviewer.py
 tests/test_focus_quit_pi.py
 tests/test_focus_review_probe.py
+workflow.gif

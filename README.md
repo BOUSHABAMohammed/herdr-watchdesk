@@ -1,20 +1,24 @@
 # Herdr Watchdesk
 
-Run multiple coding agents in Herdr. See what’s ready to review, open the agent’s reply from **Done**, and turn a follow-up idea into a new task.
+Watchdesk is a layout for [Herdr](https://herdr.dev/) that puts your projects, tasks and coding agents in one sidebar. See who’s still working and whose reply is ready without checking every terminal.
 
 [Download v1.6.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.zip) · [Watch the workflow (MP4, 36 seconds)](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v1.6.0/Herdr-Watchdesk.mp4) · [Full guide](GUIDE.md)
 
-![Reviewing a checkout change: switch to a split diff, draft an inline question, inspect review scopes and select three files for a commit.](demo.gif)
+![Three agents work across projects in the Watchdesk sidebar. Open the checkout agent’s Done reply, review a shipping change, then start a test task with Pi from a saved idea.](workflow.gif)
 
-- **[Git review](GUIDE.md#review-a-change)** opens in the Git panel by default. The GIF shows the reusable Review tab enabled by [Watchdesk close shortcuts](GUIDE.md#install). Compare staged and unstaged changes, expand context, and mark files reviewed without staging them.
-- **Independent review** sends a previewed snapshot to your chosen Pi, Claude Code or Codex reviewer. You decide which findings to send to an implementing agent. AI review is optional and can incur provider charges.
+## From a finished reply to the next task
+
+1. **Find the right agent.** Each colored branch groups a project’s tasks and agents. Click **Done** to open an unread reply in the agent’s pane. The other agents keep working.
+2. **[Review the change](GUIDE.md#review-a-change).** Open **Git** beside the sidebar, compare the diff and draft a comment on a line. Saving a draft doesn’t send it. [Watch the Git-only walkthrough](demo.gif).
+3. **[Save a follow-up](GUIDE.md#ideas).** Press **B** on a sidebar row to capture an idea for that project. When you’re ready, click the lightbulb, choose an agent and start a new task.
+
+## More ways to manage your work
 
 - **Tasks** keep a single conversation on one row. Split the pane or name the task to show the group. The active pane stays highlighted in its space’s color, even when you hover elsewhere.
-
-- **[Ideas](GUIDE.md#ideas)** keeps a local list per repository across linked worktrees. Press **B** in the sidebar to capture an idea, then use the lightbulb to start an agent task.
 - **Spaces** lets you drag running local tasks and panes between projects, pin important work, and color or fold groups.
 - **[Keep spaces open](GUIDE.md#keep-spaces-open)** starts a fresh terminal when you close the last task in Watchdesk. Spaces sharing a folder appear separately by default. Click **×** on the space row to close the whole space.
-- **Agents** shows who’s working, waiting or finished. A **Done** badge marks finished work you haven’t read and clears when Herdr marks it as seen. Click it to open the agent.
+- **Agents** shows who’s working, waiting or finished. **Inbox** collects questions, approvals and failures across projects.
+- **Independent review** sends a previewed snapshot to your chosen Pi, Claude Code or Codex reviewer. You decide which findings to send to an implementing agent. AI review is optional and can incur provider charges.
 - **[Detached agents](GUIDE.md#detached-agents)** shows agents running without a pane. Peek at their output, pin them, reattach them in a new task or review them before termination.
 - **Teams** lets you build a group of agents with roles, programs and instructions, then start them together in any space.
 - **[Review idle agents](GUIDE.md#review-idle-agents)** lists eligible local Claude Code, Codex and Pi panes, including hidden spaces. You decide which terminals to close, one at a time.
