@@ -81,6 +81,20 @@ export function outgoingView({ outgoing, overlay, issues, report }, t) {
             : wrap(text).font_family('Menlo').text_size(12))))));
 }
 
+// A stale snapshot can still contain decisions worth preserving, but none are actionable.
+function outstanding(job) {
+  const open = job.findings.filter(f => !f.decision && !f.request).length;
+  const unsent = accepted(job).length;
+  return [open && `${open} undecided`, unsent && `${unsent} accepted but unsent`].filter(Boolean).join(', ');
+}
+
+function replacementWarning(job) {
+  if (!job) return '';
+  if (!job.outdated || job.state !== 'complete') return 'Replaces the current findings and decisions.';
+  const remaining = outstanding(job);
+  return remaining ? `Replaces last review: ${remaining}.` : '';
+}
+
 export function undecided(job) {
   if (job.state !== 'complete' || job.outdated || job.attempt || job.verification) return [];
   return job.findings.filter(f => !f.decision && !f.request);
@@ -134,7 +148,7 @@ export function findingView({ finding: { key, token, id, space, parent }, overla
   return box.child(wrap(visibleText(`${label(file.path)} · ${file.group} · ${f.unplaced ? 'Line could not be matched' : f.anchor || 'Whole file'}`)))
     .child(wrap(visibleText(`${f.severity.toUpperCase()} · ${f.title}`)).text_color(colors[f.severity]))
     .child(v_flex().id('finding-body-' + id).flex_1().min_h(0).overflow_y_scrollbar().child(wrap(visibleText(f.detail))))
-    .when(Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1} with reviewer`, () => discuss(job, space, overlay, parent), t, false, 'chat'))))
+    .when(!job.outdated && Boolean(taskFor(job, space)), el => el.child(line().child(action(`Discuss #${id + 1} with reviewer`, () => discuss(job, space, overlay, parent), t, false, 'chat'))))
     .child(wrap(verdict ? `Verification · ${verdict.status}` : f.request ? `Fix requested · ${f.request.address}. No current verdict.` : job.outdated ? 'Outdated snapshot' : 'Decisions are local. Nothing is sent or edited.').text_color(t.muted))
     .child(line().when(Boolean(next && navigate), el => el.child(action('Next undecided', cx => navigate(next.id, cx), t)))
       .child(div().flex_1()).child(decisionButtons(key, job, f, t, close)));
@@ -300,6 +314,7 @@ export class Jobs {
         this.picker.narrow(scope, this.picker.choice()); this.prepared = null; cx.notify();
       }, t)));
       const warning = plan.history ? 'Committed diff and context only.' : 'May include untracked text and context.';
+      const replacement = replacementWarning(job);
       card.child(section(`Files · ${count} · ${String(size).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} chars${plan.skipped.length ? ` · ${plan.skipped.length} excluded` : ''}`, t))
         .child(pickerList('scope-list', 130, [
           ...files.slice(page * 100, page * 100 + 100).map((f, i) => scopeRow('scope-' + i, f.path, f.group === (plan.history?.title ?? plan.title) ? '' : f.group, t)),
@@ -307,7 +322,7 @@ export class Jobs {
             .map((path, i) => scopeRow('excluded-' + i, path, 'Excluded', t, true, unsupported.includes(path) ? 'preview limit' : 'excluded')),
         ]).bg(t.background).rounded(5))
         .child(wrap(`⚠ Send ${count}? ${warning} Check for secrets. No tools.`).text_color(colors.medium))
-        .when(Boolean(job), el => el.child(wrap('Replaces the current findings and decisions.')));
+        .when(Boolean(replacement), el => el.child(wrap(replacement)));
       if (plan.batchCount > 1) card.child(navigation('batch', 'batch', batch, plan.batchCount));
       return box.child(card).child(line().child(action('Back', cx => { this.save = false; this.prepared = null; cx.notify(); }, t))
           .child(div().flex_1()).child(action(plan.batchCount > 1 ? `Preview batch ${batch + 1}` : 'Preview', () => openOverlay({ mod: 'herdr-watchdesk-git', kind: 'dialog', modal: true,
@@ -327,45 +342,44 @@ export class Jobs {
       .child(line().child(action('Change reviewer…', () => settings(data), t))).child(this.picker.render(view, t, action));
     const complete = job?.state === 'complete';
     const count = complete ? job.findings.length : 0;
-    // A new result or a newly stale comparison starts compact. No review data
-    // or task lifecycle is tied to this view-local disclosure.
-    const expanded = complete && this.expanded?.token === job.token && this.expanded?.outdated === !!job.outdated;
+    // Keep an open report readable if the comparison changes mid-triage.
+    const expanded = complete && this.expanded === job.token;
     const details = complete ? `${job.manifest.length} ${job.manifest.length === 1 ? 'diff' : 'diffs'}${job.batchCount > 1 ? ` · ${job.batchCount} batches` : ''}${job.skipped.length ? ` · ${job.skipped.length} excluded` : ''}` : '';
     const partial = complete && (job.skipped.length || job.selected || (job.history && job.title && job.title !== job.history.title));
     if (!pending(job)) {
       const tools = line().child(button('AI review…', 'AI review…', cx => {
         this.reset(); this.picker = new ScopePicker(data); cx.notify();
-      }, t, { kind: 'primary', tip: 'Choose changes and reviewer for a read-only AI review' }));
-      if (complete) {
+      }, t, { kind: 'primary', tip: `Choose changes and reviewer · ${describeReviewer(reviewerFor(data))}` }));
+      let history;
+      if (complete && (!job.outdated || view.details || expanded)) {
         const findings = `${count} ${count === 1 ? 'finding' : 'findings'}`;
-        const summary = job.outdated ? `Outdated${count ? ` · ${count}` : ''}` : partial ? `Partial · ${count}` : findings;
+        const summary = job.outdated ? 'Last review · Outdated' : partial ? `Partial · ${count}` : findings;
         const urgent = !job.outdated && job.findings.some(f => f.severity === 'high' && !f.decision && !f.request);
         const tip = [`${expanded ? 'Hide' : 'Show'} last review`, job.outdated ? 'Outdated' : partial ? 'Partial' : '', findings,
           job.title, details, job.reviewer && describeReviewer(job.reviewer)].filter(Boolean).join(' · ');
-        tools.child(button('last-review', `${expanded ? '⌄' : '›'} ${summary}`, cx => {
-          this.expanded = expanded ? null : { token: job.token, outdated: !!job.outdated };
+        const toggle = button('last-review', `${expanded ? '⌄' : '›'} ${summary}`, cx => {
+          this.expanded = expanded ? null : job.token;
           cx.notify();
-        }, t, { selected: expanded, tip }).text_size(12).text_color(urgent ? colors.high : job.outdated ? t.muted : t.accent));
+        }, t, { selected: expanded, tip }).text_size(12).text_color(urgent ? colors.high : job.outdated ? t.muted : t.accent);
+        if (job.outdated) {
+          const sent = job.findings.filter(f => f.request).length;
+          const counts = [findings, outstanding(job), sent && `${sent} ${sent === 1 ? 'fix' : 'fixes'} requested`];
+          history = v_flex().gap(4).child(toggle).child(section(counts.filter(Boolean).join(' · '), t));
+        } else tools.child(toggle);
       }
       box.child(tools);
-      if (!complete || !expanded) {
-        const reviewer = describeReviewer(reviewerFor(data));
-        box.child(div().id('active-reviewer').truncate().text_size(12).text_color(t.muted)
-          .tooltip(`Next review · ${reviewer}`).child(`Next review · ${reviewer}`));
-      }
+      if (history) box.child(history);
     }
     if (!job) return box;
     if (complete) {
-      const approved = accepted(job).length, sent = job.findings.filter(f => f.request).length;
+      const approved = accepted(job).length;
       if (approved && !job.outdated) box.child(line().child(action(`Preview fixes… · ${approved}`, () => openFixes(data, job), t, true, 'preview')));
-      if (approved && job.outdated) box.child(section(`${approved} accepted · not sent · outdated`, t));
-      if (sent) box.child(wrap(`${sent} requested · not yet verified`));
       if (!expanded) return box;
     }
     if (job.reviewer) box.child(section(describeReviewer(job.reviewer), t));
     if (pending(job)) box.child(line().child(job.batchCount > 1 ? `Reviewing batch ${job.batch ?? 1}/${job.batchCount}…` : 'Reviewing frozen changes…').child(action('Cancel', cx => this.cancel(data, job, cx), t)));
     if (job.state === 'failed') box.child(wrap(job.error));
-    if (taskFor(job, data.repo.space)) box.child(line().child(action('Open reviewer', () => discuss(job, data.repo.space), t)));
+    if (!job.outdated && taskFor(job, data.repo.space)) box.child(line().child(action('Open reviewer', () => discuss(job, data.repo.space), t)));
     if (!complete) return box;
     if (job.title) box.child(wrap(job.title));
     if (partial) box.child(section('Findings cover only the diffs sent to the reviewer.', t));

@@ -302,7 +302,11 @@ export default class Git extends View {
     return v_flex().size_full().min_w(0).p(8).gap(5).bg(t.background).text_color(t.foreground).text_size(13)
       .child(h_flex().h(32).items_center().px(8).gap(8).child('Git')
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(data?.branch ?? ''))
-        .when(Boolean(data), el => el.child(iconButton('git-details', '•••', cx => { this.details = !this.details; cx.notify(); }, t, 'Worktree and checkpoints')))
+        .when(Boolean(data), el => el.child(iconButton('git-details', '•••', cx => {
+          this.details = !this.details;
+          if (!this.details && shared(reviewKey(data))?.outdated) this.jobs.expanded = null;
+          cx.notify();
+        }, t, 'Worktree, checkpoints and last review')))
         .child(iconButton('refresh', '↻', cx => this.sync(cx, true), t, 'Refresh Git')))
       .child(divider(t))
       .when(Boolean(data && this.details), el => el.child(div().px(8).truncate().text_size(12).text_color(t.muted)

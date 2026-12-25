@@ -150,7 +150,7 @@ test('selected files retain the scroll target and reach the last path after More
   assert.deepEqual(picker.choice().paths, ['src/74.js']);
 });
 
-test('finished reviews collapse without losing the report, and go compact again on staleness or replacement', async () => {
+test('outdated reviews stay readable mid-triage but otherwise live under Git details', async () => {
   const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
   const { reviewKey } = await import('../mods/herdr-watchdesk-git/independent.js');
   const job = { token: 'a'.repeat(32), state: 'complete', title: 'Commit abc1234', history: { title: 'Commit abc1234' },
@@ -158,12 +158,13 @@ test('finished reviews collapse without losing the report, and go compact again 
     findings: [{ id: 0, file: 0, severity: 'high', title: 'Review me' }] };
   reset({ shared: { [reviewKey(scope)]: job } });
   const jobs = new Jobs(); jobs.reset();
-  const tree = () => nodes(jobs.render({ data: scope }, {}));
+  const view = { data: scope, details: false };
+  const tree = () => nodes(jobs.render(view, {}));
   const toggle = () => tree().find(e => e.elementId === 'last-review').click(null, { notify() {} });
   const labels = () => tree().map(e => e.text).filter(s => typeof s === 'string');
   const before = JSON.stringify(job);
-  const reviewer = 'Next review · Pi · anthropic/claude-opus-5-6 · high';
-  assert.deepEqual(labels(), ['AI review…', '› 1 finding', reviewer]);
+  assert.match(tree().find(el => el.text === 'AI review…').hint, /claude-opus-5-6/);
+  assert.deepEqual(labels(), ['AI review…', '› 1 finding']);
   toggle();
   assert.ok(labels().includes('Browse comparison'));
   assert.ok(labels().includes('Next undecided'));
@@ -172,20 +173,31 @@ test('finished reviews collapse without losing the report, and go compact again 
   assert.ok(labels().some(s => s.includes('Review me')));
   assert.equal(JSON.stringify(job), before);
   job.outdated = true;
-  assert.deepEqual(labels(), ['AI review…', '› Outdated · 1', reviewer]);
-  toggle();
+  assert.ok(labels().includes('⌄ Last review · Outdated'));
   assert.ok(labels().includes('Source or target changed. Start a new review.'));
-  assert.ok(!labels().includes('Browse comparison'));
+  assert.ok(labels().includes(job.title));
+  assert.ok(!labels().some(s => ['Browse comparison', 'Diff', 'Next undecided'].includes(s)));
   toggle();
-  assert.ok(!labels().includes(job.title));
-  toggle(); job.token = 'b'.repeat(32);
+  assert.deepEqual(labels(), ['AI review…']);
+  view.details = true;
+  assert.ok(labels().includes('1 finding · 1 undecided'));
+  toggle();
+  assert.ok(labels().includes(job.title));
+  job.token = 'b'.repeat(32);
   assert.ok(!labels().includes(job.title));
   job.findings[0].decision = 'accepted';
-  assert.ok(labels().includes('1 accepted · not sent · outdated'));
+  assert.ok(labels().includes('1 finding · 1 accepted but unsent'));
+  view.details = false;
+  assert.deepEqual(labels(), ['AI review…']);
   job.outdated = false;
   assert.ok(labels().includes('Preview fixes… · 1'));
   job.findings[0].request = {};
-  assert.ok(labels().includes('1 requested · not yet verified'));
+  assert.deepEqual(labels(), ['AI review…', '› 1 finding']);
+  job.outdated = true;
+  assert.deepEqual(labels(), ['AI review…']);
+  view.details = true;
+  assert.ok(labels().includes('1 finding · 1 fix requested'));
+  view.details = false;
   job.attempt = { address: 't1' };
   assert.ok(labels().includes('Check delivery'));
   delete job.attempt;
@@ -193,15 +205,33 @@ test('finished reviews collapse without losing the report, and go compact again 
   assert.ok(labels().includes('Waiting for the requested Pi run…'));
   delete job.verification;
   job.findings = [];
-  assert.deepEqual(labels(), ['AI review…', '› 0 findings', reviewer]);
+  job.outdated = false;
+  assert.deepEqual(labels(), ['AI review…', '› 0 findings']);
   job.skipped = ['.env'];
-  assert.deepEqual(labels(), ['AI review…', '› Partial · 0', reviewer]);
+  assert.deepEqual(labels(), ['AI review…', '› Partial · 0']);
   job.outdated = true;
-  assert.deepEqual(labels(), ['AI review…', '› Outdated', reviewer]);
+  assert.deepEqual(labels(), ['AI review…']);
   job.state = 'running';
   assert.ok(labels().includes('Cancel'));
   job.state = 'failed'; job.error = 'No verdict';
   assert.ok(labels().includes('No verdict'));
+});
+
+test('replacing an outdated review warns only about outstanding decisions', async () => {
+  const { Jobs } = await import('../mods/herdr-watchdesk-git/jobs.js');
+  const { reviewKey } = await import('../mods/herdr-watchdesk-git/independent.js');
+  const job = { state: 'complete', outdated: true, findings: [{}, { decision: 'accepted' },
+    { decision: 'accepted', request: {} }, { decision: 'dismissed' }] };
+  reset({ shared: { [reviewKey(scope)]: job } });
+  const jobs = new Jobs();
+  jobs.prepared = { files: [], job: { title: 'Working changes', selected: true, skipped: [] },
+    reviewer: { runtime: 'pi', model: 'example/model', effort: 'high' } };
+  const warning = () => nodes(jobs.render({ data: scope }, {})).find(el => String(el.text).startsWith('Replaces '))?.text;
+  assert.equal(warning(), 'Replaces last review: 1 undecided, 1 accepted but unsent.');
+  job.findings.splice(0, 2);
+  assert.equal(warning(), undefined);
+  job.outdated = false;
+  assert.equal(warning(), 'Replaces the current findings and decisions.');
 });
 
 test('Check scope keeps a visible scroll thumb through the last included and excluded files', async () => {
