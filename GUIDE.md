@@ -128,7 +128,7 @@ herdr-app do layout.switch --name herdr-watchdesk
 herdr-app status
 ```
 
-For removal, switch to another layout and close Herdr. Run `python3 install.py --uninstall` with the same home. It moves the installed files to a timestamped backup and removes only unchanged shortcuts installed by this tool. It preserves history, local preferences, visibility markers, review conversations and caches. Checkpoints, drafts and reviewer files may contain plaintext code. Uninstall is not a data eraser and does not remove a separately installed Pi companion. Manual installs require moving the same five paths aside and removing the bindings you added.
+For removal, switch to another layout and close Herdr. Run `python3 install.py --uninstall` with the same home. It moves the installed files, including any you edited, to a timestamped backup and removes only unchanged shortcuts installed by this tool. It preserves history, local preferences, visibility markers, review conversations and caches. Checkpoints, drafts and reviewer files may contain plaintext code. Uninstall is not a data eraser and does not remove a separately installed Pi companion. Manual installs require moving the same five paths aside and removing the bindings you added.
 
 On macOS without the Command Line Tools, `/usr/bin/python3` is only an installer stub. Graceful Pi close, history and archives then stay unavailable until you install them (`xcode-select --install`). The sidebar works without Python.
 

@@ -152,6 +152,16 @@ class SetupTest(unittest.TestCase):
         with patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('probe', 5)):
             self.assertFalse(install.apple_versions())
 
+    def test_git_advisory_covers_every_release_before_its_fix(self):
+        for version, affected in [('2.39.5', True), ('2.47.3', True), ('2.50.0', True), ('2.50.1', True), ('2.50.2', False),
+                                  ('2.51.1', True), ('2.51.3', False), ('2.56.0', True), ('2.56.1', False), ('2.57.0', False)]:
+            responses = [subprocess.CompletedProcess([], 0, value)
+                         for value in ('tools', f'git version {version} (Apple Git-1)', 'Python 3.13.18')]
+            with self.subTest(version), patch.object(subprocess, 'run', side_effect=responses), \
+                    redirect_stdout(StringIO()) as output:
+                self.assertTrue(install.apple_versions())
+                self.assertEqual('CVE-2026-113408' in output.getvalue(), affected)
+
 
 class InstallTest(unittest.TestCase):
     def setUp(self):
@@ -278,7 +288,7 @@ class InstallTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             install.rollback(self.home)
         path.write_bytes(b'edited')
-        for action in (install.uninstall, install.rollback, lambda h: install.install(h, False, True)):
+        for action in (install.rollback, lambda h: install.install(h, False, True)):
             with self.assertRaises(SystemExit):
                 action(self.home)
             self.assertEqual(path.read_bytes(), b'edited')
@@ -287,6 +297,51 @@ class InstallTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             install.uninstall(self.home)
         self.assertTrue(path.is_symlink())
+
+    def test_uninstall_backs_up_edited_and_incomplete_installation(self):
+        install.atomic(self.keys, {'global': {'cmd-w': 'custom'}})
+        install.install(self.home, True)
+        layout = self.home / 'layouts/herdr-watchdesk.json'
+        layout.write_bytes(b'edited')
+        (self.home / 'layouts/herdr-watchdesk.svg').unlink()
+        install.uninstall(self.home)
+        backup, = self.home.glob('herdr-watchdesk-backup-*')
+        self.assertEqual((backup / 'layouts/herdr-watchdesk.json').read_bytes(), b'edited')
+        self.assertTrue((backup / install.RECEIPT).is_file())
+        for name in (*install.PARTS, install.RECEIPT):
+            self.assertFalse((self.home / name).exists(), name)
+        self.assertEqual(install.read(self.keys), {'global': {'cmd-w': 'custom'}, install.SECTION: {}})
+
+    def test_malformed_legacy_receipts_leave_files_and_shortcuts_untouched(self):
+        install.stage_files(self.home, parts=install.LEGACY)
+        receipt = self.home / install.RECEIPT
+        shortcuts = {'cmd-shift-j': 'herdr-watchdesk.next'}
+        install.atomic(self.keys, {install.SECTION: shortcuts})
+        for data in ({'keys': {}}, {'unexpected': 123}, {'cmd-w': 'herdr-watchdesk.next'},
+                     {**shortcuts, 'unexpected': 'herdr-watchdesk.next'}):
+            with self.subTest(data=data):
+                install.atomic(receipt, data)
+                with self.assertRaises(SystemExit):
+                    install.uninstall(self.home)
+                self.assertEqual(install.read(receipt), data)
+                self.assertEqual(install.read(self.keys), {install.SECTION: shortcuts})
+                self.assertTrue(all((self.home / path).exists() for path in install.LEGACY))
+                self.assertFalse(list(self.home.glob('herdr-watchdesk-backup-*')))
+
+    def test_uninstall_unknown_legacy_tree_but_not_unknown_receipt(self):
+        install.stage_files(self.home, parts=install.LEGACY)
+        (self.home / install.GIT).mkdir()  # Not owned by a two-mod receipt.
+        receipt = self.home / install.RECEIPT
+        install.atomic(self.keys, {install.SECTION: {'cmd-shift-j': 'herdr-watchdesk.next', 'cmd-shift-i': 'mine'}})
+        install.atomic(receipt, {'format': 3, 'keys': {}})
+        with self.assertRaises(SystemExit):
+            install.uninstall(self.home)
+        self.assertTrue((self.home / 'mods/herdr-watchdesk/main.js').is_file())
+        install.atomic(receipt, {'cmd-shift-j': 'herdr-watchdesk.next', 'cmd-shift-i': 'herdr-watchdesk.inbox'})
+        install.uninstall(self.home)
+        self.assertFalse((self.home / 'mods/herdr-watchdesk').exists())
+        self.assertTrue((self.home / install.GIT).is_dir())
+        self.assertEqual(install.read(self.keys)[install.SECTION], {'cmd-shift-i': 'mine'})
 
     def test_refuse_linked_parent_and_interrupted_transaction(self):
         mods = self.home / 'mods'

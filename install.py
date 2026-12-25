@@ -120,6 +120,30 @@ def installed(root):
     return parts, keys, previous
 
 
+def removable(root):
+    # Removal only moves files to a backup, so edited and older installations
+    # qualify. Still require our receipt and refuse links or unexpected types.
+    check_dirs(root)
+    receipt = root / RECEIPT
+    if receipt.is_symlink() or not receipt.is_file():
+        raise SystemExit('No regular Watchdesk receipt. Manual installs require manual removal.')
+    data = read(receipt)
+    if not isinstance(data, dict) or data.get('format', 2) != 2:
+        raise SystemExit('Unsupported installer receipt. Nothing removed.')
+    if 'format' not in data:
+        # The shortcut map is the entire legacy receipt, including {} without --keys.
+        if any(k not in KNOWN_KEYS or KNOWN_KEYS[k] != v for k, v in data.items()):
+            raise SystemExit('Unrecognized shortcut receipt.')
+        parts, keys = LEGACY, data
+    else:
+        parts, keys = PARTS, data.get('keys')
+        if not isinstance(keys, dict):
+            raise SystemExit('Unrecognized shortcut receipt.')
+    parts = tuple(name for name in parts if (root / name).exists() or (root / name).is_symlink())
+    inventory(root, parts)
+    return parts, {k: v for k, v in keys.items() if isinstance(v, str) and v.startswith('herdr-watchdesk.')}
+
+
 def absent(path):
     if path.exists() or path.is_symlink():
         raise SystemExit(f'Already present, nothing overwritten — {path}')
@@ -252,7 +276,7 @@ def rollback(home):
 
 def uninstall(home):
     with transaction(home) as (_, move, backup_dir):
-        parts, added, _ = installed(home)
+        parts, added = removable(home)
         prefs = home / 'keys.json'
         changed = False
         if added and (prefs.is_symlink() or not prefs.is_file()):
@@ -418,8 +442,9 @@ def apple_versions():
         if label == 'Python' and (major, minor) < (3, 9):
             print('Python 3.9 or newer required. Update Command Line Tools.')
             return False
-        if label == 'Git' and (major, minor, patch) in ((2, 50, 1), (2, 51, 2), (2, 52, 0),
-                                                        (2, 53, 0), (2, 54, 0), (2, 55, 0), (2, 56, 0)):
+        fixed_git = {(2, 51): 3, (2, 52): 1, (2, 53): 1, (2, 54): 1, (2, 55): 1, (2, 56): 1}
+        if label == 'Git' and ((major, minor, patch) < (2, 50, 2) or
+                               patch < fixed_git.get((major, minor), 0)):
             print('Git: upstream CVE-2026-113408 version match. Check Apple updates and backports.')
         fixed_python = {(3, 13): 18, (3, 14): 9}
         if label == 'Python' and ((major, minor, patch) < (3, 12, 16) or
