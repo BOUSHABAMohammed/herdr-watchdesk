@@ -3,6 +3,20 @@
 Work in the Git checkout. Run commands from the repository root. The local
 companion guide is `~/.config/herdr-app/release/DEVELOPMENT.md`.
 
+## Next release: daily beta
+
+- Work directly on `feature/git-review-prototype` for all upcoming features,
+  fixes and tests. This is the integration branch for the next release, not a
+  throwaway prototype. Do not start new work from `main` during this cycle.
+- The maintainer uses `herdr-watchdesk-beta` daily. It is a live layout, not
+  the disposable preview. Test in isolation first. For an approved beta update,
+  back up the affected beta files, preserve beta-specific IDs, paths and state
+  keys, check the staged mods and verify the running layout and errors afterward.
+  Do not use the stable installer to update beta.
+- At feature freeze, create the release candidate from the tested integration
+  commit and update this note. Keep `main` and the stable installation unchanged
+  until the maintainer approves promotion. Publishing requires separate approval.
+
 ## Protect the everyday installation
 
 - Keep development, preview, packaging and publishing separate from installation.
@@ -21,9 +35,9 @@ companion guide is `~/.config/herdr-app/release/DEVELOPMENT.md`.
 ## Develop
 
 1. Inspect `git status -sb`, `git remote -v` and the current branch. Preserve
-   unrelated changes. For a new feature, start from up-to-date `main` with
-   `git pull --ff-only` and create a descriptive feature branch. Continue existing
-   work on its branch.
+   unrelated changes. Follow the next-release branch policy above. If another
+   session has work in progress, coordinate before switching branches or editing
+   the same files.
 2. Before committing, check `git var GIT_AUTHOR_IDENT` and
    `git var GIT_COMMITTER_IDENT`. For the maintainer, both should use
    `BOUSHABAMohammed` and `15806599+BOUSHABAMohammed@users.noreply.github.com`.
