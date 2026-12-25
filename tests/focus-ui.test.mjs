@@ -88,6 +88,40 @@ test('tab and pane actions overlay their own row with title, type, project and r
   assert.deepEqual(calls, [['tab.rename', { id: 't' }], ['pane.rename', { pane: 'p' }]])
 })
 
+test('space menu fits Hide and Show details with bottom padding when the window has room', t => {
+  line('s').rightDown({}, cx)
+  const panel = () => find(render(), 'space-actions-s')
+  assert.equal(panel().maxHeight, 360) // no native viewport during checks
+  viewportHost(t, 1000, 800)
+  const menu = panel()
+  assert.ok(menu.maxHeight >= 420, 'allow the heading, twelve 26px actions and padding')
+  assert.equal(menu.paddingY, 8)
+  assert.equal(menu.childNodes.length, 13)
+  assert.deepEqual(menu.childNodes.slice(-2).map(item => item.elementId), ['action-Hide from Spaces', 'action-Show details'])
+})
+
+test('short zoomed menus scroll to keyboard choices and reset when reopened', t => {
+  viewportHost(t, 480, 420)
+  pane.zoom = 1.5
+  line('s').rightDown({}, cx)
+  const menu = find(render(), 'space-actions-s')
+  assert.equal(menu.maxHeight, 248)
+  assert.equal(menu.scrollbarY, true)
+  assert.equal(menu.scrollHandle, view.menuScroll)
+  const requests = []
+  view.menuScroll.scroll_to_item = index => requests.push(index)
+  key('up')
+  assert.equal(view.choice, 'Show details')
+  key('up')
+  assert.equal(view.choice, 'Hide from Spaces')
+  key('down')
+  key('down')
+  assert.equal(view.choice, 'New discussion…')
+  key('escape')
+  line('t').rightDown({}, cx)
+  assert.deepEqual(requests, [12, 11, 12, 1, 0])
+})
+
 test('one anchored menu across Inbox and live groups, safe dismissal on outside press, Escape and regrouping', () => {
   pane.terminals[0].status = 'done'
   view.state.page = 'Inbox'
@@ -347,7 +381,7 @@ function tipTarget(id) {
   return find(node, 'space-title-' + id) ?? find(node, 'row-title-' + view.list.findIndex(r => r.id === id)) ?? node
 }
 
-function tooltipHost(t, width = 1000, height = 640) {
+function viewportHost(t, width, height) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
   Object.defineProperty(globalThis, 'window', { configurable: true, value: {
     viewport_size: () => ({ width, height }),
@@ -356,6 +390,10 @@ function tooltipHost(t, width = 1000, height = 640) {
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else delete globalThis.window
   })
+}
+
+function tooltipHost(t, width = 1000, height = 640) {
+  viewportHost(t, width, height)
   let pending
   const context = { ...cx, timer: { after(ms, fn) {
     assert.ok(ms > 0)

@@ -3,7 +3,7 @@ import { counted, translate } from './strings.js'
 import { div, svg, image } from 'gpui-kit'
 import { h_flex, v_flex, Input, Popup } from 'gpui-base'
 import { selectedProject } from './supervision.js'
-import { home, run } from 'herdr'
+import { home, run, settings } from 'herdr'
 import { splitDirection, splitFromRow } from './split.js'
 import { closeKind } from './closing.js'
 import { statusLabel, tabLabel } from './model.js'
@@ -173,7 +173,7 @@ export function search(v) {
 
 function menuHeading(v, i) {
   const target = describe(i, v.model, v)
-  const box = v_flex().px(5).pb(4).border_b(1).border_color(v.t.border)
+  const box = v_flex().flex_none().px(5).pb(4).border_b(1).border_color(v.t.border)
   box.child(line().font_medium()
     .child(label(target.title))
     .child(button(v, 'dismiss', '×', () => { v.menu = null }, v.t.muted, 'Close menu' + escTag(v))))
@@ -188,8 +188,12 @@ function menuHeading(v, i) {
 
 function actionPanel(v, i) {
   const actions = menuActions(v, i)
-  const box = v_flex().flex_none().p(6).rounded(8).bg(v.t.surface).text_size(12)
-    .id('actions-list').max_h(360).overflow_y_scrollbar().border_1().border_color(v.t.border).child(menuHeading(v, i))
+  // Popup handles edge placement. Limit the menu only when the window is too short.
+  const height = globalThis.window?.viewport_size?.().height
+  const limit = height ? Math.max(1, Math.floor(height / (Number(settings().zoom) || 1) - 32)) : 360
+  const box = v_flex().flex_none().px(6).py(8).rounded(8).bg(v.t.surface).text_size(12)
+    .max_h(limit).overflow_y_scrollbar().track_scroll(v.menuScroll)
+    .border_1().border_color(v.t.border).child(menuHeading(v, i))
   for (const [title, fn] of actions) {
     const action = button(v, 'action-' + title, translate(v, title), () => selectAction(v, fn), v.t.foreground)
     const key = v.handle.is_focused() && actionKey(v, title)

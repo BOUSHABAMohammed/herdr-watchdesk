@@ -141,6 +141,7 @@ export default class Focus extends View {
     this.handle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
     this.detailScroll = ScrollHandle.new()
+    this.menuScroll = ScrollHandle.new()
     this.tip = null
     this.at = 0
     this.query = ''

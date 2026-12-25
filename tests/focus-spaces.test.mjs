@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test, { beforeEach } from 'node:test'
-import { calls, mountDialog, pane, reset } from './focus-host.mjs'
+import { calls, mountDialog, pane, reset, ScrollHandle } from './focus-host.mjs'
 import { emptyState } from '../mods/herdr-watchdesk/model.js'
 
 register('./focus-host.mjs', import.meta.url)
@@ -32,6 +32,7 @@ beforeEach(() => {
   view = Object.assign(new Focus(), {
     state: emptyState(), handle, at: 0, query: '', input: { set_value() {} },
     scroll: { scroll_to_item(index) { scrolled = index } },
+    menuScroll: ScrollHandle.new(),
   })
 })
 

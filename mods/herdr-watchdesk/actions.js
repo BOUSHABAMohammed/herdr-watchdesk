@@ -319,6 +319,7 @@ export function showMenu(view, row, index, keyboard = false) {
   view.menuKey = menuKey(row)
   view.at = index
   view.choice = keyboard ? menuActions(view, row.i)[0][0] : null
+  view.menuScroll.scroll_to_item(0)
   if (row.i.kind === 'space') view.target = row.id
   view.handle.focus()
 }
@@ -341,8 +342,11 @@ function menuKeydown(view, row, e) {
   const at = choices.findIndex(([name]) => name === view.choice)
   const n = choices.length
   if (key === 'enter' && at >= 0) selectAction(view, choices[at][1])
-  else if (key === 'down') view.choice = choices[(at + 1) % n][0]
-  else if (key === 'up') view.choice = choices[at <= 0 ? n - 1 : at - 1][0]
+  else if (key === 'down' || key === 'up') {
+    const next = key === 'down' ? (at + 1) % n : at <= 0 ? n - 1 : at - 1
+    view.choice = choices[next][0]
+    view.menuScroll.scroll_to_item(next + 1) // Child zero is the heading.
+  }
 }
 
 function plainKey(e) {

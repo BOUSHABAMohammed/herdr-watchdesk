@@ -138,6 +138,9 @@ export function div() {
       if (key === 'on_mouse_move') element.motion = args[0]
       if (key === 'on_scroll_wheel') element.wheel = args[0]
       if (key === 'max_h') element.maxHeight = args[0]
+      if (key === 'py') element.paddingY = args[0]
+      if (key === 'track_scroll') element.scrollHandle = args[0]
+      if (key === 'overflow_y_scrollbar') element.scrollbarY = true
       if (key === 'mode') element.scrollMode = args[0]
       if (key === 'overflow_y_scroll') element.scrollY = true
       if (key === 'border_1') element.borderWidth = 1
