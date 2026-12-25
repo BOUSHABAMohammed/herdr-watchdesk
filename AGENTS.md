@@ -3,11 +3,10 @@
 Work in the Git checkout. Run commands from the repository root. The local
 companion guide is `~/.config/herdr-app/release/DEVELOPMENT.md`.
 
-## Next release: daily beta
+## Next release: v1.6.0 daily beta
 
-- Work directly on `feature/git-review-prototype` for all upcoming features,
-  fixes and tests. This is the integration branch for the next release, not a
-  throwaway prototype. Do not start new work from `main` during this cycle.
+- Work directly on `beta/v1.6.0` for all features, fixes and tests targeting
+  v1.6.0. Do not start new work from `main` during this cycle.
 - The maintainer uses `herdr-watchdesk-beta` daily. It is a live layout, not
   the disposable preview. Test in isolation first. For an approved beta update,
   back up the affected beta files, preserve beta-specific IDs, paths and state
