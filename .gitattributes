@@ -1,0 +1,6 @@
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/sidebar export-ignore
+/sidebar/** export-ignore
+/tests/release-files.txt export-ignore
+/tests/test_focus_release_privacy.py export-ignore

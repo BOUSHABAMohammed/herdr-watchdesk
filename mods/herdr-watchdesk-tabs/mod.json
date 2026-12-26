@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Watchdesk tasks",
+  "cloned_from": {
+    "name": "sheet-tabs",
+    "version": "0.1.21"
+  }
+}

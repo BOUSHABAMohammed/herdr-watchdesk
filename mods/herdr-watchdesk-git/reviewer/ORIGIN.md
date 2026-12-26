@@ -1,0 +1,1 @@
+`highlight.js` and `palette.js` are unmodified copies of `mods/reviewer/highlight.js` and `mods/reviewer/palette.js` from [vytasgavelis/herdr-reviewer at 01e6d108](https://github.com/vytasgavelis/herdr-reviewer/tree/01e6d108a8fcc6aeaa07df5c068af59bdd642117/mods/reviewer), copyright Vytas Gavelis. See the adjacent MIT LICENSE. No icons or upstream Changes mod files were copied.
