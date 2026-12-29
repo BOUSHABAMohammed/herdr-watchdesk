@@ -370,10 +370,8 @@ export default class Focus extends View {
   modelFor(data) {
     const input = modelInput(data)
     const cached = this.modelCache
-    if (cached?.input === input && unchangedRecords(this.state.records, cached.records)) {
-      refreshTitles(cached, data)
+    if (cached?.input === input && unchangedRecords(this.state.records, cached.records) && refreshTitles(cached, data))
       return cached.model
-    }
     const model = snapshot(data, this.state)
     this.counts = totals(model.roots)
     if (data.ready && !this.state.transferring && !Object.keys(this.state.pendingMoves || {}).length) pruneFolds(this.state, model)

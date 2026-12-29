@@ -59,6 +59,90 @@ test('live Codex question, answer, resumed work and idle do not leak the red ind
   assert.deepEqual(calls, [])
 })
 
+const actionTitle = '[!] Action Required | Implement feature'
+
+test('queued Codex question takes priority while background work continues', () => {
+  pane.options.density = 'watchdesk'
+  assert.match(text(report('working')), /Working/)
+  const alerts = []
+  view.alert = changed => alerts.push(...changed.map(i => i.id))
+  terminal.title = actionTitle
+  const row = rendered('row2')
+  assert.match(text(row), /Needs input/)
+  assert.equal(spinners(row).length, 0)
+  assert.equal(view.counts.working, 0)
+  assert.equal(view.counts.blocked, 1)
+  assert.equal(view.inboxCount, 1)
+  assert.equal(view.model.items.get('a').liveStatus, 'working')
+  assert.match(text(rendered('alertblocked')), /Needs input/)
+  view.state.folds.t = true
+  assert.ok(elements(rendered('row1')).some(e => e.hint === 'Needs input · 1' && e.tint === '#e5484d'))
+  view.state.hiddenSpaces = ['s']
+  view.state.page = 'Inbox'
+  const inbox = text(rendered('focus-list'))
+  assert.match(inbox, /Needs input.*Inspect/)
+  assert.doesNotMatch(inbox, /Quick reply/)
+  assert.equal(view.list[0].id, 'group:blocked')
+  assert.deepEqual(alerts, ['a'])
+
+  // Answering need not change the turn, working timestamp or report.
+  terminal.title = 'Implement feature'
+  rendered('focus-list')
+  assert.equal(view.inboxCount, 0)
+  assert.equal(view.counts.blocked, 0)
+  assert.equal(view.counts.working, 1)
+  assert.equal(rendered('alertblocked'), undefined)
+  assert.deepEqual(view.state.records.a.results, [])
+  assert.deepEqual(calls, [])
+})
+
+test('queued Codex question stays blocked through both phases of the CLI title animation', () => {
+  report('working')
+  const alerts = []
+  view.alert = changed => alerts.push(...changed.map(i => i.id))
+  for (const phase of ['[ ! ]', '[ . ]', '[ ! ]']) {
+    terminal.title = phase + ' Action Required | Implement feature'
+    assert.match(text(rendered('row2')), /Needs input/)
+    assert.equal(view.counts.blocked, 1)
+    assert.equal(view.inboxCount, 1)
+  }
+  assert.deepEqual(alerts, ['a'])
+  terminal.title = 'Implement feature'
+  assert.match(text(rendered('row2')), /Working/)
+  assert.equal(view.inboxCount, 0)
+})
+
+test('Codex action marker uses the effective live title, not a task or masked title', () => {
+  report('working')
+  terminal.report.task = actionTitle
+  agent.title = actionTitle
+  assert.match(text(rendered('row2')), /Working/)
+  terminal.title = ''
+  assert.match(text(rendered('row2')), /Needs input/)
+  agent.title = 'Work'
+  assert.match(text(rendered('row2')), /Working/)
+  for (const title of ['Action Required', 'Help with [!] Action Required | task', '[!] Action Required later', 'Continue?']) {
+    terminal.title = title
+    assert.match(text(rendered('row2')), /Working/)
+  }
+  terminal.title = actionTitle
+  terminal.report.app = agent.app = 'pi'
+  terminal.program.name = 'Pi'
+  assert.match(text(rendered('row2')), /Working/)
+})
+
+test('Codex title fallback never replaces reported approvals, failures, completion or idle', () => {
+  terminal.title = actionTitle
+  assert.match(text(report('working')), /Needs input/)
+  assert.match(text(report('blocked', 'permission')), /Needs approval/)
+  assert.match(text(report('error')), /Failed/)
+  assert.match(text(report('done')), /Turn complete/)
+  assert.match(text(report('idle')), /Idle/)
+  terminal.state = 'finished'
+  report('working')
+  assert.equal(view.counts.blocked, 0)
+})
+
 test('a completed async simulation and ordinary final questions never request input', () => {
   for (const message of ['Which layout?\n- A\n- B\n- C\nSimulation prompt sent. No changes will be made.',
     'Should I continue?', 'Ready', 'No further action required.']) {

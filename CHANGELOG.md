@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.1
+
+- When Codex signals **Action Required** in its terminal title while continuing to work, the sidebar now shows **Needs input** instead of **Working**. Folded counts reflect the wait, and Inbox shows the request even if the project is hidden.
+- Both phases of the blinking title count as one request, so the alert doesn’t repeat. When Codex clears the marker, the sidebar returns to the reported status. This applies to both the full layout and the standalone sidebar.
+
 ## v0.1.0
 
 First public release of Herdr Watchdesk.

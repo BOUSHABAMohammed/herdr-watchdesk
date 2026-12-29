@@ -27,7 +27,7 @@ const label = (s) => div().flex_1().min_w(0).truncate().child(String(s))
 export const color = (t, status, waitKind = undefined) =>
   ({
     failed: t.ansi1,
-    blocked: waitKind === 'question' ? t.blocked : t.ansi3,
+    blocked: waitKind === 'question' || waitKind === 'action' ? t.blocked : t.ansi3,
     working: t.working,
     done: t.done,
     idle: t.dim,
@@ -250,7 +250,7 @@ function nodeIcon(i, t) {
   if (i.status === 'working' && !i.ended) return workingLoader(t)
   if (i.waitKind === 'question') return div().text_color(color(t, i.status, i.waitKind)).child('●')
   if (i.status === 'failed') return div().font_bold().text_color(color(t, 'failed')).child('!')
-  if (i.status === 'blocked') return div().text_color(color(t, 'blocked')).child('◆')
+  if (i.status === 'blocked') return div().text_color(color(t, 'blocked', i.waitKind)).child('◆')
   if (i.program?.icon)
     return i.program.tint ? svg(i.program.icon).size(14).flex_none().text_color(t.foreground)
       : image(i.program.icon).size(14).flex_none()

@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. The sidebar runs inside Herdr. The integrated Git panel can also show diffs, send feedback, request an independent review and commit selected files.
 
-[Watch the 36-second workflow](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.1.0/Herdr-Watchdesk.mp4). Follow a checkout change from **Done** to a Git review and a new test task. The video uses real Watchdesk screens with simulated agent activity. Saving a draft does not send it to the agent. For a closer look at Git, see the [silent walkthrough](demo.gif).
+[Watch the 36-second workflow](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.1.1/Herdr-Watchdesk.mp4). Follow a checkout change from **Done** to a Git review and a new test task. The video uses real Watchdesk screens with simulated agent activity. Saving a draft does not send it to the agent. For a closer look at Git, see the [silent walkthrough](demo.gif).
 
 **Why Watchdesk**
 
@@ -259,7 +259,8 @@ Settings → Look offers Minimal, Watchdesk and Detailed. Watchdesk is the defau
 - Local conversations are off by default. When enabled and requested, Python helpers can read local Codex, Claude and Copilot history under the home directory. History search can cover multiple projects. Optional archive excerpts can include up to 128 terminal rows. Remote provider files are not read. The single-reply Codex reader passes the directory, title and timestamp to a local Python process.
 - Archives are unencrypted JSON under `data/herdr-watchdesk-history`. Review the snapshot before saving. Delete an entire snapshot from its message reader with a second confirmation. The original provider files remain. Archived tasks can keep running. Hiding a project does not mute it.
 - In-app alerts, sound and macOS notifications are opt-in. Private notifications omit project names by default. Turning privacy off can expose names on screen and in local process arguments. Desktop notifications use `osascript`. No external service or API key is required by Herdr Watchdesk. Agents you start use their own settings.
-- Live tracking requires Herdr reports. An agent can omit the question, model or activity. In that case inspect its terminal. No question is inferred from punctuation.
+- Live tracking requires Herdr reports. An agent can omit the question, model or activity. In that case inspect its terminal.
+- Codex can queue a question while background work continues. If Herdr still reports **Working**, the blinking Codex title (`[ ! ] Action Required` or `[ . ] Action Required`) keeps the agent in **Needs input** until the marker clears. Use **Inspect** in Inbox: the title alone doesn’t distinguish a question from an approval. Ordinary questions in replies don’t trigger alerts.
 
 ## Verification and distribution
 

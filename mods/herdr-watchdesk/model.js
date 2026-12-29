@@ -20,7 +20,7 @@ export const attention = (s) => s === 'blocked' || s === 'failed'
 export const emptyState = () => ({ records: {}, folds: {}, pins: {}, hiddenSpaces: [], page: 'Spaces' })
 
 export function statusLabel(status, waitKind) {
-  if (status === 'blocked' && waitKind === 'question') return 'Needs input'
+  if (status === 'blocked' && (waitKind === 'question' || waitKind === 'action')) return 'Needs input'
   if (status === 'blocked' && waitKind === 'permission') return 'Needs approval'
   return labels[status] || labels.unknown
 }
@@ -48,7 +48,7 @@ function liveState(t, agent, pane) {
 }
 
 // As in t3-inbox/facts.js, a report can outlive the state it describes.
-// Never infer a pending question from a title, a reply or terminal output.
+// Only a current block can identify a question or permission request.
 function waitKind(t, status) {
   if (status !== 'blocked' || t.status !== 'blocked' || t.report?.state !== 'blocked') return
   const kind = t.report.kind
@@ -72,16 +72,20 @@ function isAgent(t, agent, program) {
   return !!(t.report?.app || ['working', 'blocked', 'error', 'failed', 'idle', 'done'].includes(t.status))
 }
 
-function codexFolder(t, pane, agent, program) {
-  if (!pane || t.address.includes('/')) return
-  const app = t.report?.app || agent?.app || pane.app || program?.key || program?.name
-  if (typeof app === 'string' && app.toLowerCase() === 'codex') return pane.cwd || t.cwd
+function isCodex(t, pane, agent, program) {
+  const app = t.report?.app || agent?.app || pane?.app || program?.key || program?.name
+  return typeof app === 'string' && app.toLowerCase() === 'codex'
 }
+
+// Codex can queue input while background work continues. Its explicit title
+// marker signals attention, but doesn't distinguish a question from approval.
+// The CLI blinks between [ ! ] and [ . ]; both phases are the same request.
+const actionTitle = title => /^\[ ?[!.] ?\] Action Required(?: \||$)/.test(title)
 
 const liveTitle = (t, agent, pane) => t.title || agent?.title || pane?.title || ''
 
-// Only top-level terminal and agent titles are presentation updates. Keep pane
-// titles (also used by tab previews), reports, receipts and all other fields.
+// refreshTitles checks for an action marker transition on the effective title.
+// Keep pane titles (also used by tab previews), reports, receipts and other fields.
 export function modelInput(data) {
   const withoutTitle = x => ({ ...x, title: undefined })
   return JSON.stringify([data.spaces, data.panes, data.agents.map(withoutTitle), data.terminals.map(withoutTitle), data.ready])
@@ -107,12 +111,14 @@ export function refreshTitles(cache, data) {
     item.raw = t
     const title = liveTitle(t, data.agents[agent], data.panes[pane])
     if (item.terminalTitle === title) continue
+    if (actionTitle(item.terminalTitle) !== actionTitle(title)) return false
     item.terminalTitle = title
     item.title = String(t.report?.task || title)
     cache.model.labels.delete(item)
     const tab = cache.model.tabs.get(item.tab)
     if (tab?.preview?.terminal === item.id) cache.model.labels.delete(tab)
   }
+  return true
 }
 
 function entry(t, pane, agent) {
@@ -122,12 +128,14 @@ function entry(t, pane, agent) {
   const terminalTitle = liveTitle(t, agent, pane)
   const title = t.report?.task || terminalTitle
   const { status: liveStatus, since } = liveState(t, agent, pane)
-  const status = statusOf(t, liveStatus)
+  const codex = isCodex(t, pane, agent, program)
+  const action = codex && t.state === 'live' && liveStatus === 'working' && t.status === 'working' && actionTitle(terminalTitle)
+  const status = action ? 'blocked' : statusOf(t, liveStatus)
   return {
     id: t.address,
     name,
     program,
-    codexCwd: codexFolder(t, pane, agent, program),
+    codexCwd: codex && pane && !t.address.includes('/') ? pane.cwd || t.cwd : undefined,
     title: String(title),
     customName,
     cwd: pane?.cwd || t.cwd,
@@ -141,8 +149,8 @@ function entry(t, pane, agent) {
     agent: isAgent(t, agent, program),
     scroll: pane?.scroll,
     status,
-    waitKind: waitKind(t, status),
-    since,
+    waitKind: action ? 'action' : waitKind(t, status),
+    since: action ? undefined : since,
     ended: t.state === 'finished',
     raw: t,
     results: [],
@@ -180,7 +188,7 @@ function recordResult(item, record, now, readRows) {
       key: at + '-' + (t.turn ?? 0),
     }, ...record.results])
   }
-  if (item.status === 'working') record.reviewedTurn = false
+  if (item.liveStatus === 'working') record.reviewedTurn = false
   if (done) record.reviewedTurn = true
   record.done = done
   record.stamp = stamp
