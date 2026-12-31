@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. The sidebar runs inside Herdr. The integrated Git panel can also show diffs, send feedback, request an independent review and commit selected files.
 
-[Watch the 36-second workflow](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.1.1/Herdr-Watchdesk.mp4). Follow a checkout change from **Done** to a Git review and a new test task. The video uses real Watchdesk screens with simulated agent activity. Saving a draft does not send it to the agent. For a closer look at Git, see the [silent walkthrough](demo.gif).
+[Watch the 24-second workflow](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.2.0/Herdr-Watchdesk.mp4). Follow a checkout change from **Done** to a local draft in Git review. The silent demo combines an illustrated sidebar, simulated agent activity and recorded Git review footage. Saving a draft does not send it to the agent. For a closer look at Git, see the [silent walkthrough](demo.gif).
 
 **Why Watchdesk**
 
@@ -10,7 +10,7 @@ Supervise coding-agent teams across projects inside Herdr. It covers the whole l
 - **Inbox that keeps replies safe.** Questions, approvals and failures from every project sit in one list, helpers included. Quick reply answers a question in place. Finished work shows a **Done** badge instead of a button, and clears when Herdr marks it as seen. Each agent appears once, even after several turns. Closing a task from the sidebar or task strip warns about pending work and can offer to archive it first.
 - **Review before sharing.** Inspect diffs without starting an AI review. Preview the files and context before sending them to a reviewer. Reading CLI transcripts for History is off by default.
 
-![The Checkout agent has a Done badge while two other agents are working.](preview.png)
+![Illustrated project headers with a Done reply in Storefront and an active task in Mobile.](preview.png)
 
 ## Keep spaces open
 
@@ -181,7 +181,7 @@ To keep large documents responsive, Preview shows up to 65,536 UTF-16 units or 1
 
 ## Review a change
 
-![A question drafted on the new side of a split diff, with the original task and six changed files visible.](git-review.png)
+![Git review with an illustrated sidebar: a question drafted on the new side of a split diff and six changed files.](git-review.png)
 
 1. In a trusted checkout, open **Git** and click a file name, not its checkbox. The side panel starts in **Unified**. Choose **Split** for a side-by-side comparison. The center Review tab and its expanded view share a separate preference. Click the unchanged-lines row for context. In the center Review tab, **E** expands the diff. **N** and **P** move between changes, and **Esc** returns or cancels an editor.
 2. Click or drag across lines on one side. Type a question such as “Should express delivery still cost $12 on orders over $50?” and choose **Save draft**. Use **Drafts** to check the recipient and preview the message. A shared worktree does not prove which agent made the change.
@@ -189,9 +189,19 @@ To keep large documents responsive, Preview shows up to 65,536 UTF-16 units or 1
 4. **Mark reviewed** tracks this version; it does not select it for commit. Use checkboxes for whole files, including both staged and unstaged edits. A folder checkbox covers its direct files. Folding does not deselect anything. Inspect the selected count before committing.
 5. **Commit** is local. **Commit and Push** requires a supported same-name upstream and can include earlier unpushed commits. Check the remote if its push URL differs from its fetch URL. Filters or line-ending conversions may require a local commit instead. If the resulting commit differs from the selected contents or modes, Watchdesk skips the push. Inspect `git show <commit>` before acknowledging the warning. Acknowledging does not push. If the outcome is unknown, wait for hooks to finish, then check `git log -1` and `git status` before retrying.
 
+## Project headers and colors
+
+Open **Watchdesk settings → Watchdesk options in Look… → Project headers**. Balanced separates projects with 8 px gaps. Compact and Spacious adjust header density without changing tasks. Classic brings back the original tree. For finer control, choose Custom, then open **Watchdesk settings → Custom project headers…**. Adjust spacing, minimum height, corner radius, active accent width and background intensity. Choose **Reset → Apply** to restore Balanced dimensions.
+
+Hover a project or move keyboard focus to it for **+** (new task), **×** (close) and **⋯** (menu). In a narrow sidebar use **⋯ → New task**. Grouped projects keep close in the menu. When the active project scrolls out of view, **↩** beside Settings returns to the active task. **Sticky project context** is experimental and off by default. It shows the current project name above the list when the header scrolls away.
+
+Right-click a project → **Color…** to choose a theme color, an extended shade, a recent custom color or **Custom HEX…** (`#RRGGBB`). **Choose a distinct color** applies a suggestion that accounts for hidden assignments. **No color** keeps the project neutral. Automatic coloring applies to new projects after the first loaded snapshot on each machine. Turn it off in Look to assign colors manually.
+
+Hiding a project preserves its assignment. A grouped header uses the first colored member in space order. Choosing a color on the group applies it to all visible members.
+
 ## Moving work
 
-Drag a space or task to reorder it. Drag a local task or pane to another space to create a task there. Drop a pane onto a task in another space to add a split. Moving the last task out leaves a terminal in its original space when Keep spaces open is enabled. Split arrangements can change. Use the space menu to set or clear a color. In the Spaces sidebar, the space name, task names and tree guides share that color. The current space and task are semibold. The active pane has a tinted background, a semibold title and a solid left bar, even while you hover over another row. With no space color, the theme accent marks the active path. A separate outline shows which row receives keyboard commands.
+Drag a space or task to reorder it. Drag a local task or pane to another space to create a task there. Drop a pane onto a task in another space to add a split. Moving the last task out leaves a terminal in its original space when Keep spaces open is enabled. Split arrangements can change. Use the space menu to set or clear a color. In the Spaces sidebar, the space name, task names and tree guides share that color. Section headers and the current task are semibold. The active pane has a tinted background, a semibold title and a solid left bar, even while you hover over another row. With no space color, the theme accent marks the active path. A separate outline shows which row receives keyboard commands.
 
 In the Watchdesk look, use the arrow on the left to fold a branch. If the branch contains the active pane, the bar stays on the folded row without the tinted background. A folded task previews its selected pane, but clicking **2 done** opens the oldest unread reply in that task. The **Done** badge replaces the extra “Turn complete” line on the agent’s own row.
 

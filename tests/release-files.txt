@@ -114,6 +114,8 @@ mods/herdr-watchdesk/dialog.js
 mods/herdr-watchdesk/discussion.js
 mods/herdr-watchdesk/drag.js
 mods/herdr-watchdesk/eye.svg
+mods/herdr-watchdesk/folder-open.svg
+mods/herdr-watchdesk/folder.svg
 mods/herdr-watchdesk/history.js
 mods/herdr-watchdesk/ideas.js
 mods/herdr-watchdesk/ideasDialog.js
@@ -129,6 +131,7 @@ mods/herdr-watchdesk/model.js
 mods/herdr-watchdesk/navigation.js
 mods/herdr-watchdesk/picker.js
 mods/herdr-watchdesk/presentation.js
+mods/herdr-watchdesk/projectHeaders.js
 mods/herdr-watchdesk/projects.js
 mods/herdr-watchdesk/python.js
 mods/herdr-watchdesk/quit_pi.py
@@ -182,6 +185,8 @@ tests/focus-keep.test.mjs
 tests/focus-load.test.mjs
 tests/focus-new-replies.test.mjs
 tests/focus-perf.test.mjs
+tests/focus-project-headers.test.mjs
+tests/focus-project-restore.test.mjs
 tests/focus-projects.test.mjs
 tests/focus-recovery.test.mjs
 tests/focus-release.test.mjs

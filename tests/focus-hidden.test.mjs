@@ -397,7 +397,7 @@ test('at 212 px the two controls remain separate from the wrapped counters and l
     { address: 'wait', parent: 'two', status: 'blocked' }, { address: 'fail', parent: 'two', status: 'failed' }]
   view.state.folds.a = true
   const row = get('row0')
-  assert.deepEqual(row.childNodes.slice(-2).map(c => c.elementId), ['new-tab-a', 'new-reply-a'])
+  assert.deepEqual(row.childNodes.slice(-2).map(c => c.elementId), ['project-menu-a', 'new-reply-a'])
   const title = find(row, 'space-title-a')
   const bar = title.childNodes.find(c => c.wraps === true)
   assert.ok(bar)
@@ -406,7 +406,8 @@ test('at 212 px the two controls remain separate from the wrapped counters and l
   const working = bar.childNodes[2]
   assert.equal(working.childNodes[0].spinMs, 900)
   assert.ok(working.childNodes.includes('●1'))
-  click('new-tab-a')
+  click('project-menu-a')
+  click('action-New task')
   assert.deepEqual(view.state.hiddenSpaces, [])
   assert.deepEqual(calls, [['tab.new', {space:'a'}]])
 })

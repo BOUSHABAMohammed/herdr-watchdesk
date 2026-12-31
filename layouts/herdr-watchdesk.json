@@ -118,6 +118,49 @@
       "description": "Include spaces with no terminal entries.",
       "default": true
     },
+    "project_headers": {
+      "kind": "choice",
+      "label": "Project headers",
+      "description": "Separate projects in Spaces. Tune Custom under Watchdesk settings → Custom project headers.",
+      "default": "balanced",
+      "choices": [
+        { "value": "classic", "label": "Classic" },
+        { "value": "compact", "label": "Compact" },
+        { "value": "balanced", "label": "Balanced" },
+        { "value": "spacious", "label": "Spacious" },
+        { "value": "custom", "label": "Custom" }
+      ]
+    },
+    "project_folders": {
+      "kind": "switch",
+      "label": "Project folder icons",
+      "description": "Replace color dots with open and closed folders in section headers.",
+      "default": true
+    },
+    "project_highlight": {
+      "kind": "switch",
+      "label": "Highlight active project",
+      "description": "Accent the active project header without moving the active pane marker.",
+      "default": true
+    },
+    "auto_project_colors": {
+      "kind": "switch",
+      "label": "Automatically color new projects",
+      "description": "Prefer distinct colors for new projects. Existing assignments are preserved.",
+      "default": true
+    },
+    "project_return": {
+      "kind": "switch",
+      "label": "Return to active task",
+      "description": "Show a shortcut when the active project is outside the visible tree.",
+      "default": true
+    },
+    "sticky_projects": {
+      "kind": "switch",
+      "label": "Sticky project context (experimental)",
+      "description": "Keep the name of the project at the top of the visible tree above the scrolling list.",
+      "default": false
+    },
     "row_actions": {
       "kind": "choice",
       "label": "Row actions",

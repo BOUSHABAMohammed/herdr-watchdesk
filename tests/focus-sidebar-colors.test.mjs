@@ -66,7 +66,8 @@ test('hover and keyboard focus never move the active bar; only a native pane swi
   assert.equal(bars(row(view, alias, 99)).length, 0)
 })
 
-test('only the visible fold containing the active pane gets a bar, never the pane fill', () => {
+test('Classic: only the visible fold containing the active pane gets a bar, never the pane fill', () => {
+  pane.options.project_headers = 'classic'
   pane.options.density = 'watchdesk'
   render()
   view.state.folds = { s: false, t: true, u: true }

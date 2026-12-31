@@ -97,7 +97,7 @@ test('tab controls stay distinct and preserve counters, loader, reply badge, men
   assert.ok(nodes(row).some(el => el.hint === 'Working · 1'))
   assert.ok(!find(find(row, 'row-title-' + index), 'new-pane-b'))
   assert.ok(!control('s', root) && !control('build', root))
-  assert.ok(find(root, 'new-tab-s'))
+  assert.ok(find(root, 'project-menu-s'))
   row.rightDown({}, cx)
   const menu = find(draw(), 'tab-actions-b')
   assert.ok(find(menu, 'action-Archive task…'))

@@ -66,14 +66,14 @@ test('tree lines continue through nested rows to the last sibling and stop at th
 
 test('hovering adds buttons before the badge, never after it or in place of it', () => {
   v.state.folds.s = true
-  const ids = () => row('s').childNodes.map(el => el.elementId).filter(Boolean)
+  const ids = () => row('s').childNodes.map(el => el.elementId).filter(id => typeof id === 'string')
   focused = false
   const before = ids()
   row('s').hoverChange(true, cx)
   const after = ids()
   assert.equal(before.at(-1), 'new-reply-s')
   assert.equal(after.at(-1), 'new-reply-s')
-  assert.deepEqual(after.filter(id => !before.includes(id)), ['new-tab-s', 'close-space-s'])
+  assert.deepEqual(after.filter(id => !before.includes(id)), ['new-tab-s', 'close-space-s', 'project-menu-s'])
 })
 
 test('hover keeps the Ideas button anchored beside the unread badge', () => {
@@ -81,7 +81,7 @@ test('hover keeps the Ideas button anchored beside the unread badge', () => {
   v.state.folds.s = true
   v.ideaTargets = [{ id: 's', ref: 'repo' }]
   v.ideaCache = new Map([['repo', { count: 2 }]])
-  const ids = () => row('s').childNodes.map(el => el.elementId).filter(Boolean)
+  const ids = () => row('s').childNodes.map(el => el.elementId).filter(id => typeof id === 'string')
   const before = ids()
   assert.deepEqual(before.slice(-2), ['ideas-s', 'new-reply-s'])
   row('s').hoverChange(true, cx)
@@ -533,6 +533,7 @@ test('Move to refuses a source that changed while the dialog was open', async ()
 })
 
 test('Color applies to every space of a group, once, and can be cancelled', () => {
+  pane.options.auto_project_colors = false
   pane.options.group_spaces = true
   movable()
   const open = () => {

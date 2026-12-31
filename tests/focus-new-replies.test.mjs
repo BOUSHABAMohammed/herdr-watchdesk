@@ -377,7 +377,7 @@ test('212 px preserves working, waiting, controls and review preferences indepen
   const space = elements(line('s'))
   assert.ok(space.some(el => el.hint === 'Needs approval · 1'))
   assert.ok(space.some(el => el.spinMs === 900))
-  assert.ok(space.some(el => el.elementId === 'new-tab-s'))
+  assert.ok(space.some(el => el.elementId === 'project-menu-s'))
   view.state.folds = { s: false, t: false }
   pane.options.counts = false
   badge('s', 0)

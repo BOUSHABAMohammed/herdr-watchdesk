@@ -2,6 +2,8 @@ import { div } from 'gpui-kit'
 import { h_flex, v_flex, Input, InputState, ScrollHandle } from 'gpui-base'
 import { closeOverlay, openOverlay, run, settings, theme } from 'herdr'
 import { hideTip } from './tips.js'
+import { isHex, resolveColor } from './colors.js'
+import { controls, dimensions } from './projectHeaders.js'
 import { ideasView, initIdeas } from './ideasDialog.js'
 import { initTeams, teamsView } from './teamsDialog.js'
 import { translate } from './strings.js'
@@ -10,7 +12,7 @@ import { NAME_LIMIT } from './teams.js'
 // One centered dialog at a time. A dialog is another copy of the mod with its own storage, so
 // it only shows the data it was given and replies with a command. The sidebar owns every change.
 const COMMAND = 'herdr-watchdesk.dialog:'
-const sizes = { ideas: [510, 430], choices: [400, 520], role: [420, 280], activity: [560, 520], shortcuts: [460, 600], teams: [600, 620] }
+const sizes = { hex: [390, 238], dimensions: [430, 420], ideas: [510, 430], choices: [400, 520], role: [420, 280], activity: [560, 520], shortcuts: [460, 600], teams: [600, 620] }
 
 /** @param {any} v @param {string} kind @param {object} data @param {(reply: any, cx: any) => void} onReply */
 export function openDialog(v, kind, data, onReply = () => {}) {
@@ -53,6 +55,14 @@ export function initDialog(view, data, cx) {
   view.handle.focus()
   if (data.kind === 'choices') view.at = Math.max(0, data.choices.findIndex(c => c.checked))
   if (data.kind === 'role') initRole(view)
+  if (data.kind === 'dimensions') view.draft = dimensions(data.value)
+  if (data.kind === 'hex') {
+    view.input = InputState.new({ placeholder: '#E892A4' })
+    if (isHex(data.value)) view.input.set_value(data.value)
+    view.input.on('submit', (_, c) => { saveHex(view); c.notify() })
+    view.input.on('change', (_, c) => { view.error = null; c.notify() })
+    view.input.focus()
+  }
   if (data.kind === 'ideas') initIdeas(view, cx)
   if (data.kind === 'teams') initTeams(view, cx)
 }
@@ -105,7 +115,7 @@ export function shell(view, title, body, buttons, onKey = undefined, alert = und
   return box
 }
 
-const views = { ideas: ideasView, choices: choicesView, role: roleView, activity: activityView, shortcuts: shortcutsView, teams: teamsView }
+const views = { hex: hexView, dimensions: dimensionsView, ideas: ideasView, choices: choicesView, role: roleView, activity: activityView, shortcuts: shortcutsView, teams: teamsView }
 
 export function dialogView(view, { dialog, overlay }, cx) {
   view.t = /** @type {Record<string, `#${string}`>} */ (theme())
@@ -126,7 +136,7 @@ function choicesView(view, data) {
         if (!(e.click_count > 1)) choose(c)
       })
     if (n === view.at) row.bg(t.selected).text_color(t.accent).aria_active_descendant()
-    if (c.token) row.child(div().size(12).rounded(6).flex_none().bg(t[c.token]))
+    if (c.token) row.child(div().size(12).rounded(6).flex_none().bg(resolveColor(t, c.token) || t.muted))
     else if (c.swatch === false) row.child(div().size(12).rounded(6).flex_none().border_1().border_color(t.muted))
     // Wrap: what tells two destinations apart is often at the end of the label.
     const text = v_flex().flex_1().min_w(0).child(div().whitespace_normal().child(c.label))
@@ -145,6 +155,42 @@ function choicesView(view, data) {
     cx.stop_propagation()
     cx.notify()
   })
+}
+
+function saveHex(view) {
+  const choose = view.input.value().trim()
+  if (!isHex(choose)) { view.error = 'Enter six hexadecimal digits after #.'; return }
+  finish(view, { choose })
+}
+
+function hexView(view, data) {
+  const hex = view.input.value().trim()
+  const body = v_flex().flex_1().min_h(0).gap(8)
+    .child('Custom color · #RRGGBB')
+    .child(field(view, Input.new(view.input), 'hex-value').h(34))
+    .child(div().h(8).rounded(4).bg(isHex(hex) ? hex : view.t.border))
+  return shell(view, data.title, body, [
+    dialogButton(view, 'cancel', 'Cancel', () => closeSelf(view)),
+    dialogButton(view, 'apply-hex', 'Apply', () => saveHex(view), 'primary'),
+  ], undefined, [view.error, view.t.ansi1])
+}
+
+function dimensionsView(view) {
+  const body = v_flex().id('dimensions').flex_1().min_h(0).gap(10).overflow_y_scrollbar()
+    .child(div().whitespace_normal().text_color(view.t.muted).child('Used when Look → Project headers is set to Custom.'))
+  for (const [key, name, values] of controls) {
+    const at = values.indexOf(view.draft[key])
+    const step = delta => dialogButton(view, key + delta, delta < 0 ? '−' : '+', () => {
+      view.draft[key] = values[at + delta]
+    }, 'plain', values[at + delta] !== undefined).accessibility_label((delta < 0 ? 'Decrease ' : 'Increase ') + name)
+    body.child(h_flex().items_center().flex_none().gap(8).child(div().flex_1().child(name))
+      .child(step(-1)).child(div().w(46).child(view.draft[key] + (key === 'tint' ? '%' : ' px'))).child(step(1)))
+  }
+  return shell(view, 'Custom project headers', body, [
+    dialogButton(view, 'reset', 'Reset', () => { view.draft = dimensions() }),
+    dialogButton(view, 'cancel', 'Cancel', () => closeSelf(view)),
+    dialogButton(view, 'apply', 'Apply', () => finish(view, { choose: view.draft }), 'primary'),
+  ])
 }
 
 // --- Role or alias of one agent.

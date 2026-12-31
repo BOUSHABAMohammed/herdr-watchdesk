@@ -44,7 +44,8 @@ import { menuKey, showMenu, keydown, openItem, departed } from './actions.js'
 import { hideTip } from './tips.js'
 import { header, banner, search, row, footer, emptyList, storageNotice, dragBar } from './ui.js'
 import { cancelDrag, endDrag, trackDrag } from './drag.js'
-import { pruneColors, spaceTints } from './colors.js'
+import { assignNewColors, pruneColors, spaceTints } from './colors.js'
+import { headerStyle, trackProjects } from './projectHeaders.js'
 import { visibleProjects } from './projects.js'
 import { reconcileUnresolved } from './transfer.js'
 import { persist, readStore } from './storage.js'
@@ -213,6 +214,9 @@ export default class Focus extends View {
       records,
       pendingMoves: this.state.pendingMoves,
       colors,
+      colorBaseline: this.state.colorBaseline,
+      recentColors: this.state.recentColors,
+      headerDimensions: this.state.headerDimensions,
       roles: this.state.roles, muted: this.state.muted, snoozes: this.state.snoozes,
       teams: this.state.teams,
       journal: this.options.journal === false ? undefined : this.state.journal,
@@ -350,8 +354,10 @@ export default class Focus extends View {
     this.model = model
     this.alert(supervise(this))
     this.model = navigationTree(this, model, tabLinks(data))
-    pruneColors(this.state, data.spaces, this.state.transferring?.spaces)
-    this.spaceTints = spaceTints(this.state, visibleProjects(this.model.roots, this.state, this.options))
+    const projects = visibleProjects(this.model.roots, this.state, this.options)
+    pruneColors(this.state, data.spaces)
+    assignNewColors(this, data, projects)
+    this.spaceTints = spaceTints(this.state, projects)
     if (this.state.concentrate && !selectedProject(this)) this.state.concentrate = null
     if (this.options.reveal || this.explicitReveal) followTab(this)
     this.explicitReveal = false
@@ -440,11 +446,15 @@ export default class Focus extends View {
     this.update(cx)
     refreshIdeas(this, cx)
     advanceTeam(this, cx)
+    this.headerStyle = headerStyle(this)
+    this.measureProjects = false
+    trackProjects(this, cx)
     const body = this.treeBody()
     return this.sidebar(body)
   }
 
   treeBody() {
+    if (this.measureProjects) this.projectZoom = Number(settings().zoom) || 1
     const body = v_flex()
       .id('focus-list')
       .flex_1()
@@ -466,7 +476,14 @@ export default class Focus extends View {
         hideTip(this)
         c.notify()
       })
-      .children(this.list.map((r, index) => row(this, r, index)))
+      .children(this.list.map((r, index) => {
+        const element = row(this, r, index)
+        if (this.measureProjects && this.menu !== r.id) element.on_size_change(({ height }) => {
+          this.rowHeights[index] = height / this.projectZoom
+          this.projectDirty = true
+        })
+        return element
+      }))
     if (!this.list.length) body.child(emptyList(this))
     return body
   }
@@ -500,6 +517,11 @@ export default class Focus extends View {
     if (this.tools) box.child(toolsPanel(this))
     if (this.state.page === 'Teams') box.child(teamsBar(this))
     if (this.state.page === 'Inbox') box.child(inboxBar(this))
+    const first = this.projectContext?.sticky
+    if (this.options.sticky_projects && first) {
+      box.child(div().mx(6).px(9).py(4).flex_none().rounded(5).bg(this.t.surface)
+        .font_semibold().truncate().tooltip(first.name).child(first.name))
+    }
     box.child(body)
     if (this.drag) box.child(dragBar(this))
     return box.child(footer(this))

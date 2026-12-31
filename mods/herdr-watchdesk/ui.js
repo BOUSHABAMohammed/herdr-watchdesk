@@ -16,7 +16,7 @@ import {
   pages, visibilityAction, showAllHidden, menuKey, menuActions, showMenu, selectAction, openItem, openSettings,
   newTab, newTabFromRow, closeFromRow, closeSpaceFromRow, actionKey, occupies,
 } from './actions.js'
-import { paneSelection, projectColor, sidebarInk } from './colors.js'
+import { headerFill, paneSelection, projectColor, resolveColor, sidebarInk } from './colors.js'
 import { dropPlan, hoverDrop, press, recentlyDragged } from './drag.js'
 import { detachedRow } from './detachedRows.js'
 import { peek } from './detached.js'
@@ -80,7 +80,11 @@ function headerTools(v) {
   const title = v.stackHeader ? '⚙ Herdr Watchdesk' : '⚙'
   const settings = button(v, 'settings', title, () => openSettings(v), v.t.foreground, 'Watchdesk settings, Look options and layouts')
   const hide = button(v, 'hide', '‹', () => run('layout.hide', { id: 'sidebar' }), v.t.dim, 'Hide sidebar · ⌘B')
-  return line().when(v.narrow, (b) => b.w_full().justify_between()).child(settings).child(hide)
+  const tools = line().when(v.narrow, (b) => b.w_full().justify_between()).child(settings)
+  const active = v.projectContext?.active
+  if (v.options.project_return && active) tools.child(button(v, 'return-active', '↩', () => v.command('reveal'),
+    v.t.accent, 'Return to active task · ' + active.name))
+  return tools.child(hide)
 }
 
 export function header(v) {
@@ -425,9 +429,10 @@ function nodeText(v, r, title, details, selection) {
   if (v.state.page === 'Spaces' && i.kind) {
     const token = i.kind === 'space' ? projectColor(v.state, i) : guideTint(v, r)
     const current = i.active && !r.alias
-    const ink = v.t[token] || (current ? v.t.accent : null)
-    if (ink) label.text_color(sidebarInk(ink, v.t.chrome, v.t.hover))
-    if (current) label.font_semibold()
+    const ink = resolveColor(v.t, token) || (current ? v.t.accent : null)
+    const header = i.kind === 'space' && v.headerStyle
+    if (ink) label.text_color(sidebarInk(ink, header ? headerFill(v, i) : v.t.chrome, v.t.hover))
+    if (current || header) label.font_semibold()
   }
   text.child(label)
   for (const [n, detail] of details.entries()) {
@@ -473,7 +478,7 @@ function node(v, b, r, index, selection) {
   rowTip(v, target, key, info, i, keysWork(v, index))
   const stacked = v.narrow || !v.wide && (notice || !!r.counts)
   if (stacked && r.counts && v.options.counts) branchCounts(v, text, r, true)
-  if (space) spaceDot(v, b, i)
+  if (space) spaceIcon(v, b, i, r.closed)
   b.child(text)
   if (agentBranch && !leading) b.child(foldButton(v, r, index))
   // Hover buttons come before anything permanent: the title gives way, nothing else moves.
@@ -490,11 +495,14 @@ function node(v, b, r, index, selection) {
   }
 }
 
-function spaceDot(v, b, i) {
+function spaceIcon(v, b, i, closed) {
   const token = projectColor(v.state, i)
-  if (!token) return
-  b.child(div().size(8).rounded(4).flex_none().bg(v.t[token] || v.t.muted)
-    .accessibility_label('Space color'))
+  const ink = resolveColor(v.t, token) || v.t.muted
+  if (v.headerStyle && v.options.project_folders !== false) {
+    const name = closed ? 'folder' : 'folder-open'
+    b.child(svg('mods/herdr-watchdesk/' + name + '.svg').size(16).flex_none()
+      .text_color(sidebarInk(ink, headerFill(v, i), v.t.hover, 3)).accessibility_label('Project'))
+  } else if (token) b.child(div().size(8).rounded(4).flex_none().bg(ink).accessibility_label('Space color'))
 }
 
 // What the agent is waiting for. A finished agent needs nothing, so it gets no button.
@@ -521,9 +529,17 @@ function rowActions(v, b, r, index, info, space, close, key) {
       v.hoverRow = on ? key : null
       cx.notify()
     })
-  if (show && canAdd) b.child(spaceTabButton(v, r, index, info))
+  if (canAdd && v.headerStyle) {
+    // Fixed slots keep the title, counts and idea badge still on hover.
+    const slot = make => b.child(show ? make().w(21).px(2) : div().flex_none().w(21).h(23))
+    if (!v.narrow) slot(() => spaceTabButton(v, r, index, info))
+    if (!i.spaceIds) slot(() => closeSpaceButton(v, r, index, info))
+    slot(() => rowButton(button(v, 'project-menu-' + i.id, '⋯', e => {
+      if (!(e.click_count > 1) && v.list[index] === r) showMenu(v, r, index)
+    }, v.t.muted, 'Project actions · ' + i.name)).on_mouse_down('left', (_, cx) => cx.stop_propagation()))
+  } else if (show && canAdd) b.child(spaceTabButton(v, r, index, info))
   if (show && space && i.hidden) b.child(restoreButton(v, i, index, info))
-  if (show && canAdd && !v.narrow && !i.spaceIds) b.child(closeSpaceButton(v, r, index, info))
+  if (!v.headerStyle && show && canAdd && !v.narrow && !i.spaceIds) b.child(closeSpaceButton(v, r, index, info))
   if (show && (close === 'tab' || close && r.task)) b.child(splitButton(v, r, index, info))
   if (show && close) b.child(closeButton(v, r, index, close, info))
   // Keep persistent badges to the right of every hover-only control.
@@ -571,7 +587,7 @@ function treeIndent(v, b, r) {
   b.pl(left).child(div().flex_none().w(width))
   if (v.options.guides) {
     const token = guideTint(v, r)
-    const tint = (token && v.t[token]) || v.t.input || v.t.border
+    const tint = resolveColor(v.t, token) || v.t.input || v.t.border
     const guide = x => div().absolute().top(0).left(x).border_color(tint)
     // The last sibling gets a rounded corner. Others branch off the trunk, drawn once below.
     const elbow = guide(left).h_1_2().w(width).border_b(1.5)
@@ -633,14 +649,21 @@ export function row(v, r, index) {
     })
   // Absolute decorations never shift labels or take space from badges. Keyboard
   // navigation can target a different row without moving the current pane marker.
+  const style = inTree && i.kind === 'space' && v.headerStyle
+  const accent = style && i.active && v.options.project_highlight !== false
+  if (style) {
+    b.min_h(style.height).rounded(style.radius).bg(headerFill(v, i))
+    if (index) b.mt(style.gap)
+    b.pl(6).gap(v.narrow ? 2 : 4)
+  }
   if (selection) b.bg(selection.fill)
-  if (selection || (r.containsActive && watchdeskTree(v))) {
+  if (selection || (r.containsActive && watchdeskTree(v)) || (accent && style.edge)) {
     const token = i.kind === 'space' ? projectColor(v.state, i) : guideTint(v, r)
-    const bar = selection?.bar ?? sidebarInk(t[token] || t.accent, t.chrome, t.hover, 3)
-    b.relative().child(div().absolute().left(selection ? 3 : 1).top(4).bottom(4).w(3).rounded(2).bg(bar))
+    const bar = selection?.bar ?? sidebarInk(resolveColor(t, token) || t.accent, t.chrome, t.hover, 3)
+    b.relative().child(div().absolute().left(selection ? 3 : 1).top(4).bottom(4).w(accent && style.edge || 3).rounded(2).bg(bar))
   }
   if (ownsKeys(v, index)) {
-    const ring = div().absolute().inset_0().rounded(5)
+    const ring = div().absolute().inset_0().rounded(style ? style.radius : 5)
     if (inTree) ring.border_2().border_color(sidebarInk(t.muted || t.foreground, selection?.fill || t.chrome, t.hover, 3))
     else {
       b.bg(t.selected).text_color(t.accent)
@@ -649,7 +672,7 @@ export function row(v, r, index) {
     b.relative().child(ring)
   }
   if (v.drag) dragLook(v, b, r, index)
-  treeIndent(v, b, r)
+  if (!style) treeIndent(v, b, r)
   if (r.kind === 'head') {
     b
       .font_medium()

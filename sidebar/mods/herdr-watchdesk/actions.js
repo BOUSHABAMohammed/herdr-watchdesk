@@ -18,6 +18,7 @@ import { isPinned, isCurrentProject } from './projects.js'
 import { cancelDrag, orderedProjects, reorderable } from './drag.js'
 import { openDialog } from './dialog.js'
 import { openColorPicker, openMovePicker, openPicker } from './picker.js'
+import { dimensions } from './projectHeaders.js'
 import { neighbourProject, neighbourTab, reorderProjects, reorderTab, canReorderProjects, canReorderTabs, tabProblem } from './transfer.js'
 
 function jump(item, result) {
@@ -217,6 +218,9 @@ export function showAllHidden(view) {
 export function settingsActions(view) {
   return [
     ['Watchdesk options in Look…', () => run('app.settings', { section: 'look' })],
+    ['Custom project headers…', () => openDialog(view, 'dimensions', { value: view.state.headerDimensions }, data => {
+      if (data.choose) view.state.headerDimensions = dimensions(data.choose)
+    })],
     ...(view.state.hiddenSpaces.length ? [['Show all hidden spaces', () => showAllHidden(view)]] : []),
     ['Reset Watchdesk width to 300 px', () => run('layout.resize', { id: 'sidebar', px: 300 })],
     ['Reset Watchdesk pins and folds', () => Object.assign(view.state, { pins: {}, folds: {}, last: null })],

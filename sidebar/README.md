@@ -2,7 +2,9 @@
 
 Add Spaces, Agents, Inbox and Teams to an existing Herdr layout. This is the same sidebar as [Herdr Watchdesk](../README.md), without the task strip, Files or Git review.
 
-![Three views of the sidebar with sample tasks](preview.png)
+![Illustrated sidebar showing an active task, a folded project and a Done reply.](preview.png)
+
+The sidebar uses Balanced project headers by default. Right-click a project → **Color…** to set or clear its color. For the same header controls in Look, copy the `project_headers`, `project_folders`, `project_highlight`, `auto_project_colors`, `project_return`, `sticky_projects` and `row_actions` option definitions from the [full layout](../layouts/herdr-watchdesk.json) into your host layout’s `options` object.
 
 ## Add to a layout
 

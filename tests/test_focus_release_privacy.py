@@ -14,11 +14,11 @@ PREFIX = 'Herdr-Watchdesk/'
 MANIFEST = Path(__file__).with_name('release-files.txt')
 # A change to media requires a fresh visual, audio and metadata review.
 MEDIA = {
-    'workflow.gif': '049a9f67e8d7ce7dcef5d8a635d74e75ac59a7e6b3941a14bd6063294633b1fc',
-    'demo.gif': 'b777870fc5ecb1ad0920553ca95a213aaf0d10a06843965b4fcf5374d0b0cf34',
-    'demo.mp4': '69c12681a6e795c231b71e3663bf3ba22dd68382c619396b6600fec31d089ccd',
-    'git-review.png': '6969629184e9175e6fb11c1bf38c9417e879206ba21cfa4acdbd6536db75bbfa',
-    'preview.png': 'ce13d6e61e364d7c4cddab9c68b1341198c8f783b114f4ca470e3d17e1d3ce40',
+    'workflow.gif': 'fbab803c2bc8b227ebd5ef6bf946a7320d15b8b3bd1f2ea6435a8b91fded0279',
+    'demo.gif': '292b9b871d2120405c0868eb5667caace7ead9b5c21d18eeaceb16431134397f',
+    'demo.mp4': '893da3afe1479e7a865bae62efc86ac6eadb4e78435d448e679f7434ef571b75',
+    'git-review.png': 'a91647442533e96bccc4dc4f2652fe2e90fe9c70ae7e4a0062796aa859f8a27e',
+    'preview.png': '43cc0c4366bc6ce4b0e4a65b866ca122893a24c73606d9de6bbadf908403d720',
 }
 RULES = {
     'private key': rb'-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----',
@@ -124,7 +124,7 @@ class ReleasePrivacy(unittest.TestCase):
             self.assertFalse((ROOT / name).is_symlink())
             self.assertEqual((ROOT / name).read_bytes(), (ROOT / name.removeprefix('sidebar/')).read_bytes(), name)
         self.assertEqual(hashlib.sha256((ROOT / 'sidebar/preview.png').read_bytes()).hexdigest(),
-                         '143489be23ead20a0f42c30ce42c8bc862b556659d8d23c1677f623316d225c7')
+                         'c0b38335149809b11609bbb32f9b6fd73578c75e1d3758fea3acd48aa2c3985c')
         # Exercise the text and media checks before commit as well as on the final ZIP.
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, 'w') as archive:

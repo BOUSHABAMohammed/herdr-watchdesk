@@ -1,7 +1,7 @@
 import { notify, panes, spaces } from 'herdr'
 import { departed } from './actions.js'
 import { folderSet } from './projects.js'
-import { colorChoices } from './colors.js'
+import { colorChoices, projectColor, rememberColor } from './colors.js'
 import { openDialog } from './dialog.js'
 import { tabLabel } from './model.js'
 import { destinations, moveWarning, paneProblem, snapshotPanes, tabProblem, transfer } from './transfer.js'
@@ -14,11 +14,15 @@ export function openPicker(v, { title, choices, empty }) {
 }
 
 export function openColorPicker(v, project) {
-  openPicker(v, {
-    title: 'Color · ' + project.name,
-    choices: colorChoices(v, project).map((c) => ({ ...c, swatch: c.token ? undefined : false,
-      run: () => { if (!departed(v, project)) c.run() } })),
-  })
+  const title = 'Color · ' + project.name
+  const choices = colorChoices(v, project)
+  choices.splice(choices.findIndex(c => c.id === 'suggest') + 1, 0, { id: 'custom', label: 'Custom HEX…', run: () => {
+    openDialog(v, 'hex', { title, value: projectColor(v.state, project) }, data => {
+      if (!departed(v, project)) rememberColor(v.state, project, data.choose)
+    })
+  } })
+  openPicker(v, { title, choices: choices.map(c => ({ ...c, swatch: c.token ? undefined : false,
+    run: () => { if (!departed(v, project)) c.run() } })) })
 }
 
 function spawnTransfer(v, cx, args) {
