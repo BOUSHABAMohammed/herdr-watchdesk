@@ -2,9 +2,9 @@
 
 See which coding agents need you without opening every terminal. Watchdesk is a [Herdr](https://herdr.dev/) layout with four mods: a project sidebar, task tabs, a read-only file browser and Git review.
 
-[Download v0.2.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.2.0/Herdr-Watchdesk.zip) · [Watch the 24-second demo](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.2.0/Herdr-Watchdesk.mp4) · [User guide](GUIDE.md)
+[Download v0.2.0](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.2.0/Herdr-Watchdesk.zip) · [Watch the 41-second demo](demo.mp4) · [User guide](GUIDE.md)
 
-![Illustrated sidebar: follow the pink Mobile task, fold its project and open the Done reply in Storefront.](workflow.gif)
+![Watchdesk demo: fold projects in the tree, color a project, answer an agent from the Inbox, preview a file and comment on a diff line.](workflow.gif)
 
 **New in v0.2.0:** Folder headers separate projects from tasks. Follow the active color through the tree, or fold a project to see its activity count. [Customize headers and colors](GUIDE.md#project-headers-and-colors).
 

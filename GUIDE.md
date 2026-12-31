@@ -2,7 +2,7 @@
 
 Supervise coding-agent teams across projects inside Herdr. It covers the whole loop: find the next decision, answer it, then review and keep what the agents finished. The sidebar runs inside Herdr. The integrated Git panel can also show diffs, send feedback, request an independent review and commit selected files.
 
-[Watch the 24-second workflow](https://github.com/BOUSHABAMohammed/herdr-watchdesk/releases/download/v0.2.0/Herdr-Watchdesk.mp4). Follow a checkout change from **Done** to a local draft in Git review. The silent demo combines an illustrated sidebar, simulated agent activity and recorded Git review footage. Saving a draft does not send it to the agent. For a closer look at Git, see the [silent walkthrough](demo.gif).
+[Watch the 41-second demo](demo.mp4). It shows the project tree, project colors, the Inbox, file previews, Git review and Teams. The silent demo uses real app footage with scripted agents. The pointer, zooms and captions were added in editing. Saving a draft does not send it to the agent. For a closer look at Git, see the [silent walkthrough](demo.gif).
 
 **Why Watchdesk**
 
